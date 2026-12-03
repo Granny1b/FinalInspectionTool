@@ -145,7 +145,16 @@ export const router = createBrowserRouter([
           return { element: <AssemblyEditorPage /> };
         },
       },
-      // Its Final inspection tab.
+      // Its Final inspection tab, laid out as the two before it.
+      {
+        path: 'templates/:id/final-inspection',
+        lazy: async () => {
+          const { TemplateFinalPage } = await import('./pages/TemplateFinalPage');
+          return { element: <TemplateFinalPage /> };
+        },
+      },
+      // Its final inspection itself: the editor, or the latest revision. The address a template
+      // had when it was only that, so older links open the checklist.
       {
         path: 'templates/:id',
         lazy: async () => {

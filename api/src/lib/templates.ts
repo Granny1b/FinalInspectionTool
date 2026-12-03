@@ -133,10 +133,34 @@ export async function parentIdOf(id: string): Promise<string | undefined> {
   return (await readJson(templates, blobNames.templateDraft(id), TemplateSchema))?.data.parentId;
 }
 
-/** The latest published revision, or null if the template has never been published. */
+/**
+ * The latest published revision, or null if the template has never been published: what a new
+ * inspection, a machine's check or a machine's assembly is copied from. A machine template's is
+ * its final inspection under the template's name, model and picture as they are now
+ * (`withMachineTemplate`).
+ */
 export async function loadLatestPublished(template: StoredTemplate): Promise<Template | null> {
   const latest = template.revisions.at(-1);
-  return latest === undefined ? null : loadListedRevision(template.id, latest);
+  if (latest === undefined) return null;
+  return withMachineTemplate(template.draft, await loadListedRevision(template.id, latest));
+}
+
+/**
+ * A published revision of a machine template (kind `final`) as it is used now. A revision freezes
+ * the final inspection's checklist; the name, the model and the picture are the machine
+ * template's own and in effect as they are saved, so they are read from the template (its draft),
+ * not from what the revision recorded when it was published. Quality checks and assembly
+ * instructions publish all of themselves and come back as they are.
+ */
+export function withMachineTemplate(draft: Template, revision: Template): Template {
+  if (draft.kind !== 'final') return revision;
+  const { coverImageId: _recorded, ...rest } = revision;
+  return {
+    ...rest,
+    name: draft.name,
+    modelCode: draft.modelCode,
+    ...(draft.coverImageId && { coverImageId: draft.coverImageId }),
+  };
 }
 
 /** Swedish alphabetical order (å, ä, ö after z), ignoring case; "HHV3" before "HHV10". */
@@ -145,7 +169,7 @@ const byName = new Intl.Collator('sv', { sensitivity: 'base', numeric: true });
 /** GET /api/templates: one summary per template, sorted by name. */
 export async function loadSummaries(): Promise<TemplateSummary[]> {
   const all = await loadAllTemplates();
-  // Each machine model's quality check order, by its final inspection template.
+  // Each machine model's quality check order, by its machine template.
   const orders = new Map(
     await Promise.all(
       all
@@ -176,18 +200,16 @@ export async function loadSummaries(): Promise<TemplateSummary[]> {
         hasUnpublishedChanges: hasUnpublishedChanges(draft, published),
         itemCount: draft.sections.reduce((count, section) => count + section.items.length, 0),
         ...(draft.coverImageId && { coverImageId: draft.coverImageId }),
-        // What a quality check's card shows; a final inspection's card needs none of it.
+        // What every card shows: a checklist's sections, an instruction's tasks.
+        sectionTitles: draft.sections.map((section) => section.title),
+        // A quality check's card: its front page, its time and its place in the order.
         ...(quality && {
           ...(draft.quality && { quality: draft.quality }),
-          sectionTitles: draft.sections.map((section) => section.title),
           totalHours: totalHours(draft.sections),
           ...(position !== undefined && position >= 0 && { position }),
         }),
-        // An assembly instruction's card: its tasks and the estimated time of its steps.
-        ...(draft.kind === 'assembly' && {
-          sectionTitles: draft.sections.map((section) => section.title),
-          totalMinutes: totalMinutes(draft.sections),
-        }),
+        // An assembly instruction's card: the estimated time of its steps.
+        ...(draft.kind === 'assembly' && { totalMinutes: totalMinutes(draft.sections) }),
         updatedAt: draft.updatedAt,
         updatedBy: draft.updatedBy,
       };
@@ -217,7 +239,7 @@ export async function loadDetail(
 }
 
 /**
- * The other final inspection template whose draft uses `modelCode`, if any (one template per
+ * The other machine template whose draft uses `modelCode`, if any (one template per
  * model, brief §1). Quality checks share their machine's model and don't count.
  */
 export async function findTemplateForModel(
@@ -236,7 +258,7 @@ export async function findTemplateForModel(
 // The order of a machine model's quality checks
 // ---------------------------------------------------------------------------------------------
 
-/** The order of the quality checks under final inspection template `parentId`, if one was set. */
+/** The order of the quality checks under machine template `parentId`, if one was set. */
 export async function loadQualityCheckOrder(
   parentId: string,
 ): Promise<{ data: { order: string[] }; etag: string } | null> {
@@ -255,7 +277,7 @@ export async function writeQualityCheckOrder(
   return writeJson(CONTAINERS.config, blobNames.qualityCheckOrder(parentId), { order }, conditions);
 }
 
-/** Deletes a machine model's quality check order (its final inspection template was deleted). */
+/** Deletes a machine model's quality check order (its machine template was deleted). */
 export async function deleteQualityCheckOrder(parentId: string): Promise<void> {
   await ensureStorage();
   await containerClient(CONTAINERS.config)
@@ -263,7 +285,7 @@ export async function deleteQualityCheckOrder(parentId: string): Promise<void> {
     .deleteIfExists();
 }
 
-/** The quality checks of the machine whose final inspection template is `parentId`. */
+/** The quality checks under the machine template `parentId`. */
 export async function loadQualityChecks(parentId: string): Promise<StoredTemplate[]> {
   return (await loadAllTemplates()).filter(
     (template) => template.draft.kind === 'quality' && template.draft.parentId === parentId,

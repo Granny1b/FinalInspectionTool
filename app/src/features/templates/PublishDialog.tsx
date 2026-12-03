@@ -22,7 +22,7 @@ type Props = {
   /** The name (a quality check's front page name) is blank: its problem jumps to `nameFieldId`. */
   nameBlank: boolean;
   nameFieldId?: string;
-  /** Under the title; what a final inspection template's revision means unless given. */
+  /** Under the title: what publishing this revision means. */
   description?: string;
   /** Saves pending edits first, so what gets published is what the user sees. */
   flush: () => Promise<FlushResult>;
@@ -44,7 +44,7 @@ export function PublishDialog({
   issues,
   nameBlank,
   nameFieldId = TEMPLATE_NAME_ID,
-  description = 'New inspections will use this revision. A published revision can’t be changed: later edits go into the next one.',
+  description = 'A published revision can’t be changed: later edits go into the next one.',
   flush,
   publish,
   onIssues,

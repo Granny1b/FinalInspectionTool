@@ -46,7 +46,7 @@ export function AssemblyInstructionPage() {
   }
   if (templates.isPending) return <PageLoading label="Loading the assembly instruction…" />;
   if (!summary) return <TemplateNotFound what="assembly instruction" />;
-  // A final inspection template's or a quality check's id: its own page.
+  // A machine template's or a quality check's id: its own page.
   if (summary.kind !== 'assembly') return <Navigate to={templateHref(summary)} replace />;
   const back = <BackLink to="/assembly" label="Assembly instructions" />;
   const model = modelName(settings.data?.machineModels, summary.modelCode);

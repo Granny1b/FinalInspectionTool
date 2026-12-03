@@ -137,11 +137,14 @@ Added after the six phases:
   **Copy path**), instructions, inspections and quality checks, templates. A hit leads to its
   exact place: a step opens on that step, an assy number opens the instruction on its steps.
 
-- **Machine templates.** A template opens on a landing page (**Overview**) with the machine
-  model, the template's name and its picture, and what is kept under it; then a tab each, in the
-  order of a build: **Assembly** (the model's assembly instructions, written here), **Quality
-  checks** and **Final inspection**. _Assembly → Instructions_ in the sidebar is where the
-  published instructions are read, by everyone; **Edit** there takes an admin to the template.
+- **Machine templates.** A template is what a machine model's documents are kept under, and
+  nothing more: its name, its model and its picture, on a landing page (**Overview**) where
+  nothing is required and nothing is published. Then a tab each, in the order of a build:
+  **Assembly** (the model's assembly instructions), **Quality checks** and **Final inspection**.
+  The three tabs look and work alike, and so do the documents under them: each has its own
+  editor, its own Publish and its own revisions. _Assembly → Instructions_ in the sidebar is
+  where the published instructions are read, by everyone; **Edit** there takes an admin to the
+  template.
 
 Deployed to Azure Static Web Apps (see [Deploy to Azure](#deploy-to-azure)); a push to `main` deploys.
 
@@ -313,22 +316,53 @@ copy as their `templateSnapshot` and the revision it came from as `templateId` +
 
 ## Editing templates
 
-Templates are for admins; inspectors see the latest published revision of each, read-only. There
-is one template per machine model: **New template** offers the models that don't have one yet,
-and **New machine model…** for a model launched since. Type its name; the code is suggested from
-it as in [Settings](#settings) (the capitals and digits of each word, e.g. RigiMill MG → RMMG,
-with a number added when that code is taken) and can be changed. The model is added to the
-machine models in Settings along with the template. A code that a model or a template already
-uses (in any case), or a name another model has, is refused. **List** / **Cards** above the list
-switches the view; each browser remembers its own choice. Cards show the cover photo whole in a
-frame of one shape (16:10), so the photo, name, model, badges and the Rows / Last edited footer
-line up across a row of cards whatever the photos' proportions; a template without a cover photo
-has an empty frame of the same size.
+A **machine template** is what everything written for a machine model is kept under: its
+assembly instructions, its quality checks and its final inspection. The template itself is only
+a name, a machine model and a picture. It needs none of the three documents: a template made a
+minute ago and holding nothing is complete, and each document is added when it is written.
 
-- **Draft and revisions.** Every template has one draft, which admins edit, and numbered
-  revisions, which never change once published. New inspections use the latest
-  revision. The header shows the draft's revision number, the latest published one and whether
-  the draft has unpublished changes.
+Templates are for admins; inspectors see what is published under each, read-only. There is one
+template per machine model: **New template** offers the models that don't have one yet, and
+**New machine model…** for a model launched since. Type its name; the code is suggested from it
+as in [Settings](#settings) (the capitals and digits of each word, e.g. RigiMill MG → RMMG, with
+a number added when that code is taken) and can be changed. The model is added to the machine
+models in Settings along with the template. A code that a model or a template already uses (in
+any case), or a name another model has, is refused. A new template is named after its model
+until it is renamed.
+
+The Templates page lists the machine templates, each with what it holds: its **Assembly**
+instructions, its **Quality checks** and its **Final inspection** ("Rev 3", "Unpublished
+changes", "Not published", or "None" while it has no checklist). **List** / **Cards** above the
+list switches the view; each browser remembers its own choice. Cards show the cover photo whole
+in a frame of one shape (16:10), so the photo, name, model, badges and footer line up across a
+row of cards whatever the photos' proportions; a template without a cover photo has an empty
+frame of the same size.
+
+- **Overview: the template itself.** A template opens on its landing page: the **Template
+  name**, the **Machine model** and the cover photo (scaled down in the browser to 1600 px on the
+  long edge before it is uploaded), and a tile for each of the three things kept under it. These
+  are saved as they are changed and are in effect at once: **the Overview has no Publish**, no
+  revision and nothing that must be filled in. Its **⋯** menu deletes the template.
+- **Three tabs that work alike:** **Assembly**, **Quality checks** and **Final inspection**.
+  Each says in a line what it holds, has its actions on the right, and shows its documents as the
+  same card: title, _Rev n_ or _Not published_, _Unpublished changes_, the sections (or tasks),
+  and the counts and last edit along the bottom. An empty tab says so and offers the one thing to
+  do next. A card opens the document: its editor for admins, its latest published revision for
+  everyone else.
+- **The final inspection** is one document, named after its template ("Final inspection –
+  RigiMill MG"; a template whose name already starts with "Final inspection" is not prefixed
+  twice). Its tab shows it as a card, or **Start the checklist** while there is none. Opened, it
+  is laid out as a quality check or an assembly instruction is: breadcrumbs back to the tab
+  (Templates › RigiMill MG › Final inspection), the title with Print preview, **Publish** and its
+  **⋯** menu, then the front page beside the revision history, then the checklist. The front page
+  is read-only there: the name, model and picture are the template's, changed on Overview.
+- **Draft and revisions.** Every document under a template (the final inspection, each quality
+  check, each assembly instruction) has one draft, which admins edit, and numbered revisions,
+  which never change once published. New machines and inspections use the latest revision. The
+  header shows the draft's revision number, the latest published one and whether the draft has
+  unpublished changes. A final inspection's revisions hold its checklist; the template's name,
+  model and picture are never part of one, so renaming a template or changing its picture is not
+  an unpublished change and reaches new inspections at once.
 - **Autosave.** Changes are saved to the draft about a second after you stop typing; the header
   says _Unsaved changes_, _Saving…_ or _Saved_. A save that fails on the way (network, server) is
   retried, and _Retry_ saves at once. Closing the tab with unsaved changes asks first; following
@@ -340,10 +374,12 @@ has an empty frame of the same size.
   in between, nothing is overwritten: the editor shows "Someone else changed this – reload to see
   the latest version.", stops saving and offers **Reload** (in the banner and next to _Not
   saved_).
-- **Publish.** **Publish** freezes the draft as the next revision, with an optional change note.
-  A template needs a name, a section and at least one row; every section needs a title, and no
-  row may be empty. Otherwise Publish lists the problems, with links that jump to each, and marks
-  them in red.
+- **Publish.** In a document's editor, **Publish** freezes its draft as the next revision, with
+  an optional change note. A final inspection needs a section and at least one row; every section
+  needs a title, and no row may be empty. Otherwise Publish lists the problems, with links that
+  jump to each (**Go to it** leads to _Add section_ or _Add row_ when that is what is missing),
+  and marks them in red. Publishing is only ever asked of a document that is being written: a
+  template never has to have a final inspection.
 - **Sections without rows.** A section may be published before it has rows: a heading for
   checkpoints still to be written. In the editor it says "No rows yet" with its **+ Add row**,
   and rows can be dragged into it. It keeps its number (4 stays 4), inspections show its heading
@@ -351,8 +387,9 @@ has an empty frame of the same size.
   this section.", on a blank checklist and a report alike (see [Printing](#printing)).
 - **Revision history.** Next to the front page: each revision with its date, who published it and
   the note. **View** opens that revision read-only.
-- **Export and import (JSON).** The editor's **⋯** menu has **Export JSON**: the draft as shown,
-  unsaved changes included, saved as `<template name>.json`. On the Templates page, **Import
+- **Export and import (JSON).** The final inspection's **⋯** menu has **Export JSON**: the
+  template and its final inspection's draft as shown, unsaved changes included, saved as
+  `<template name>.json`. On the Templates page, **Import
   JSON** reads such a file and checks it first (a file that isn't one is explained). You then
   pick a machine model without a template (or a new model) and the name, and the file becomes a
   new, unpublished draft. If no template here uses its rows' ids, it keeps them, so re-importing
@@ -360,14 +397,13 @@ has an empty frame of the same size.
   row gets a new id. Images (cover, guide images) come along only if they are stored in this
   installation; the import says how many were left out. Files exported while templates had spare
   lines still import; their spare lines are left out.
-- **Delete (admins).** **⋯ → Delete template** asks first, then deletes the draft and every
-  published revision for good and goes back to the list. Inspections made from it are kept with
-  their own copy of the checklist, their reports and their deviations. Insights still counts
-  their deviations, showing each checkpoint as it was last inspected. Images stay in storage.
-  Locally, deleting the seeded RigiMill MG template brings it back at the next `npm run dev`,
-  because the seed imports it whenever none exists.
-- **Front page.** Name, machine model and a cover photo. The photo is scaled down in the browser
-  to 1600 px on the long edge before it is uploaded.
+- **Delete (admins).** On the Overview, **⋯ → Delete template** asks first, saying what goes
+  with it: the template, its final inspection (draft and every published revision) and its
+  quality checks, for good. The model's assembly instructions are kept. Machines and inspections
+  made from it are kept with their own copy of the checklist, their reports and their deviations.
+  Insights still counts their deviations, showing each checkpoint as it was last inspected.
+  Images stay in storage. Locally, deleting the seeded RigiMill MG template brings it back at the
+  next `npm run dev`, because the seed imports it whenever none exists.
 
 In the checklist:
 
@@ -401,11 +437,11 @@ done on a machine from _Quality checks_ in the sidebar (see
 [Printing a quality check](#printing-a-quality-check)). Printing a quality check's blank form,
 importing one from Excel, approvals, and protective equipment and tools per section come later.
 
-- **The machine's page.** A template opens as its machine: "← Templates", the model's name and two
-  tabs, **Final inspection** (the template editor above) and **Quality checks (n)**. The Templates
-  page lists the machines' final inspection templates only; each card says "1 quality check" (or
-  "No quality checks") and lists their names under Rows, "Frame (draft), Pre start up", and the list has
-  a Quality checks column.
+- **The machine's page.** A template opens as its machine: "← Templates", the model's name and
+  its tabs, Overview, Assembly, **Quality checks (n)** and Final inspection (see
+  [Editing templates](#editing-templates)). The Templates page lists the machine templates; each
+  card says "1 quality check" (or "No quality checks"), and the list's Quality checks column
+  names them, "Frame (draft), Pre start up".
 - **The Quality checks tab** shows the machine's quality checks as cards, numbered in the order
   they are done on a machine: the title, the department, the revision, the sections, and the rows,
   time and last edit. A card opens the quality check: the editor for admins, the latest published
@@ -417,7 +453,7 @@ importing one from Excel, approvals, and protective equipment and tools per sect
   already starts with "Quality check" is not prefixed twice). A name another quality check of the
   machine has is pointed out, not refused. It starts as an empty draft with the department
   Quality.
-- **The editor** works as the template editor: one draft, autosave, conflicts, the leave
+- **The editor** works as the final inspection’s editor: one draft, autosave, conflicts, the leave
   warnings, Publish with a change note, the revision history, read-only revisions, Undo, drag and
   drop and the keys in the table above. Breadcrumbs lead back: Templates › RigiMill MG › Quality
   checks.
@@ -448,22 +484,23 @@ importing one from Excel, approvals, and protective equipment and tools per sect
   file is refused by the Templates page's Import JSON and a template file by this one, each
   saying where it belongs; template files import exactly as before.
 - **Delete.** **⋯ → Delete quality check** asks first and goes back to the Quality checks tab.
-  Deleting a machine's final inspection template deletes its quality checks too: its dialog names
-  them.
-- **Not for final inspections.** A new final inspection offers final inspection templates only; a
+  Deleting a machine template deletes its quality checks too: its dialog names them.
+- **Not for final inspections.** A new final inspection offers published final inspections only; a
   quality check is started from _Quality checks_ (see below). Deleting a quality check (or its machine's template) never deletes the
   checks already done with it: each keeps its own copy.
-- **Addresses:** `/templates/{id}` (Final inspection), `/templates/{id}/quality-checks`,
+- **Addresses:** `/templates/{id}/overview`, `/templates/{id}/assembly`,
+  `/templates/{id}/quality-checks`, `/templates/{id}/final-inspection` (the tabs), `/templates/{id}`
+  (the final inspection itself),
   `/templates/{id}/quality-checks/{qcId}` and `…/{qcId}/revisions/{n}`. Older addresses of a
   quality check (`/templates/{qcId}`) lead to these.
 
 **How they are stored.** A quality check is a template (`templates/{id}/draft.json` and
-`rev-{n}.json`) with `kind: "quality"`, `parentId` (its machine's final inspection template), its
+`rev-{n}.json`) with `kind: "quality"`, `parentId` (its machine template), its
 machine's `modelCode` (copied when it is made), `name` ("Quality check – Pre start up") and the
 front page in `quality` (`name`, `department`, `documentNumber`, `madeBy`, `date`). A row adds
 `how`, `references` and `timeHours`, each left out when empty; its pictures and more information
-are its `guide`. Templates stored before quality checks existed have no `kind` and are final
-inspection templates.
+are its `guide`. Templates stored before quality checks existed have no `kind` and are machine
+templates (kind `final`: the template, and in its `sections` its final inspection's checklist).
 
 ### Doing a quality check
 
@@ -1167,7 +1204,7 @@ someone else changed it. A `503` with `unavailable` means nothing was changed an
 can be sent again.
 
 A quality check goes through the template routes. `POST /api/templates` with `{ kind: "quality",
-parentId, name }` makes one under the final inspection template `parentId` (404
+parentId, name }` makes one under the machine template `parentId` (404
 if there is none, 400 if it is a quality check); `POST /api/templates/import` with `{ kind:
 "quality", parentId, name, file }` imports a quality check file. The list gives each
 quality check its front page, section titles and total time.
@@ -1175,8 +1212,9 @@ quality check its front page, section titles and total time.
 A quality check done on a machine goes through the inspection routes. `POST /api/inspections`
 with a published quality check's id and `{ front: { machineName, serialNumber, participants, date
 } }` starts one: `kind: "quality"`, the next `QC-` number (409 when the quality check was never
-published, 400 without a Machine ID or serial number); a final inspection template still makes a final inspection, with
-its own front page. `GET /api/inspections` lists both, each with its `kind` and `templateName`;
+published, 400 without a Machine ID or serial number); a machine template's id still makes a final
+inspection, with its own front page, named after the template ("Final inspection – RigiMill MG")
+and with the template's name, model and picture as they are saved, published or not. `GET /api/inspections` lists both, each with its `kind` and `templateName`;
 read, save, finalise, reopen and delete work the same for both. Insights takes `kind=quality` (and
 `check`) on all three of its routes; without it, it counts final inspections only.
 
@@ -1339,11 +1377,16 @@ because it usually means the command that produced it failed.
   changes the settings' one ETag): an admin adding a model and list entries, which inspections
   then offer, and removing them again; Save after someone else saved refused with Reload, and
   leaving with changes asking first; and an inspector's save refused with 403. For templates: the
-  list, autosave across a reload, `Enter` and `Backspace` (also held down), undoing a delete, a
+  list with what each template holds, the Overview without anything to publish, the Final
+  inspection tab's card and the final inspection it opens; a template renamed without anything
+  new to publish, its final inspection and a new inspection named after it at once; autosave
+  across a reload, `Enter` and `Backspace` (also held down), undoing a delete, a
   long word at tablet width, dragging a row into another section, the section menu, saving before
   leaving and the tab-close warning, publishing with a change note, two admins in conflict, a lost
   save answer, a save after signing out, a cover photo upload (also leaving while it uploads), a
-  new template whose empty row blocks publishing; a section without rows published, shown in an
+  new template that needs nothing (no Publish, nothing said to be missing, "None" in the list),
+  whose final inspection is started on its tab, where Publish with no section leads to _Add
+  section_ and an empty row blocks publishing; a section without rows published, shown in an
   inspection and printed (blank and report); the list shown as cards and remembered; deleting a
   template (asks first, its inspection kept, its revisions gone); the new machine model fields
   (suggested code, a taken code refused); Export JSON, a wrong file explained, and Import JSON
@@ -1358,7 +1401,7 @@ because it usually means the command that produced it failed.
   new draft with fresh ids, a template file refused with its reason; deleting the machine's
   template names its quality check and deletes it too; an inspector sees one read-only (the API
   refuses their reads of the draft and every write with 403); and a machine's new final inspection
-  is its final inspection template only, while the API starts a quality check (QC- number) from
+  is its machine template's only, while the API starts a quality check (QC- number) from
   it. Doing quality checks (`e2e/quality-check-inspections.spec.ts`): the sidebar's Machines and
   four groups (three for an inspector); an inspector starts one from Quality checks on a new
   machine (the Machine ID and serial number it needs, Checked by and the date filled in), sees the rows as cards with how and references, opens a row's pictures

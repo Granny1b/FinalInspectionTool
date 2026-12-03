@@ -250,7 +250,7 @@ export const ItemSchema = z.object({
    * should (good) or should not (bad) look, and its description as "More information".
    */
   guide: GuideSchema.optional(),
-  /** Quality checks only: how to check it. Final inspection templates leave it out. */
+  /** Quality checks only: how to check it. Machine templates leave it out. */
   how: z.string().max(2000).optional(),
   /** Quality checks only: standards and documents, e.g. "ISO 12100". */
   references: z.array(ReferenceSchema).max(MAX_REFERENCES).optional(),
@@ -279,7 +279,7 @@ export type TemplateStatus = z.infer<typeof TemplateStatusSchema>;
  * What a template is: a machine model's final inspection checklist, one of its quality checks
  * (in-process checks along the build, such as "Quality check – Pre start up"), or an assembly
  * instruction for the model (its build as tasks of steps, "HHV-3 24-Tools scheme"). An assembly
- * instruction belongs to its model (`modelCode`), not to a final inspection template: a model is
+ * instruction belongs to its model (`modelCode`), not to a machine template: a model is
  * built before anyone writes its final inspection.
  */
 export const TEMPLATE_KINDS = ['final', 'quality', 'assembly'] as const;
@@ -300,15 +300,24 @@ export const QualityFrontSchema = z.object({
 });
 export type QualityFront = z.infer<typeof QualityFrontSchema>;
 
+/**
+ * One document in the `templates` container. Kind `final` is a **machine template**: the one
+ * container a machine model has, with its name, model and picture, under which its assembly
+ * instructions (by model) and quality checks (`parentId`) are kept. Its own `sections` are the
+ * model's final inspection, which it may not have yet: a machine template needs none of the three
+ * to exist. Only that checklist is published in revisions; the name, model and picture are in
+ * effect as they are saved.
+ */
 export const TemplateSchema = z.object({
   id: IdSchema,
-  /** Templates stored before quality checks existed have no kind: they are final inspections. */
+  /** Templates stored before quality checks existed have no kind: they are machine templates. */
   kind: TemplateKindSchema.default('final'),
-  /** A quality check's machine: the id of its model's final inspection template. */
+  /** A quality check's machine template. */
   parentId: IdSchema.optional(),
   /**
-   * "Final inspection – RigiMill MG". A quality check's is "Quality check – {its front page's
-   * name}", kept in step with the front page.
+   * A machine template's own name ("RigiMill MG"): its final inspection is called "Final
+   * inspection – {name}" (`finalInspectionTitle`). A quality check's is "Quality check – {its
+   * front page's name}", kept in step with the front page.
    */
   name: z.string().max(200),
   /** A quality check has its machine's code, copied when it is created. */

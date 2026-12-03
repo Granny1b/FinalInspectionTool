@@ -64,7 +64,7 @@ const etagOf = (response: HttpResponseInit) => new Headers(response.headers).get
 const errorOf = (response: HttpResponseInit): ApiError => ApiErrorSchema.parse(response.jsonBody);
 const inspectionOf = (response: HttpResponseInit) => InspectionSchema.parse(response.jsonBody);
 
-/** RigiMill MG's final inspection template, published as revision 1. */
+/** RigiMill MG's machine template, published as revision 1. */
 async function machine(): Promise<Template> {
   const template = draftTemplate({ revision: 2 });
   await storeTemplate(template, [1]);
@@ -312,7 +312,7 @@ describe('POST /api/inspections from a quality check', () => {
     expect(inspection.front.photoId).toBeUndefined();
   });
 
-  it('still makes a final inspection from a final inspection template', async () => {
+  it('still makes a final inspection from a machine template', async () => {
     const parent = await machine();
     await qualityCheck(parent);
     const { inspection } = await created(parent.id, finalFront);

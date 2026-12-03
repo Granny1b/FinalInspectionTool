@@ -183,7 +183,7 @@ export type CheckChoice = {
 
 /**
  * What a machine of `modelCode` can have copies of: the model's published quality checks in their
- * order, then its final inspection template if it is published. A check copies the latest
+ * order, then its machine template if it is published. A check copies the latest
  * published revision; a quality check whose machine's template is gone is offered nowhere else,
  * so not here either.
  */

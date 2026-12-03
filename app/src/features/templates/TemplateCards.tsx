@@ -6,15 +6,18 @@ import { formatDate } from '../../lib/format';
 import { useImageUrl } from '../../lib/images';
 import { usePersonName } from '../../lib/usePeople';
 import { modelName } from '../../lib/useSettings';
-import { Badge, PublishedBadge, QualityChecksBadge } from './Badge';
-import { qualityCheckNames } from './qualityCheckList';
+import { Badge, FinalInspectionBadge, InstructionsBadge, QualityChecksBadge } from './Badge';
+import { hasFinalInspection } from './finalInspection';
+import { instructionNames, qualityCheckNames } from './qualityCheckList';
 import { templateOverviewHref } from './queries';
 
 type Props = {
-  /** The final inspection templates, one per machine model. */
+  /** The machine templates, one per machine model. */
   templates: TemplateSummary[];
   /** Each template's quality checks, by its id. */
   qualityChecks: ReadonlyMap<string, TemplateSummary[]>;
+  /** Each template's assembly instructions, by its id. */
+  instructions: ReadonlyMap<string, TemplateSummary[]>;
   models: MachineModel[] | undefined;
   /** Admins also see which drafts have unpublished changes. */
   showDrafts: boolean;
@@ -23,18 +26,26 @@ type Props = {
 /**
  * The templates as cards with their cover photos; the whole card opens the template.
  *
- * Every card spans four rows of the list's grid (photo, name and model, badges, Rows and Last
- * edited) and lays its parts on them (a subgrid), so across a row of cards each part starts at
+ * Every card spans four rows of the list's grid (photo, name and model, what is kept under it as
+ * badges, their names and the last edit) and lays its parts on them (a subgrid), so across a row
+ * of cards each part starts at
  * the same height: a name on two lines or badges that wrap move the line below them in every
  * card of the row, and the footers line up at the bottom.
  */
-export function TemplateCards({ templates, qualityChecks, models, showDrafts }: Props) {
+export function TemplateCards({
+  templates,
+  qualityChecks,
+  instructions,
+  models,
+  showDrafts,
+}: Props) {
   // The name, as in the list; the email stays in the tooltip.
   const personName = usePersonName();
   return (
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {templates.map((template) => {
         const checks = qualityChecks.get(template.id) ?? [];
+        const written = instructions.get(template.id) ?? [];
         return (
           <li
             key={template.id}
@@ -55,18 +66,26 @@ export function TemplateCards({ templates, qualityChecks, models, showDrafts }: 
                 {modelName(models, template.modelCode)}
               </p>
             </div>
-            {/* The list's badges: the draft is only mentioned when it differs from the published
-              revision, as otherwise there is nothing to publish. */}
+            {/* What is kept under it, in the order of a build. The final inspection's draft is only
+              mentioned when it differs from the published revision. */}
             <div className="flex flex-wrap content-start gap-1.5 px-4 pt-3 pb-4">
-              <PublishedBadge revision={template.publishedRevision} />
-              {showDrafts && template.hasUnpublishedChanges && (
-                <Badge tone="brand">Unpublished changes</Badge>
-              )}
+              <InstructionsBadge count={written.length} />
               <QualityChecksBadge count={checks.length} />
+              <FinalInspectionBadge
+                exists={hasFinalInspection(template)}
+                revision={template.publishedRevision}
+              />
+              {showDrafts &&
+                template.hasUnpublishedChanges &&
+                template.publishedRevision !== null && (
+                  <Badge tone="brand">Unpublished changes</Badge>
+                )}
             </div>
             <dl className="mx-4 grid grid-cols-[auto_minmax(0,1fr)] content-end gap-x-3 gap-y-1 border-t border-ink-100 py-3 text-xs">
-              <dt className="text-ink-500">Rows</dt>
-              <dd className="text-ink-800 tabular-nums">{template.itemCount}</dd>
+              <dt className="text-ink-500">Assembly</dt>
+              <dd className="truncate text-ink-800" title={instructionNames(written)}>
+                {instructionNames(written) || '–'}
+              </dd>
               <dt className="text-ink-500">Quality checks</dt>
               <dd className="truncate text-ink-800" title={qualityCheckNames(checks)}>
                 {qualityCheckNames(checks) || '–'}

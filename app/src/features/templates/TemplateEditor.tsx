@@ -1,5 +1,6 @@
 import {
   APP_NAME,
+  finalInspectionTitle,
   newQualityFront,
   qualityCheckTitle,
   sameTemplateContent,
@@ -38,6 +39,7 @@ import { QUALITY_NAME_ID, QualityFrontCard } from '../qualityChecks/QualityFront
 import { downloadQualityCheck } from '../qualityChecks/transfer';
 import { Badge } from './Badge';
 import { ChecklistHeading } from './ChecklistHeading';
+import { FinalFrontCard } from './FinalFrontCard';
 import { DeleteTemplateDialog } from './DeleteTemplateDialog';
 import {
   changedPlace,
@@ -54,8 +56,11 @@ import { MachineTemplateTiles } from './MachineTemplateTiles';
 import { PublishDialog, type FlushResult } from './PublishDialog';
 import {
   assemblyHref,
+  assemblyInstructionsOf,
+  finalInspectionHref,
   machineTemplateOf,
   templateAssemblyHref,
+  templateFinalHref,
   templateOverviewHref,
   fetchTemplate,
   finalTemplates,
@@ -70,6 +75,7 @@ import {
   type LoadedTemplate,
 } from './queries';
 import { RevisionHistory } from './RevisionHistory';
+import { TabIntro } from './TabIntro';
 import { TEMPLATE_NAME_ID, TemplateSettingsCard } from './TemplateSettingsCard';
 import { downloadTemplate } from './transfer';
 
@@ -79,9 +85,10 @@ type Props = {
   /** Loads the draft again and reopens the editor on it; false if loading failed. */
   onReload: () => Promise<boolean>;
   /**
-   * A machine template (final inspection) shows one part at a time, each a tab of its own:
-   * `overview` is its landing page (model, name and picture, and what it holds), `checklist` its
-   * Final inspection tab (the checklist and its revisions). Both edit the one draft.
+   * A machine template shows one part of itself at a time. `overview` is the template as the
+   * container it is: its name, model and picture, saved as they are changed and never published,
+   * and what is kept under it. `checklist` is its final inspection: the checklist, published in
+   * revisions as a quality check or an assembly instruction is. Both edit the one stored draft.
    */
   part?: 'overview' | 'checklist';
 };
@@ -97,20 +104,32 @@ type ServerState = {
 const NO_ISSUES: PublishIssue[] = [];
 
 /**
- * The template editor (brief §5.2): the front-page settings, the revision history and the
- * checklist, all edited in place and autosaved to the draft; Publish freezes it as a revision.
- * A final inspection template's editor is its machine's Final inspection tab; a quality check's
- * has its own front page and rows as cards, under its machine's Quality checks.
+ * The editor of everything kept under a machine template, and of the template itself.
+ *
+ * A final inspection, a quality check and an assembly instruction are documents of one shape and
+ * get one page: breadcrumbs back to their tab, the title with its revision badges and Publish,
+ * the front page beside the revision history, then the checklist (or tasks), all edited in place
+ * and autosaved to the draft; Publish freezes it as a revision (brief §5.2).
+ *
+ * The machine template's own page (`part="overview"`) has none of that: a template is the
+ * container of those documents, with a name, a model and a picture that are saved as they are
+ * changed. Nothing is published there and it needs nothing under it.
  */
 export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) {
   const id = loaded.detail.draft.id;
   const { kind, parentId } = loaded.detail.draft;
   const quality = kind === 'quality';
   const assembly = kind === 'assembly';
-  /** What this is called in the dialogs and menus. */
-  const noun = assembly ? 'assembly instruction' : quality ? 'quality check' : 'template';
   /** The landing page of a machine template: its settings, without the checklist. */
   const overview = kind === 'final' && part === 'overview';
+  /** What this is called in the dialogs and menus. */
+  const noun = assembly
+    ? 'assembly instruction'
+    : quality
+      ? 'quality check'
+      : overview
+        ? 'template'
+        : 'final inspection';
   const queryClient = useQueryClient();
   const settings = useSettings();
   const templates = useTemplates();
@@ -247,8 +266,9 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     () => (issueKey ? (JSON.parse(issueKey) as PublishIssue[]) : NO_ISSUES),
     [issueKey],
   );
-  // The template's name, or a quality check's name, which its title follows.
-  const nameBlank = quality ? !draft.quality?.name.trim() : !draft.name.trim();
+  // The name publishing needs: an instruction's, or a quality check's, which its title follows.
+  // A final inspection has none of its own; it is called after its machine template.
+  const nameBlank = quality ? !draft.quality?.name.trim() : assembly && !draft.name.trim();
 
   const [publishing, setPublishing] = useState<PublishIssue[] | null>(null);
   const [publishConflict, setPublishConflict] = useState(false);
@@ -322,7 +342,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     throw failure;
   }
 
-  // Quality checks share their machine's model: only final inspection templates take one.
+  // One machine template per model: the models the others have can't be picked here.
   const takenModels = useMemo(
     () =>
       new Set(
@@ -334,10 +354,11 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   );
   const title = quality
     ? qualityCheckTitle(draft.quality ?? newQualityFront(EMPTY_TITLE)) || 'Untitled quality check'
-    : draft.name.trim() || `Untitled ${noun}`;
-  // Under its machine's heading on the Final inspection tab; the page's heading for a quality
-  // check and for an assembly instruction.
-  const Title = quality || assembly ? 'h1' : 'h2';
+    : assembly
+      ? draft.name.trim() || 'Untitled assembly instruction'
+      : overview
+        ? draft.name.trim() || 'Untitled template'
+        : finalInspectionTitle(draft.name);
   const machine = templates.data?.find((template) => template.id === parentId);
   // An assembly instruction is kept under its model's machine template.
   const machineTemplate = assembly
@@ -347,11 +368,15 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     settings.data?.machineModels,
     machine?.modelCode ?? draft.modelCode,
   );
-  // Deleting a final inspection template deletes its quality checks too: the dialog says so.
+  // Deleting a machine template deletes its quality checks too, and leaves its model's assembly
+  // instructions without one: the dialog says both.
   const qualityChecks = useMemo(
-    () => (quality ? [] : qualityChecksOf(templates.data ?? [], id)),
-    [quality, templates.data, id],
+    () => (overview ? qualityChecksOf(templates.data ?? [], id) : []),
+    [overview, templates.data, id],
   );
+  const instructionCount = overview
+    ? assemblyInstructionsOf(templates.data ?? [], loaded.detail.draft.modelCode).length
+    : 0;
 
   const navigate = useNavigate();
   const remove = useDeleteTemplate(id);
@@ -379,7 +404,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   }
 
   // After the render that let go of the leave guard. A quality check goes back to its machine's
-  // Quality checks, a final inspection template to the list.
+  // Quality checks, an instruction to its Assembly tab, a machine template to the list.
   useEffect(() => {
     if (!deleted) return;
     const state: TemplatesPageState = {
@@ -406,14 +431,68 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     downloadTemplate(draftRef.current, model?.name);
   }
 
+  const historyButtons = (
+    <div role="group" aria-label="History" className="flex items-center gap-1">
+      <StepButton
+        label="Undo"
+        shortcut="Ctrl+Z"
+        inactive={!steps.undo}
+        onClick={() => step('undo')}
+      >
+        <Undo2 size={16} aria-hidden="true" />
+      </StepButton>
+      <StepButton
+        label="Redo"
+        shortcut="Ctrl+Y"
+        inactive={!steps.redo}
+        onClick={() => step('redo')}
+      >
+        <Redo2 size={16} aria-hidden="true" />
+      </StepButton>
+    </div>
+  );
+  // A document is exported and deleted from its own page. A machine template is deleted from its
+  // landing page, with what is kept under it; its final inspection alone is exported from its own.
+  const deleteItem = {
+    label: assembly ? 'Delete instruction' : quality ? 'Delete quality check' : 'Delete template',
+    icon: Trash2,
+    danger: true,
+    onSelect: () => {
+      remove.reset();
+      setConfirmingDelete(true);
+    },
+  };
+  // The draft as shown, unsaved changes included.
+  const exportItem = { label: 'Export JSON', icon: FileDown, onSelect: exportJson };
+  const actionMenu = (
+    <ActionMenu
+      label={actionsLabel(kind, overview)}
+      triggerData={{ 'data-template-menu': '' }}
+      trigger={
+        <>
+          <Ellipsis size={16} aria-hidden="true" />
+          <span className="sr-only">{actionsLabel(kind, overview)}</span>
+        </>
+      }
+      items={overview ? [deleteItem] : kind === 'final' ? [exportItem] : [exportItem, deleteItem]}
+    />
+  );
+
   return (
     <div>
-      <title>{`${title} · ${APP_NAME}`}</title>
-      {quality && parentId ? (
+      <title>{`${overview ? `${machineName} – template` : title} · ${APP_NAME}`}</title>
+      {overview ? (
+        <MachineHeader
+          templateId={id}
+          modelCode={draft.modelCode}
+          coverImageId={draft.coverImageId}
+          tab="overview"
+        />
+      ) : quality && parentId ? (
         <Breadcrumbs
           items={[
             { to: '/templates', label: 'Templates' },
-            { to: `/templates/${parentId}`, label: machineName },
+            { to: templateOverviewHref(parentId), label: machineName },
             { to: qualityChecksHref(parentId), label: 'Quality checks' },
           ]}
         />
@@ -430,128 +509,111 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           <BackLink to="/templates" label="Templates" />
         )
       ) : (
-        <MachineHeader
-          templateId={id}
-          modelCode={draft.modelCode}
-          coverImageId={draft.coverImageId}
-          tab={overview ? 'overview' : 'final'}
+        <Breadcrumbs
+          items={[
+            { to: '/templates', label: 'Templates' },
+            { to: templateOverviewHref(id), label: machineName },
+            { to: templateFinalHref(id), label: 'Final inspection' },
+          ]}
         />
       )}
 
-      {/*
-        Sticky where it leaves room to work, as the inspection's header. On a phone, upright or on
-        its side, it takes several lines (a third of the screen, more with the keyboard open), so
-        it scrolls away there.
-      */}
-      <header
-        ref={headerRef}
-        className="top-14 z-20 mt-2 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-ink-200 bg-canvas py-3 lg:top-0 sm:[@media(min-height:40rem)]:sticky"
-      >
-        {/* At least 20rem beside the buttons, or it takes a line of its own above them: a long
-            name then wraps instead of being cut to "Final inspection – RigiMill …". */}
-        <div className="min-w-0 flex-1 basis-80">
-          {/* Focusable from script: it takes the focus when the "Published" notice is dismissed. A
-              final inspection's sits under its machine's heading. */}
-          <Title
-            ref={titleRef}
-            tabIndex={-1}
-            className="line-clamp-2 text-xl font-semibold tracking-tight wrap-break-word text-ink-900 outline-none"
-          >
-            {title}
-          </Title>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <Badge>Draft · Rev {server.revision}</Badge>
-            {latestRevision === null ? (
-              <Badge>Not published</Badge>
-            ) : (
-              <Badge tone="ok">Published Rev {latestRevision}</Badge>
-            )}
-            {unpublished && <Badge tone="brand">Unpublished changes</Badge>}
-          </div>
-        </div>
-        {/* The buttons stay together; when they don't fit beside the save status (a phone, a
-            long status), they wrap below it as one group instead of running off the screen. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <SaveStatus
-            state={saveState}
-            conflict={publishConflict}
-            onRetry={() => void saver.flush()}
-            onReload={reload.askReload}
-          />
-          <div className="flex items-center gap-2">
-            <div role="group" aria-label="History" className="flex items-center gap-1">
-              <StepButton
-                label="Undo"
-                shortcut="Ctrl+Z"
-                inactive={!steps.undo}
-                onClick={() => step('undo')}
-              >
-                <Undo2 size={16} aria-hidden="true" />
-              </StepButton>
-              <StepButton
-                label="Redo"
-                shortcut="Ctrl+Y"
-                inactive={!steps.redo}
-                onClick={() => step('redo')}
-              >
-                <Redo2 size={16} aria-hidden="true" />
-              </StepButton>
+      {overview ? (
+        // A tab's intro line, as on the template's other tabs: nothing is published here, so
+        // there is a save status and Undo where a document has its revision and Publish.
+        <TabIntro
+          actions={
+            <>
+              <SaveStatus
+                state={saveState}
+                conflict={false}
+                onRetry={() => void saver.flush()}
+                onReload={reload.askReload}
+              />
+              {historyButtons}
+              {actionMenu}
+            </>
+          }
+        >
+          The name, machine model and picture shared by everything kept under this template. Changes
+          are saved as you make them: nothing here is published.
+        </TabIntro>
+      ) : (
+        /*
+          Sticky where it leaves room to work, as the inspection's header. On a phone, upright or on
+          its side, it takes several lines (a third of the screen, more with the keyboard open), so
+          it scrolls away there.
+        */
+        <header
+          ref={headerRef}
+          className="top-14 z-20 mt-2 flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-ink-200 bg-canvas py-3 lg:top-0 sm:[@media(min-height:40rem)]:sticky"
+        >
+          {/* At least 20rem beside the buttons, or it takes a line of its own above them: a long
+              name then wraps instead of being cut to "Final inspection – RigiMill …". */}
+          <div className="min-w-0 flex-1 basis-80">
+            {/* Focusable from script: it takes the focus when the "Published" notice is dismissed. */}
+            <h1
+              ref={titleRef}
+              tabIndex={-1}
+              className="line-clamp-2 text-xl font-semibold tracking-tight wrap-break-word text-ink-900 outline-none"
+            >
+              {title}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <Badge>Draft · Rev {server.revision}</Badge>
+              {latestRevision === null ? (
+                <Badge>Not published</Badge>
+              ) : (
+                <Badge tone="ok">Published Rev {latestRevision}</Badge>
+              )}
+              {unpublished && <Badge tone="brand">Unpublished changes</Badge>}
             </div>
-            {/* The draft as it prints (a quality check's as its instructions); leaving the editor
-                saves first, like any link. On a phone just the printer, so the header keeps to
-                one row of buttons. Spaced as the inspection's header buttons. */}
-            {assembly ? (
-              // An assembly instruction is read on a screen: the latest revision as everyone
-              // sees it, once there is one.
-              latestRevision !== null && (
-                <ButtonLink variant="secondary" to={assemblyHref(id)} className="max-sm:px-2.5">
-                  <BookOpen size={16} aria-hidden="true" />
-                  <span className="max-sm:sr-only">Read view</span>
-                </ButtonLink>
-              )
-            ) : (
-              <ButtonLink variant="secondary" to={templatePrintHref(id)} className="max-sm:px-2.5">
-                <Printer size={16} aria-hidden="true" />
-                <span className="max-sm:sr-only">
-                  {quality ? 'Print instructions' : 'Print preview'}
-                </span>
-              </ButtonLink>
-            )}
-            {/* Nothing to publish when the draft equals the latest revision (the badges say so). */}
-            <Button onClick={openPublish} disabled={!unpublished || conflict}>
-              <Upload size={16} aria-hidden="true" />
-              Publish
-            </Button>
-            <ActionMenu
-              label={actionsLabel(kind)}
-              triggerData={{ 'data-template-menu': '' }}
-              trigger={
-                <>
-                  <Ellipsis size={16} aria-hidden="true" />
-                  <span className="sr-only">{actionsLabel(kind)}</span>
-                </>
-              }
-              items={[
-                // The draft as shown, unsaved changes included.
-                { label: 'Export JSON', icon: FileDown, onSelect: exportJson },
-                {
-                  label: assembly
-                    ? 'Delete instruction'
-                    : quality
-                      ? 'Delete quality check'
-                      : 'Delete template',
-                  icon: Trash2,
-                  danger: true,
-                  onSelect: () => {
-                    remove.reset();
-                    setConfirmingDelete(true);
-                  },
-                },
-              ]}
-            />
           </div>
-        </div>
-      </header>
+          {/* The buttons stay together; when they don't fit beside the save status (a phone, a
+              long status), they wrap below it as one group instead of running off the screen. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <SaveStatus
+              state={saveState}
+              conflict={publishConflict}
+              onRetry={() => void saver.flush()}
+              onReload={reload.askReload}
+            />
+            <div className="flex items-center gap-2">
+              {historyButtons}
+              {/* The draft as it prints (a quality check's as its instructions); leaving the editor
+                  saves first, like any link. On a phone just the printer, so the header keeps to
+                  one row of buttons. Spaced as the inspection's header buttons. */}
+              {assembly ? (
+                // An assembly instruction is read on a screen: the latest revision as everyone
+                // sees it, once there is one.
+                latestRevision !== null && (
+                  <ButtonLink variant="secondary" to={assemblyHref(id)} className="max-sm:px-2.5">
+                    <BookOpen size={16} aria-hidden="true" />
+                    <span className="max-sm:sr-only">Read view</span>
+                  </ButtonLink>
+                )
+              ) : (
+                <ButtonLink
+                  variant="secondary"
+                  to={templatePrintHref(id)}
+                  className="max-sm:px-2.5"
+                >
+                  <Printer size={16} aria-hidden="true" />
+                  <span className="max-sm:sr-only">
+                    {quality ? 'Print instructions' : 'Print preview'}
+                  </span>
+                </ButtonLink>
+              )}
+              {/* Nothing to publish when the draft equals the latest revision (the badges say so). */}
+              <Button onClick={openPublish} disabled={!unpublished || conflict}>
+                <Upload size={16} aria-hidden="true" />
+                Publish
+              </Button>
+              {actionMenu}
+            </div>
+          </div>
+        </header>
+      )}
 
       <div className="mt-6 space-y-3 empty:hidden">
         <AutosaveAlerts
@@ -591,7 +653,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                 ? ' Everyone reads it from now on.'
                 : quality
                   ? ' Inspectors see it from now on.'
-                  : ' New inspections use it from now on.'}
+                  : ' Machines get it as their final inspection from now on.'}
             </Callout>
           </div>
         )}
@@ -618,27 +680,35 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
             nameError={checking && nameBlank ? 'The assembly instruction needs a name.' : undefined}
             onChange={update}
           />
-        ) : !overview ? null : (
+        ) : overview ? (
           <TemplateSettingsCard
             name={draft.name}
             modelCode={draft.modelCode}
             coverImageId={draft.coverImageId}
-            revision={server.revision}
             models={settings.data?.machineModels}
             takenModels={takenModels}
-            nameError={checking && nameBlank ? 'The template needs a name.' : undefined}
             onChange={update}
             onUpload={trackUpload}
           />
+        ) : (
+          <FinalFrontCard
+            templateId={id}
+            title={title}
+            modelName={machineName}
+            coverImageId={draft.coverImageId}
+            revision={server.revision}
+          />
         )}
-        {!overview && (
+        {overview ? (
+          <MachineTemplateTiles templateId={id} modelCode={draft.modelCode} />
+        ) : (
           <RevisionHistory
             basePath={
               assembly
                 ? assemblyHref(id)
                 : quality && parentId
                   ? qualityCheckHref(parentId, id)
-                  : `/templates/${id}`
+                  : finalInspectionHref(id)
             }
             revisions={server.revisions}
             emptyText={
@@ -646,21 +716,13 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                 ? 'Not published yet. Publishing creates revision 1, which everyone can then read.'
                 : quality
                   ? 'Not published yet. Publishing creates revision 1.'
-                  : 'Not published yet. Publishing creates revision 1, which new inspections then use.'
+                  : 'Not published yet. Publishing creates revision 1, which machines then get as their final inspection.'
             }
           />
         )}
-        {overview && <MachineTemplateTiles templateId={id} modelCode={draft.modelCode} />}
       </div>
 
-      {overview ? (
-        <p className="mt-6 max-w-prose text-sm text-ink-500">
-          The model, the name and the picture are the machine template’s own: its assembly
-          instructions, quality checks and final inspection are kept under it, each on a tab above.
-          A change here is part of the draft and reaches new inspections when the final inspection
-          is published.
-        </p>
-      ) : (
+      {!overview && (
         <section aria-labelledby="checklist-title" className="mt-10">
           <ChecklistHeading
             id="checklist-title"
@@ -687,7 +749,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           description={
             quality || assembly
               ? 'A published revision can’t be changed: later edits go into the next one.'
-              : undefined
+              : 'Machines made from now on get this revision as their final inspection. A published revision can’t be changed: later edits go into the next one.'
           }
           flush={flushForPublish}
           publish={publish}
@@ -701,6 +763,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           name={title}
           kind={kind}
           qualityChecks={qualityChecks.map((check) => check.name || 'Untitled quality check')}
+          instructions={instructionCount}
           revisions={server.revisions.length}
           busy={remove.isPending || deleted}
           error={remove.error}
@@ -720,12 +783,14 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   );
 }
 
-function actionsLabel(kind: Template['kind']): string {
+function actionsLabel(kind: Template['kind'], overview: boolean): string {
   return kind === 'assembly'
     ? 'Instruction actions'
     : kind === 'quality'
       ? 'Quality check actions'
-      : 'Template actions';
+      : overview
+        ? 'Template actions'
+        : 'Final inspection actions';
 }
 
 /**

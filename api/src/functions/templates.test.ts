@@ -229,6 +229,8 @@ describe('GET /api/templates', () => {
         draftRevision: 1,
         hasUnpublishedChanges: true,
         itemCount: 0,
+        // No sections: a machine template without a final inspection yet.
+        sectionTitles: [],
         updatedAt: im.updatedAt,
         updatedBy: im.updatedBy,
       },
@@ -240,6 +242,7 @@ describe('GET /api/templates', () => {
         draftRevision: 3,
         hasUnpublishedChanges: false,
         itemCount: 3,
+        sectionTitles: mg.sections.map((section) => section.title),
       }),
       expect.objectContaining({
         id: mt.id,

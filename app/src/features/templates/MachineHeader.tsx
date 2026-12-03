@@ -5,17 +5,19 @@ import { Link } from 'react-router';
 import { BackLink } from '../../components/BackLink';
 import { useImageUrl } from '../../lib/images';
 import { modelName, useSettings } from '../../lib/useSettings';
+import { hasFinalInspection } from './finalInspection';
 import {
   assemblyInstructionsOf,
   qualityChecksHref,
   qualityChecksOf,
   templateAssemblyHref,
+  templateFinalHref,
   templateOverviewHref,
   useTemplates,
 } from './queries';
 
 type Props = {
-  /** The machine template: its model's final inspection template. */
+  /** The machine template. */
   templateId: string;
   modelCode: string;
   coverImageId: string | undefined;
@@ -26,8 +28,8 @@ type Props = {
 /**
  * A machine template's page: "← Templates", its cover, its model's name (the page's heading) and
  * its tabs: Overview (the model, name and picture everything under it shares), then what is kept
- * under it in the order of a build: Assembly (n), Quality checks (n) and Final inspection. The
- * tabs are links to their own addresses, so Back and a shared link land on the same tab.
+ * under it in the order of a build: Assembly (n), Quality checks (n) and Final inspection (0 or
+ * 1). The tabs are links to their own addresses, so Back and a shared link land on the same tab.
  */
 export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Props) {
   const templates = useTemplates();
@@ -36,6 +38,9 @@ export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Prop
   const instructions = templates.data
     ? assemblyInstructionsOf(templates.data, modelCode).length
     : null;
+  // One at most, and none until its checklist is begun.
+  const template = templates.data?.find((entry) => entry.id === templateId);
+  const final = template ? (hasFinalInspection(template) ? 1 : 0) : null;
   const name = modelName(settings.data?.machineModels, modelCode);
   return (
     <div>
@@ -52,7 +57,7 @@ export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Prop
           </p>
         </div>
       </div>
-      <nav aria-label="Checklists of this machine" className="mt-5 border-b border-ink-200">
+      <nav aria-label="Machine template" className="mt-5 border-b border-ink-200">
         <ul className="-mb-px flex flex-wrap gap-x-6">
           <TabLink to={templateOverviewHref(templateId)} current={tab === 'overview'}>
             Overview
@@ -65,8 +70,9 @@ export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Prop
             Quality checks
             <Count count={checks} />
           </TabLink>
-          <TabLink to={`/templates/${templateId}`} current={tab === 'final'}>
+          <TabLink to={templateFinalHref(templateId)} current={tab === 'final'}>
             Final inspection
+            <Count count={final} />
           </TabLink>
         </ul>
       </nav>

@@ -1,5 +1,5 @@
 /**
- * Quality checks: set up by admins under a machine's final inspection template (its Quality
+ * Quality checks: set up by admins under a machine template (its Quality
  * checks tab), edited as row cards with pictures, published, exported and imported; read-only for
  * inspectors, and never offered for a final inspection. Doing one is in
  * quality-check-inspections.spec.ts.
@@ -29,7 +29,7 @@ const ADMIN = 'anna.andersson@modig.se';
 const INSPECTOR = 'sam.andersson@modig.se';
 
 /**
- * A throwaway machine: a published final inspection template (model E2E, not in the settings, so
+ * A throwaway machine: a published machine template (model E2E, not in the settings, so
  * its name is its code). Its quality checks, made in the test or in the UI, go with it.
  */
 const test = base.extend<{ machine: Template }>({
@@ -50,7 +50,8 @@ async function savedDraft(request: APIRequestContext, id: string): Promise<Templ
 
 /** "Saved", "Unsaved changes", "Saving…" … in the editor's header. */
 const saveStatus = (page: Page) => page.locator('main header [role="status"]');
-const tabs = (page: Page) => page.getByRole('navigation', { name: 'Checklists of this machine' });
+const tabs = (page: Page) =>
+  page.getByRole('navigation', { name: 'Machine template', exact: true });
 
 test.describe('an admin', () => {
   test.beforeEach(({ context }) => signIn(context, ADMIN, ['admin']));
@@ -61,7 +62,7 @@ test.describe('an admin', () => {
     machine,
   }) => {
     test.setTimeout(120_000);
-    await page.goto(`/templates/${machine.id}`);
+    await page.goto(`/templates/${machine.id}/overview`);
     await expect(page.getByRole('heading', { level: 1, name: 'E2E' })).toBeVisible();
     await tabs(page).getByRole('link', { name: 'Quality checks (0)' }).click();
     await expect(tabs(page).getByRole('link', { name: 'Quality checks (0)' })).toHaveAttribute(
@@ -70,7 +71,8 @@ test.describe('an admin', () => {
     );
 
     // Its name makes its title.
-    await page.getByRole('button', { name: 'New quality check', exact: true }).click();
+    // Offered twice while the tab is empty: beside its intro and in the empty state.
+    await page.getByRole('button', { name: 'New quality check', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: 'New quality check' });
     await expect(dialog.getByRole('button', { name: 'Create quality check' })).toBeDisabled();
     await dialog.getByLabel('Name').fill('Pre start up');
@@ -227,7 +229,8 @@ test.describe('an admin', () => {
     await expect(page.getByRole('link', { name: 'Quality check – Pre start-up' })).toHaveCount(0);
     await page.evaluate(() => localStorage.setItem('templates.view', 'list'));
     await page.reload();
-    await expect(page.getByRole('row', { name: machine.name }).getByRole('cell').nth(4)).toHaveText(
+    // The list's Quality checks column: after the template, its model and its Assembly.
+    await expect(page.getByRole('row', { name: machine.name }).getByRole('cell').nth(3)).toHaveText(
       '1Pre start-up',
     );
   });
@@ -267,7 +270,7 @@ test.describe('an admin', () => {
       await (await chooser).setFiles({ ...chosen, mimeType: 'application/json' });
     };
 
-    // A final inspection template's file is not a quality check's.
+    // A machine template's file is not a quality check's.
     const templateFile = await page.request.get(`/api/templates/${machine.id}`);
     expect(templateFile.status()).toBe(200);
     await chooseFile({
@@ -282,7 +285,7 @@ test.describe('an admin', () => {
       ),
     });
     await expect(page.getByRole('alert')).toContainText(
-      '“template.json” can’t be imported. This is a final inspection template file.',
+      '“template.json” can’t be imported. This is a machine template file.',
     );
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -334,7 +337,8 @@ test.describe('an admin', () => {
     machine,
   }) => {
     const check = await createQualityCheck(machine);
-    await page.goto(`/templates/${machine.id}`);
+    // The template is deleted from its landing page.
+    await page.goto(`/templates/${machine.id}/overview`);
     await page.getByRole('button', { name: 'Template actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete template' }).click();
     const confirm = page.getByRole('dialog', { name: `Delete “${machine.name}”?` });
@@ -400,7 +404,7 @@ test.describe('an inspector', () => {
     expect((await page.request.get(`/api/templates/${check.id}/revisions/1`)).status()).toBe(200);
   });
 
-  test('a machine’s final inspection is its final inspection template; the API starts a quality check', async ({
+  test('a machine’s final inspection is its machine template; the API starts a quality check', async ({
     page,
     machine,
   }) => {

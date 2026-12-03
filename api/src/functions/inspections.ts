@@ -84,7 +84,9 @@ export const createInspection = endpoint({ role: 'inspector' }, async (req, _con
   const revision = await loadLatestPublished(template);
   if (!revision) {
     throw new ConflictError(
-      kind === 'quality' ? 'Publish the quality check first.' : 'Publish the template first.',
+      kind === 'quality'
+        ? 'Publish the quality check first.'
+        : 'Publish the final inspection first.',
     );
   }
 

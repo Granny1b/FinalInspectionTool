@@ -1,7 +1,7 @@
 /**
  * Templates (brief §5.2, §8): list, create, import and delete templates, read and save a
  * template's draft. Publishing and published revisions are in template-revisions.ts. A quality
- * check is a template too (`kind: 'quality'`, under its machine's final inspection template):
+ * check is a template too (`kind: 'quality'`, under its machine template):
  * the same routes create, import, save and delete it. So is an assembly instruction
  * (`kind: 'assembly'`, for a machine model, which may have several).
  *
@@ -14,7 +14,7 @@
  *   GET    /api/templates/{id}    admin      TemplateDetail + ETag
  *   PUT    /api/templates/{id}    admin      If-Match, TemplateDraftInput
  *                                            → SaveTemplateResponse + ETag
- *   DELETE /api/templates/{id}    admin      If-Match → 204 (a final inspection template's
+ *   DELETE /api/templates/{id}    admin      If-Match → 204 (a machine template's
  *                                            quality checks go with it)
  *   GET    /api/templates/{id}/quality-check-order  inspector  QualityCheckOrder (+ ETag once set)
  *   PUT    /api/templates/{id}/quality-check-order  admin      If-Match (If-None-Match: * the
@@ -274,7 +274,7 @@ export const saveTemplate = endpoint({ role: 'admin' }, async (req, _context, us
       : kind === 'assembly'
         ? // An assembly instruction keeps the model it was written for.
           { ...content, modelCode: current.draft.modelCode }
-        : // A final inspection template has no front page of a quality check.
+        : // A machine template has no front page of a quality check.
           content),
     status: 'draft',
     revision: nextRevision(current.revisions),
@@ -294,7 +294,7 @@ export const saveTemplate = endpoint({ role: 'admin' }, async (req, _context, us
 
 /**
  * Deletes the draft and every published revision; If-Match is the draft the admin is looking at,
- * so nobody's newer save is deleted unseen. A final inspection template's quality checks go with
+ * so nobody's newer save is deleted unseen. A machine template's quality checks go with
  * it, after it (best effort: the machine's template is already gone). Inspections, their
  * deviation rows and all images stay.
  */
@@ -320,7 +320,7 @@ export const deleteTemplate = endpoint({ role: 'admin' }, async (req, context) =
 });
 
 /**
- * The order of a machine model's quality checks (`id` is its final inspection template), as its
+ * The order of a machine model's quality checks (`id` is its machine template), as its
  * Quality checks tab shows them. Without one set, they are by title: an empty order.
  */
 export const getQualityCheckOrder = endpoint({ role: 'inspector' }, async (req) => {
@@ -383,17 +383,17 @@ function withQuality(quality: QualityFront): { name: string; quality: QualityFro
 const EMPTY_FRONT = { name: '' };
 
 /**
- * The machine a quality check belongs to: its final inspection template. 404 when it doesn't
+ * The machine a quality check belongs to: its machine template. 404 when it doesn't
  * exist, 400 when the id is a quality check's.
  */
 async function loadMachine(parentId: string) {
   const machine = await loadTemplate(parentId);
   if (!machine) {
-    throw new NotFoundError('The final inspection template of this machine does not exist.');
+    throw new NotFoundError('The machine template of this quality check does not exist.');
   }
   if (machine.draft.kind !== 'final') {
     throw new BadRequestError(
-      "A quality check belongs to a machine's final inspection template, not to another quality check.",
+      'A quality check belongs to a machine template, not to another quality check.',
     );
   }
   return machine;
@@ -456,7 +456,7 @@ async function prepareModel(
 /**
  * The model of a new assembly instruction: one of the settings', or `newModel`, added to them
  * first (409 when its code or name is taken). A model may have any number of instructions, with
- * or without a final inspection template.
+ * or without a machine template.
  */
 async function prepareAssemblyModel(
   modelCode: string,

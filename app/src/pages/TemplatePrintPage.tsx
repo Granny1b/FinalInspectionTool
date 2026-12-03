@@ -9,9 +9,11 @@ import { qualityInstructionsPrint } from '../features/print/quality/instructions
 import { PrintLoadError, PrintLoading, PrintMessage } from '../features/print/PrintStates';
 import { PrintView } from '../features/print/PrintView';
 import { usePrintImages } from '../features/print/usePrintImages';
+import { underItsTemplate } from '../features/templates/finalInspection';
 import {
   parseRevision,
   qualityCheckHref,
+  templateHref,
   useTemplateDetail,
   useTemplateRevision,
   useTemplates,
@@ -25,8 +27,8 @@ import { modelName, useSettings } from '../lib/useSettings';
 type Back = { to: string; label: string };
 
 /**
- * /templates/:id/print[?revision=n][&appendix=1] — a template's checklist as it prints for a new
- * inspection, blank, with an empty front page; for a quality check, its instructions (a manual
+ * /templates/:id/print[?revision=n][&appendix=1] — a final inspection's checklist as it prints
+ * for a new inspection, blank, with an empty front page; for a quality check, its instructions (a manual
  * for the operator, pictures included). Admins see the draft (marked as such), inspectors the
  * latest published revision; `?revision=n` shows that revision to both. `appendix=1` adds a
  * checklist's reference images.
@@ -50,7 +52,7 @@ function DraftPrint({ id }: { id: string }) {
     <TemplatePrint
       template={query.data.detail.draft}
       draft
-      back={{ to: `/templates/${id}`, label: 'Back to the editor' }}
+      back={{ to: templateHref(query.data.detail.draft), label: 'Back to the editor' }}
     />
   );
 }
@@ -72,7 +74,7 @@ function LatestPrint({ id }: { id: string }) {
         <EmptyState
           icon={FileClock}
           title="Not published yet"
-          hint="There is nothing to print until a Quality admin publishes a revision of this checklist."
+          hint="There is nothing to print until an admin publishes a revision of this checklist."
         />
       </PrintMessage>
     );
@@ -80,9 +82,10 @@ function LatestPrint({ id }: { id: string }) {
   if (!revision.data) return <PrintLoading />;
   return (
     <TemplatePrint
-      template={revision.data}
+      // A final inspection prints under its machine template's name and picture as they are now.
+      template={summary.kind === 'final' ? underItsTemplate(revision.data, summary) : revision.data}
       draft={false}
-      back={{ to: `/templates/${id}`, label: 'Back to the template' }}
+      back={{ to: templateHref(summary), label: 'Back to the final inspection' }}
     />
   );
 }
@@ -111,7 +114,7 @@ type PrintProps = {
   revision?: number;
 };
 
-/** A final inspection template's checklist, or a quality check's instructions. */
+/** A final inspection's checklist, or a quality check's instructions. */
 function TemplatePrint(props: PrintProps) {
   return props.template.kind === 'quality' ? (
     <QualityTemplatePrint {...props} />

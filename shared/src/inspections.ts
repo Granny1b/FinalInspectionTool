@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { deviationNumber, indexItems } from './numbering';
+import { finalInspectionTitle } from './qualityChecks';
 import {
   DEFAULT_SEVERITY,
   ExtraDeviationSchema,
@@ -153,12 +154,13 @@ export function parseInspectionNumber(
 
 /**
  * The frozen copy an inspection keeps of its template revision: the name and checklist, and a
- * quality check's front page. A deep copy, so later edits to the template — or to this object —
- * never leak between the two.
+ * quality check's front page. A final inspection is named after its machine template ("Final
+ * inspection – RigiMill MG"); a quality check has its own title. A deep copy, so later edits to
+ * the template — or to this object — never leak between the two.
  */
 export function snapshotTemplate(revision: Template): Inspection['templateSnapshot'] {
   const snapshot: Inspection['templateSnapshot'] = {
-    name: revision.name,
+    name: revision.kind === 'final' ? finalInspectionTitle(revision.name) : revision.name,
     sections: revision.sections,
     ...(revision.kind === 'quality' && revision.quality && { quality: revision.quality }),
   };

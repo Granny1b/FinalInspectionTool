@@ -90,7 +90,7 @@ test('an admin writes an assembly instruction and publishes it; an inspector rea
   const machine = await machineTemplate(page);
   await page.goto(`/templates/${machine}/overview`);
   await page
-    .getByRole('navigation', { name: 'Checklists of this machine' })
+    .getByRole('navigation', { name: 'Machine template', exact: true })
     .getByRole('link', { name: /^Assembly/ })
     .click();
   await page.getByRole('button', { name: 'New instruction' }).first().click();
@@ -223,7 +223,7 @@ test('an admin imports several assembly instruction files at once', async ({
   const dialog = page.getByRole('dialog', { name: 'Import assembly instructions' });
   await expect(dialog).toContainText('becomes a new draft for RigiMill MG');
   await expect(dialog.getByText('“template.json” can’t be imported.')).toBeVisible();
-  await expect(dialog.getByText('It is a final inspection template file.')).toBeVisible();
+  await expect(dialog.getByText('It is a machine template file.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Import 2 instructions' }).click();
   const links = dialog.getByRole('link');
   await expect(links).toHaveText([`E2E import one ${stamp}`, `E2E import two ${stamp}`]);

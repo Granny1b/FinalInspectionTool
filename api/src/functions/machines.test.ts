@@ -111,7 +111,7 @@ function call(
   );
 }
 
-/** RigiMill MG: its final inspection template (published rev 1) and two quality checks. */
+/** RigiMill MG: its machine template (published rev 1) and two quality checks. */
 async function model() {
   const final = draftTemplate({ revision: 2 });
   await storeTemplate(final, [1]);
@@ -293,6 +293,45 @@ describe('POST /api/machines', () => {
     });
     const { detail } = await newMachine([preStart.id]);
     expect(detail.checks[0]).toMatchObject({ templateRevision: 2, total: 1 });
+  });
+
+  it('gives a model’s quality checks from a machine template that holds nothing else', async () => {
+    // The machine template is only what they are kept under: no checklist, never published.
+    const container = draftTemplate({ name: 'Mill-Ex2', sections: [] });
+    await storeTemplate(container);
+    const frame = await qualityCheck(container, 'Frame');
+    const { detail } = await newMachine([frame.id]);
+    expect(detail.checks.map((check) => [check.kind, check.templateId])).toEqual([
+      ['quality', frame.id],
+    ]);
+    // Its final inspection is not there to give until its checklist is published.
+    const response = await call(createMachine, {
+      method: 'POST',
+      body: {
+        machineName: 'Magellan#2',
+        modelCode: 'RMMG',
+        serialNumber: 'RM-2026-017',
+        templateIds: [container.id],
+      },
+    });
+    expect(response.status).toBe(409);
+    expect(errorOf(response).message).toBe('Publish “Final inspection – Mill-Ex2” first.');
+  });
+
+  it('names the final inspection after the machine template as it is saved now', async () => {
+    const { final } = await model();
+    // Renamed and given a picture after revision 1 was published: neither is ever published.
+    const coverImageId = newId();
+    await storeTemplate({ ...final, name: 'RigiMill MG', coverImageId });
+    const { detail } = await newMachine([final.id]);
+    const { inspection } = await loaded(detail.checks[0]!.id);
+    expect(inspection.templateRevision).toBe(1);
+    expect(inspection.templateSnapshot).toMatchObject({
+      name: 'Final inspection – RigiMill MG',
+      sections: final.sections,
+    });
+    // The template's picture is the photo the front page starts with.
+    expect(inspection.front.photoId).toBe(coverImageId);
   });
 
   it('may have no checks yet', async () => {
@@ -878,6 +917,32 @@ describe('POST /api/inspections/{id}/template-update', () => {
     expect(rows.find((item) => item.id === c.id)?.text).toBe('Emergency stops work');
     expect(updated.results).toEqual({});
     expect(await tableRows(updated.id)).toEqual([]);
+  });
+
+  it('brings a final inspection up to date under its machine template’s name as it is now', async () => {
+    const { final } = await model();
+    const { detail } = await newMachine([final.id]);
+    const started = await start(detail.checks[0]!.id);
+    expect(started.inspection.templateSnapshot.name).toBe('Final inspection – RigiMill MG');
+    const added = { id: newId(), title: 'Covers', items: [{ id: newId(), text: 'Covers fitted' }] };
+    const rev2 = await publish(final, 2, [...final.sections, added]);
+    // The template is renamed afterwards, which publishes nothing.
+    await storeTemplate({ ...rev2, status: 'draft', revision: 3, name: 'RigiMill MG 2' });
+    const response = await call(updateToTemplate, {
+      who: admin,
+      method: 'POST',
+      id: started.inspection.id,
+      body: { revision: 2 },
+      ifMatch: started.etag,
+    });
+    expect(response.status).toBe(200);
+    const updated = inspectionOf(response);
+    expect(updated.templateRevision).toBe(2);
+    expect(updated.templateSnapshot.name).toBe('Final inspection – RigiMill MG 2');
+    expect(updated.templateSnapshot.sections.map((section) => section.title)).toEqual([
+      ...final.sections.map((section) => section.title),
+      'Covers',
+    ]);
   });
 
   it('refuses a revision that doesn’t exist, an outdated page and a finalised check', async () => {

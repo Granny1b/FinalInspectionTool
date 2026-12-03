@@ -12,6 +12,7 @@ import { InstructionCard } from '../features/assembly/InstructionCard';
 import type { AssemblyMachine } from '../features/assembly/models';
 import { readAssemblyFiles, type PickedFile } from '../features/assembly/transfer';
 import type { TemplatesPageState } from '../features/templates/listView';
+import { DocumentCards, NewDocumentCard } from '../features/templates/DocumentCard';
 import { MachineHeader } from '../features/templates/MachineHeader';
 import {
   assemblyEditorHref,
@@ -20,6 +21,7 @@ import {
   templateHref,
   useTemplates,
 } from '../features/templates/queries';
+import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { errorMessage } from '../lib/api';
 import { useCurrentUser } from '../lib/useMe';
@@ -92,29 +94,30 @@ export function TemplateAssemblyPage() {
         coverImageId={template.coverImageId}
         tab="assembly"
       />
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p className="max-w-prose text-sm text-ink-600">
-          How a {machine.modelName} is built, as tasks of steps, published in revisions. Published
-          instructions are read under Assembly in the sidebar, and can be bound to a machine.
-        </p>
-        {isAdmin && (
-          <div className="flex flex-wrap gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              multiple
-              hidden
-              onChange={(event) => void pickFiles(event)}
-            />
-            <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
-              <FileUp size={16} aria-hidden="true" />
-              Import JSON
-            </Button>
-            {newButton}
-          </div>
-        )}
-      </div>
+      <TabIntro
+        actions={
+          isAdmin && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                multiple
+                hidden
+                onChange={(event) => void pickFiles(event)}
+              />
+              <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
+                <FileUp size={16} aria-hidden="true" />
+                Import JSON
+              </Button>
+              {newButton}
+            </>
+          )
+        }
+      >
+        How a {machine.modelName} is built, as tasks of steps, published in revisions. Published
+        instructions are read under Assembly in the sidebar, and can be bound to a machine.
+      </TabIntro>
 
       {deleted !== undefined && (
         <div className="mt-6">
@@ -144,7 +147,7 @@ export function TemplateAssemblyPage() {
             action={isAdmin ? newButton : undefined}
           />
         ) : (
-          <ul className="grid gap-4 lg:grid-cols-2">
+          <DocumentCards>
             {instructions.map((instruction) => (
               <InstructionCard
                 key={instruction.id}
@@ -156,7 +159,14 @@ export function TemplateAssemblyPage() {
                 }
               />
             ))}
-          </ul>
+            {isAdmin && (
+              <NewDocumentCard
+                label="New instruction"
+                hint="Another assembly instruction for this model, such as an option or a sub-assembly."
+                onClick={() => setCreating(true)}
+              />
+            )}
+          </DocumentCards>
         )}
       </div>
 

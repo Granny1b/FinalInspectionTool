@@ -13,10 +13,7 @@ export function qualityCheckNames(checks: readonly TemplateSummary[]): string {
     .join(', ');
 }
 
-/**
- * The quality checks of every machine, by the id of its final inspection template, in the order
- * they are done.
- */
+/** The quality checks of every machine template, by its id, in the order they are done. */
 export function qualityChecksByMachine(
   list: readonly TemplateSummary[],
 ): Map<string, TemplateSummary[]> {
@@ -27,4 +24,32 @@ export function qualityChecksByMachine(
   }
   for (const checks of byMachine.values()) checks.sort(compareQualityChecks);
   return byMachine;
+}
+
+/**
+ * The assembly instructions of every machine template, by its id (they are kept under the
+ * template of their model), by name.
+ */
+export function instructionsByMachine(
+  list: readonly TemplateSummary[],
+): Map<string, TemplateSummary[]> {
+  const byMachine = new Map<string, TemplateSummary[]>();
+  for (const template of list) {
+    if (template.kind !== 'final') continue;
+    byMachine.set(
+      template.id,
+      list.filter((entry) => entry.kind === 'assembly' && entry.modelCode === template.modelCode),
+    );
+  }
+  return byMachine;
+}
+
+/** A machine's assembly instructions by name: "Base frame, Gantry (draft)". '' without any. */
+export function instructionNames(instructions: readonly TemplateSummary[]): string {
+  return instructions
+    .map((instruction) => {
+      const name = instruction.name.trim() || 'Untitled';
+      return instruction.publishedRevision === null ? `${name} (draft)` : name;
+    })
+    .join(', ');
 }

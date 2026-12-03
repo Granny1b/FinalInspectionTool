@@ -6,7 +6,7 @@
  * before, without those fields (zod strips unknown keys).
  *
  * A quality check is a file of its own format (`…/quality-check`), so neither import takes the
- * other's file: a final inspection template file stays exactly as it was.
+ * other's file: a machine template file stays exactly as it was.
  */
 import { z } from 'zod';
 import { newId } from './ids';

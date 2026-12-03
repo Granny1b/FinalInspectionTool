@@ -24,8 +24,8 @@ type Props = {
 };
 
 /**
- * Picks a model (or names a new one) and a name, creates an empty draft and opens it in the
- * editor.
+ * Picks a model (or names a new one) and a name, creates the machine template (empty: nothing
+ * needs to be under it) and opens its landing page.
  */
 export function CreateTemplateDialog({ models, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -57,7 +57,7 @@ export function CreateTemplateDialog({ models, onClose }: Props) {
     <Dialog
       dialogRef={dialogRef}
       title="New template"
-      description="It starts as an empty draft. Add sections and rows, then publish it."
+      description="A machine template holds a model’s assembly instructions, quality checks and final inspection. It starts empty: add them in any order, when they are written."
       onClose={onClose}
       busy={create.isPending}
     >

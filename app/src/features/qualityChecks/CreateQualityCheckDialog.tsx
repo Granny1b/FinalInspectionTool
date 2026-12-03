@@ -8,7 +8,7 @@ import { qualityCheckHref, useCreateTemplate } from '../templates/queries';
 import { NameField } from './NameField';
 
 type Props = {
-  /** The machine's final inspection template. */
+  /** The machine template it is kept under. */
   parentId: string;
   machineName: string;
   /** The machine's other quality checks. */

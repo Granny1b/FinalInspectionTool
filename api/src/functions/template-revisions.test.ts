@@ -223,6 +223,14 @@ describe('POST /api/templates/{id}/publish', () => {
     expect(TemplateDetailSchema.parse(response.jsonBody).draft.revision).toBe(2);
   });
 
+  it('publishes a final inspection whatever its machine template is called, unnamed too', async () => {
+    // The name is the machine template's, kept on its own page: publishing asks nothing of it.
+    const draft = draftTemplate({ name: '' });
+    const response = await publish(draft.id, await storeTemplate(draft));
+    expect(response.status).toBe(200);
+    expect(await revisionNumbers(draft.id)).toHaveLength(1);
+  });
+
   it('400 with the problems as details when the draft is not ready', async () => {
     const draft = draftTemplate({
       sections: [
@@ -326,18 +334,24 @@ describe('POST /api/templates/{id}/publish', () => {
     const { draft, etag } = await editedTemplate();
     const draftBlob = blobNames.templateDraft(draft.id);
     let theirEtag = '';
+    const theirSections = [
+      ...draft.sections,
+      { id: newId(), title: 'Their section', items: [{ id: newId(), text: 'Their row' }] },
+    ];
     hooks.beforeWrite = async (blobName) => {
       if (blobName !== blobNames.templateRevision(draft.id, 3)) return;
       // The revision write is next; the other save lands before our draft update.
-      theirEtag = await writeJson(templates, draftBlob, { ...draft, name: 'Their edit' });
+      theirEtag = await writeJson(templates, draftBlob, { ...draft, sections: theirSections });
     };
 
     const response = await publish(draft.id, etag);
     expect(response.status).toBe(200);
-    expect((await stored(blobNames.templateRevision(draft.id, 3)))?.name).toBe(draft.name);
+    expect((await stored(blobNames.templateRevision(draft.id, 3)))?.sections).toEqual(
+      draft.sections,
+    );
     // Their save is kept, reported with the next revision number and its own ETag.
     const detail = TemplateDetailSchema.parse(response.jsonBody);
-    expect(detail.draft).toMatchObject({ name: 'Their edit', revision: 4 });
+    expect(detail.draft).toMatchObject({ sections: theirSections, revision: 4 });
     expect(detail.hasUnpublishedChanges).toBe(true);
     expect(etagOf(response)).toBe(theirEtag);
   });

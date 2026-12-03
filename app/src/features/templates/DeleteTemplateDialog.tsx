@@ -9,8 +9,10 @@ type Props = {
   /** The template's name as the editor shows it. */
   name: string;
   kind: TemplateKind;
-  /** A final inspection template's quality checks, which go with it (their titles). */
+  /** A machine template's quality checks, which go with it (their titles). */
   qualityChecks: string[];
+  /** How many assembly instructions its model has: they are kept, without a template. */
+  instructions?: number;
   /** Published revisions that go with it. */
   revisions: number;
   busy: boolean;
@@ -20,11 +22,12 @@ type Props = {
   onClose: () => void;
 };
 
-/** Asks before a template is deleted for good; inspections made from it are kept. */
+/** Asks before a template or a document under one is deleted for good; what was made from it is kept. */
 export function DeleteTemplateDialog({
   name,
   kind,
   qualityChecks,
+  instructions = 0,
   revisions,
   busy,
   error,
@@ -38,6 +41,11 @@ export function DeleteTemplateDialog({
     revisions === 0
       ? 'Its draft'
       : `Its draft and ${revisions === 1 ? 'its published revision' : `all ${revisions} published revisions`}`;
+  // A machine template goes with its final inspection, if it has one.
+  const finalHistory =
+    revisions === 0
+      ? 'The machine template'
+      : `The machine template and its final inspection (${revisions === 1 ? 'one published revision' : `${revisions} published revisions`})`;
   const checks = qualityChecks.length;
   return (
     <Dialog
@@ -49,14 +57,22 @@ export function DeleteTemplateDialog({
         ) : (
           <>
             <p>
-              {history} will be deleted; this can’t be undone. Inspections already made from it are
-              kept, with their checklists, reports and deviations.
+              {finalHistory} will be deleted; this can’t be undone. Machines and inspections already
+              made from it are kept, with their checklists, reports and deviations.
             </p>
             {checks > 0 && (
               <p className="mt-2 font-medium text-ink-800">
                 {checks === 1
                   ? `Its quality check “${qualityChecks[0]}” is deleted too.`
                   : `Its ${checks} quality checks are deleted too: ${qualityChecks.map((name) => `“${name}”`).join(', ')}.`}
+              </p>
+            )}
+            {instructions > 0 && (
+              <p className="mt-2">
+                {instructions === 1
+                  ? 'The model’s assembly instruction is kept'
+                  : `The model’s ${instructions} assembly instructions are kept`}
+                : still read under Assembly, and edited again once the model has a template.
               </p>
             )}
           </>

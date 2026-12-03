@@ -198,7 +198,7 @@ describe('a machine made with its assembly instructions', () => {
     );
 
   it('binds the ticked instructions, also for a model without a final inspection', async () => {
-    // IM has no final inspection template: an instruction is enough to make a machine of it.
+    // IM has no machine template: an instruction is enough to make a machine of it.
     const template = instruction({ modelCode: 'IM', name: 'IM build' });
     await storeTemplate(template, [1]);
     const response = await make({ modelCode: 'IM', assemblyTemplateIds: [template.id] });

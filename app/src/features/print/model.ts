@@ -8,6 +8,7 @@ import {
   DEFAULT_SEVERITY,
   deriveDeviations,
   deviationNumber,
+  finalInspectionTitle,
   inspectionProgress,
   rowRef,
   sectionNumber,
@@ -261,7 +262,8 @@ export function templatePrint(
   { draft, ...context }: PrintContext & { draft: boolean },
 ): PrintModel {
   const companyName = company(context);
-  const name = template.name.trim() || 'Untitled template';
+  // A final inspection is called after its machine template.
+  const name = finalInspectionTitle(template.name);
   const revision = draft ? `Draft – Rev ${template.revision}` : `Rev ${template.revision}`;
   return {
     document: 'checklist',
