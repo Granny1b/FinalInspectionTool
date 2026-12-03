@@ -160,7 +160,7 @@ export async function deleteTemplate(id: string): Promise<void> {
 }
 
 /**
- * A quality check of `parent` (a machine's final inspection template), written straight into
+ * A quality check of `parent` (its machine template), written straight into
  * storage like createTemplate: "Quality check – Pre start up", one section of two rows with how, references
  * and time. `published` adds revision 1 with the same content; `guide` gives the first row its
  * pictures and more information.
@@ -217,7 +217,7 @@ export async function createQualityCheck(
 }
 
 /**
- * Deletes every quality check of the machine whose final inspection template is `parentId`, with
+ * Deletes every quality check of the machine whose machine template is `parentId`, with
  * its revisions and pictures (as deleteTemplate). Quality checks created in the UI are found by
  * their `parentId`.
  */

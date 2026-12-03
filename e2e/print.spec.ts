@@ -968,7 +968,10 @@ test('a template preview prints the draft as a blank checklist', async ({
   // With the front page and the Deviation Summary: 6 or 7, and one page more is allowed.
   expect(pages.length).toBeGreaterThanOrEqual(6);
   expect(pages.length).toBeLessThanOrEqual(8);
-  expectPages(pages, `${await companyName(page.request)} · ${template.name} · Draft – Rev 2`);
+  expectPages(
+    pages,
+    `${await companyName(page.request)} · Final inspection – ${template.name} · Draft – Rev 2`,
+  );
   expectFrontPage(pages[0]!, ['Draft – Rev 2', 'Inspected by']);
   const { checklistPages } = expectChecklist(pages, template.sections);
   expect(smallestRowPitch(checklistPages) / MM).toBeGreaterThanOrEqual(9);

@@ -600,7 +600,8 @@ test.describe('an inspector', () => {
       createdAt: expect.stringMatching(ISO_DATE_TIME),
       // A final inspection's, with its checklist's name.
       kind: 'final',
-      checkName: published.name,
+      // A final inspection is named after its machine template.
+      checkName: `Final inspection – ${published.name}`,
       // Not followed up yet in the deviation log.
       status: 'open',
       action: '',

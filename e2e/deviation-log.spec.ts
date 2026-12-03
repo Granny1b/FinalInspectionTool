@@ -30,7 +30,7 @@ const CHECK = 'Quality check – Pre start up';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * A throwaway machine of a model code of its own: a published final inspection template and its
+ * A throwaway machine of a model code of its own: a published machine template and its
  * published "Quality check – Pre start up", and a Machine ID no other test uses, which the log is
  * searched by. Everything done with them goes with them afterwards (follow-ups included).
  */

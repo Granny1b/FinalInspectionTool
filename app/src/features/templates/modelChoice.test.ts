@@ -120,7 +120,7 @@ describe('a new model', () => {
   it('names the template after the model', () => {
     expect(modelLabel({ ...newModel('', ''), selected: 'IM' }, context)).toBe('IM8');
     expect(modelLabel(newModel(' HMC 800 ', 'X'), context)).toBe('HMC 800');
-    expect(defaultTemplateName('HMC 800')).toBe('Final inspection – HMC 800');
+    expect(defaultTemplateName(' HMC 800 ')).toBe('HMC 800');
     expect(defaultTemplateName('')).toBe('');
   });
 });

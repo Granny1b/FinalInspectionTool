@@ -316,25 +316,31 @@ describe('POST /api/inspections', () => {
     expect(inspection.front.photoId).toBeUndefined();
   });
 
-  it('copies the model and name the template list shows for it, not the draft’s', async () => {
+  it('takes the machine template’s name, model and picture as they are saved, unpublished or not', async () => {
     const template = await publishedTemplate();
-    // An admin moves the draft to another model without publishing.
-    await storeTemplate({ ...template, modelCode: 'RMMT', name: 'Final inspection – RigiMill MT' });
+    const coverImageId = newId();
+    // An admin renames the machine template, moves it to another model and changes its picture:
+    // none of it is the final inspection's to publish.
+    await storeTemplate({ ...template, modelCode: 'RMMT', name: 'RigiMill MT', coverImageId });
     const list = TemplateListSchema.parse(
       (await listTemplates(request({ principal: inspector }), context())).jsonBody,
     );
     expect(list).toEqual([
       expect.objectContaining({
         id: template.id,
+        name: 'RigiMill MT',
         modelCode: 'RMMT',
         publishedRevision: 2,
-        publishedName: template.name,
-        publishedModelCode: 'RMMG',
+        publishedName: 'RigiMill MT',
+        publishedModelCode: 'RMMT',
+        hasUnpublishedChanges: false,
       }),
     ]);
     const { inspection } = await created(template);
-    expect(inspection.front.modelCode).toBe('RMMG');
-    expect(inspection.templateSnapshot.name).toBe(template.name);
+    expect(inspection.templateRevision).toBe(2);
+    expect(inspection.front).toMatchObject({ modelCode: 'RMMT', photoId: coverImageId });
+    // Called after its machine template.
+    expect(inspection.templateSnapshot.name).toBe('Final inspection – RigiMill MT');
   });
 
   it('freezes a revision stored before spare lines were removed without them', async () => {
@@ -348,7 +354,8 @@ describe('POST /api/inspections', () => {
 
   it('uses the latest published revision, not the draft', async () => {
     const template = await publishedTemplate();
-    const draft = { ...template, name: 'Unpublished name', sections: [] };
+    // The checklist is what a revision freezes: the draft's unpublished one never reaches it.
+    const draft = { ...template, sections: [] };
     await storeTemplate(draft);
     const { inspection } = await created(template);
     expect(inspection.templateRevision).toBe(2);
@@ -398,7 +405,7 @@ describe('POST /api/inspections', () => {
     expect(response.status).toBe(409);
     expect(errorOf(response)).toEqual({
       error: 'conflict',
-      message: 'Publish the template first.',
+      message: 'Publish the final inspection first.',
     });
     expect((await created(await publishedTemplate({ modelCode: 'IM' }))).inspection.number).toBe(
       `FI-${year}-0001`,
@@ -463,7 +470,10 @@ describe('template snapshotting (brief §9)', () => {
     // New inspections get revision 3.
     const { inspection: next } = await created(template);
     expect(next).toMatchObject({ templateRevision: 3, number: `FI-${year}-0002` });
-    expect(next.templateSnapshot).toMatchObject({ name: 'Renamed template', sections });
+    expect(next.templateSnapshot).toMatchObject({
+      name: 'Final inspection – Renamed template',
+      sections,
+    });
   });
 });
 

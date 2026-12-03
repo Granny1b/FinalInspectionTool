@@ -1,5 +1,5 @@
 import { APP_NAME, compareQualityChecks, hasRole, type QualityCheckExport } from '@modig/shared';
-import { ClipboardList, FileUp, Plus } from 'lucide-react';
+import { FileUp, Plus, ShieldCheck } from 'lucide-react';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '../components/Button';
@@ -14,6 +14,7 @@ import { readQualityCheckFile } from '../features/qualityChecks/transfer';
 import type { TemplatesPageState } from '../features/templates/listView';
 import { MachineHeader } from '../features/templates/MachineHeader';
 import { qualityChecksHref, qualityChecksOf, useTemplates } from '../features/templates/queries';
+import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { TemplateFileError } from '../features/templates/transfer';
 import { errorMessage, isConflict } from '../lib/api';
@@ -21,8 +22,8 @@ import { useCurrentUser } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
 /**
- * /templates/:id/quality-checks — a machine's Quality checks tab: its quality checks as cards,
- * and for admins New quality check and Import JSON.
+ * /templates/:id/quality-checks — a machine template's Quality checks tab: its quality checks as
+ * cards, and for admins New quality check and Import JSON.
  */
 export function QualityChecksPage() {
   const { id = '' } = useParams();
@@ -99,6 +100,12 @@ export function QualityChecksPage() {
     }
   }
 
+  const newButton = (
+    <Button onClick={() => setCreating(true)}>
+      <Plus size={16} aria-hidden="true" />
+      New quality check
+    </Button>
+  );
   return (
     <>
       <title>{`Quality checks – ${machineName} · ${APP_NAME}`}</title>
@@ -109,32 +116,30 @@ export function QualityChecksPage() {
         tab="quality"
       />
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <p className="max-w-prose text-sm text-ink-600">
-          In-process checks along the build, before the final inspection, in the order they are
-          done. Each one is a checklist of its own, published in revisions.
-          {isAdmin && checks.length > 1 && ' Drag a card by its handle to change the order.'}
-        </p>
-        {isAdmin && (
-          <div className="flex flex-wrap gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              hidden
-              onChange={(event) => void pickFile(event)}
-            />
-            <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
-              <FileUp size={16} aria-hidden="true" />
-              Import JSON
-            </Button>
-            <Button onClick={() => setCreating(true)}>
-              <Plus size={16} aria-hidden="true" />
-              New quality check
-            </Button>
-          </div>
-        )}
-      </div>
+      <TabIntro
+        actions={
+          isAdmin && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={(event) => void pickFile(event)}
+              />
+              <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
+                <FileUp size={16} aria-hidden="true" />
+                Import JSON
+              </Button>
+              {newButton}
+            </>
+          )
+        }
+      >
+        In-process checks along the build, before the final inspection, in the order they are done.
+        Each one is a checklist of its own, published in revisions.
+        {isAdmin && checks.length > 1 && ' Drag a card by its handle to change the order.'}
+      </TabIntro>
 
       {(deleted !== undefined || fileError || saveOrder.isError) && (
         <div className="mt-6 space-y-3">
@@ -183,11 +188,16 @@ export function QualityChecksPage() {
       )}
 
       <div className="mt-6">
-        {checks.length === 0 && !isAdmin ? (
+        {checks.length === 0 ? (
           <EmptyState
-            icon={ClipboardList}
+            icon={ShieldCheck}
             title="No quality checks yet"
-            hint="Quality admins write the checks done along this machine's build. They will be listed here."
+            hint={
+              isAdmin
+                ? 'Write the first one, such as Pre start up, or import one exported as JSON.'
+                : 'They will be listed here once they are written.'
+            }
+            action={isAdmin ? newButton : undefined}
           />
         ) : (
           <QualityCheckCards

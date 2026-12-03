@@ -90,6 +90,7 @@ export function AssemblyPage() {
                     instruction={instruction}
                     isAdmin={false}
                     href={assemblyHref(instruction.id)}
+                    headingLevel={3}
                   />
                 ))}
               </ul>

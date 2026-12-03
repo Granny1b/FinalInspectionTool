@@ -50,13 +50,24 @@ const sectionIds = (template: Template) => template.sections.map((section) => se
 const rowText = (page: Page, itemId: string) => page.locator(`[data-item-text="${itemId}"]`);
 /** "Saved", "Unsaved changes", "Saving…", "Not saved — Reload" or "Couldn’t save — Retry". */
 const saveStatus = (page: Page) => page.locator('main header [role="status"]');
-/** The "← Templates" link above the editor. */
+/** The same on a machine template's landing page, which has no document header. */
+const overviewStatus = (page: Page) =>
+  page
+    .getByRole('main')
+    .getByRole('status')
+    .filter({ hasText: /Saved|Unsaved changes|Saving|save/ });
+/** The "Templates" link above a page: "← Templates", or first in the breadcrumbs. */
 const backLink = (page: Page) => page.getByRole('main').getByRole('link', { name: 'Templates' });
+/** A machine template's tabs: Overview, Assembly, Quality checks, Final inspection. */
+const tabs = (page: Page) =>
+  page.getByRole('navigation', { name: 'Machine template', exact: true });
+/** A final inspection is named after its machine template. */
+const finalTitle = (template: Template) => `Final inspection – ${template.name}`;
 
+/** The final inspection's own page: its title, its front page and revisions, its checklist. */
 async function openEditor(page: Page, template: Template): Promise<void> {
   await page.goto(`/templates/${template.id}`);
-  // Under the machine's heading (its model), on its Final inspection tab.
-  await expect(page.getByRole('heading', { level: 2, name: template.name })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: finalTitle(template) })).toBeVisible();
 }
 
 /** A machine template's landing page: its name, model and picture. */
@@ -100,25 +111,26 @@ async function photo(page: Page) {
 test.describe('an admin', () => {
   test.beforeEach(({ context }) => signIn(context, ADMIN, ['admin']));
 
-  test('sees the templates in the list and opens one in the editor', async ({
+  test('sees the templates in the list, each with what it holds, and opens one', async ({
     page,
     published,
   }) => {
     await page.goto('/templates');
     const row = page.getByRole('row', { name: published.name });
-    // E2E is not in the settings, so the model column shows the code itself.
+    // E2E is not in the settings, so the model column shows the code itself. Then what is kept
+    // under the template: no instructions, no quality checks, and its final inspection.
     await expect(row.getByRole('cell')).toHaveText([
       published.name,
       'E2E',
-      'Rev 1',
-      '6',
       'None',
+      'None',
+      /^Rev 16 rows$/,
       /./,
     ]);
     await expect(page.getByRole('button', { name: 'New template' })).toBeVisible();
 
     // It opens on the machine template's landing page: its name, model and picture, and what
-    // is kept under it; the checklist is on the Final inspection tab.
+    // is kept under it. Nothing there is published, so there is nothing to publish.
     await row.getByRole('link', { name: published.name }).click();
     await expect(page).toHaveURL(new RegExp(`/templates/${published.id}/overview$`));
     await expect(page.getByLabel('Template name')).toHaveValue(published.name);
@@ -126,13 +138,81 @@ test.describe('an admin', () => {
       page.getByRole('navigation', { name: 'What this machine template holds' }).getByRole('link'),
     ).toHaveText([/Assembly/, /Quality checks/, /Final inspection.*6 rows · Rev 1/]);
     await expect(page.locator('[data-item-text]')).toHaveCount(0);
-    await page
-      .getByRole('navigation', { name: 'Checklists of this machine' })
-      .getByRole('link', { name: 'Final inspection' })
-      .click();
-    await expect(page.getByRole('heading', { level: 2, name: published.name })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Draft · Rev|Published Rev/)).toHaveCount(0);
+
+    // The Final inspection tab is laid out as the other two: the document as a card.
+    await tabs(page).getByRole('link', { name: 'Final inspection' }).click();
+    await expect(page).toHaveURL(new RegExp(`/templates/${published.id}/final-inspection$`));
+    const card = page.getByRole('listitem').filter({
+      has: page.getByRole('link', { name: finalTitle(published) }),
+    });
+    await expect(card).toContainText('Rev 1');
+    await expect(card.getByRole('list', { name: 'Sections' }).getByRole('listitem')).toHaveText(
+      published.sections.map((section, index) => new RegExp(`${index + 1}.*${section.title}`)),
+    );
+    await expect(page.locator('[data-item-text]')).toHaveCount(0);
+
+    // The card opens the final inspection itself, with its own Publish and revisions.
+    await card.getByRole('link', { name: finalTitle(published) }).click();
+    await expect(page).toHaveURL(new RegExp(`/templates/${published.id}$`));
+    await expect(
+      page.getByRole('heading', { level: 1, name: finalTitle(published) }),
+    ).toBeVisible();
     await expect(page.locator('[data-item-text]')).toHaveCount(6);
     await expect(page.getByText('Published Rev 1')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
+    // Its breadcrumbs lead back to the tab.
+    await page.getByRole('main').getByRole('link', { name: 'Final inspection' }).click();
+    await expect(page).toHaveURL(new RegExp(`/templates/${published.id}/final-inspection$`));
+  });
+
+  test('renaming a template or changing its model is saved, not published', async ({
+    page,
+    published,
+  }) => {
+    await openOverview(page, published);
+    await page.getByLabel('Template name').fill('E2E Mill-Ex2');
+    await expect(overviewStatus(page)).toHaveText('Saved');
+    expect((await savedDraft(page.request, published.id)).name).toBe('E2E Mill-Ex2');
+
+    // The final inspection is named after it at once, and has nothing new to publish.
+    await page.goto(`/templates/${published.id}`);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Final inspection – E2E Mill-Ex2' }),
+    ).toBeVisible();
+    await expect(page.getByText('Unpublished changes')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
+    // Its front page shows the name read-only and points to where it is changed.
+    await expect(page.getByRole('main').locator('#template-name')).toHaveCount(0);
+    await page.getByRole('main').getByRole('link', { name: 'Overview' }).click();
+    await expect(page).toHaveURL(new RegExp(`/templates/${published.id}/overview$`));
+
+    // A new inspection is made under the new name, though no revision was published since.
+    const created = await page.request.post('/api/inspections', {
+      data: {
+        templateId: published.id,
+        front: {
+          machineName: 'Mill-Ex2 – renamed',
+          serialNumber: 'ME-2026-001',
+          participants: [],
+          location: 'Kalmar, Sweden',
+          date: '2026-12-03',
+        },
+      },
+    });
+    expect(created.status()).toBe(201);
+    const inspection = (await created.json()) as {
+      id: string;
+      templateRevision: number;
+      templateSnapshot: { name: string };
+    };
+    try {
+      expect(inspection.templateRevision).toBe(1);
+      expect(inspection.templateSnapshot.name).toBe('Final inspection – E2E Mill-Ex2');
+    } finally {
+      await deleteInspection(inspection.id);
+    }
   });
 
   test('an edited row is autosaved and still there after a reload', async ({ page, template }) => {
@@ -428,7 +508,7 @@ test.describe('an admin', () => {
     await expect(page.getByText('Published Rev 1')).toBeVisible();
     await expect(page.getByText('Draft · Rev 2')).toBeVisible();
     await notice.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: template.name })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: finalTitle(template) })).toBeFocused();
 
     // Later edits go into the draft; the published revision stays as it was.
     await appendToRow(page, row.id, ' (changed)');
@@ -645,7 +725,7 @@ test.describe('an admin', () => {
       .poll(() => cover.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]))
       .toEqual([1600, 1200]);
     await expect(page.getByRole('button', { name: 'Replace' })).toBeVisible();
-    await expect(saveStatus(page)).toHaveText('Saved');
+    await expect(overviewStatus(page)).toHaveText('Saved');
     expect((await savedDraft(page.request, template.id)).coverImageId).toEqual(expect.any(String));
   });
 
@@ -690,8 +770,10 @@ test.describe('an admin', () => {
     const card = page.getByRole('listitem').filter({ has: link });
     // E2E is not in the settings, so the code stands for the model's name.
     await expect(card).toContainText('E2E');
-    await expect(card).toContainText('Rev 1');
-    await expect(card.locator('dd').first()).toHaveText('6');
+    // What it holds: no instructions, no quality checks, a published final inspection.
+    await expect(card).toContainText('No instructions');
+    await expect(card).toContainText('No quality checks');
+    await expect(card).toContainText('Final inspection Rev 1');
 
     // Remembered in this browser.
     await page.reload();
@@ -700,7 +782,7 @@ test.describe('an admin', () => {
       'true',
     );
     await link.click();
-    await expect(page.getByRole('heading', { level: 2, name: published.name })).toBeVisible();
+    await expect(page.getByLabel('Template name')).toHaveValue(published.name);
   });
 
   test('deleting a template asks first, keeps its inspections and goes back to the list', async ({
@@ -722,13 +804,20 @@ test.describe('an admin', () => {
     expect(created.status()).toBe(201);
     const inspectionId = ((await created.json()) as { id: string }).id;
     try {
+      // The final inspection's own menu exports it; the template is deleted from its Overview.
       await openEditor(page, published);
+      await page.getByRole('button', { name: 'Final inspection actions' }).click();
+      await expect(page.getByRole('menuitem')).toHaveText(['Export JSON']);
+      await page.keyboard.press('Escape');
+      await openOverview(page, published);
       const menu = page.getByRole('button', { name: 'Template actions' });
       await menu.click();
       await page.getByRole('menuitem', { name: 'Delete template' }).click();
       const confirm = page.getByRole('dialog', { name: `Delete “${published.name}”?` });
-      await expect(confirm).toContainText('Its draft and its published revision will be deleted');
-      await expect(confirm).toContainText('Inspections already made from it are kept');
+      await expect(confirm).toContainText(
+        'The machine template and its final inspection (one published revision) will be deleted',
+      );
+      await expect(confirm).toContainText('Machines and inspections already made from it are kept');
       // Cancel keeps it, and the focus goes back to the menu.
       await confirm.getByRole('button', { name: 'Cancel' }).click();
       await expect(confirm).toBeHidden();
@@ -766,9 +855,8 @@ test.describe('an admin', () => {
     await dialog.getByLabel('Machine model').selectOption({ label: 'New machine model…' });
     await dialog.getByLabel('Model name').fill('Hydra Mill 9 – e2e');
     await expect(dialog.getByLabel('Model code')).toHaveValue('HM92');
-    await expect(dialog.getByLabel('Template name')).toHaveValue(
-      'Final inspection – Hydra Mill 9 – e2e',
-    );
+    // A template is named after its model until it is renamed.
+    await expect(dialog.getByLabel('Template name')).toHaveValue('Hydra Mill 9 – e2e');
     await expect(dialog.getByRole('button', { name: 'Create template' })).toBeEnabled();
 
     // A code the settings already have, whatever the case, is refused before anything is sent.
@@ -786,7 +874,7 @@ test.describe('an admin', () => {
   test.describe('for a machine model without a template', () => {
     test.describe.configure({ mode: 'serial' });
 
-    test('a new template starts empty; an empty row blocks publishing and links to it', async ({
+    test('a new template needs nothing; its final inspection is started on its tab, where Publish leads to what is missing', async ({
       page,
     }) => {
       await page.goto('/templates');
@@ -794,7 +882,7 @@ test.describe('an admin', () => {
       const dialog = page.getByRole('dialog', { name: 'New template' });
       // One template per model: models that have one are not offered.
       const list = await page.request.get('/api/templates');
-      // A model's final inspection template takes it; its assembly instructions don't.
+      // A model's machine template takes it; its assembly instructions don't.
       for (const { modelCode, kind } of TemplateListSchema.parse(await list.json())) {
         if (kind !== 'final') continue;
         await expect(dialog.getByRole('option', { name: `(${modelCode})` })).toHaveCount(0);
@@ -809,14 +897,42 @@ test.describe('an admin', () => {
       let id: string | undefined;
       try {
         id = ((await (await created).json()) as { draft: { id: string } }).draft.id;
-        // A new template opens on its landing page; its checklist is on the Final inspection tab.
+        // A new template opens on its landing page and is complete as it is: nothing to publish,
+        // nothing said to be missing.
         await page.waitForURL(`**/templates/${id}/overview`);
-        await page
-          .getByRole('navigation', { name: 'Checklists of this machine' })
-          .getByRole('link', { name: 'Final inspection' })
-          .click();
+        await expect(page.getByLabel('Template name')).not.toHaveValue('');
+        await expect(overviewStatus(page)).toHaveText('Saved');
+        await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
+        await expect(page.getByText(/Not published|Draft · Rev|problem/)).toHaveCount(0);
+        await expect(
+          page
+            .getByRole('navigation', { name: 'What this machine template holds' })
+            .getByRole('link', { name: 'Final inspection' }),
+        ).toContainText('No final inspection yet');
+        // In the list it is a template without a final inspection, not an unpublished one.
+        const name = await page.getByLabel('Template name').inputValue();
+        await backLink(page).click();
+        await expect(page.getByRole('row', { name }).getByRole('cell').nth(4)).toHaveText('None');
+        await page.getByRole('row', { name }).getByRole('link', { name }).click();
+
+        // Its Final inspection tab says there is none yet and starts it.
+        await tabs(page).getByRole('link', { name: 'Final inspection' }).click();
+        await expect(page.getByRole('heading', { name: 'No final inspection yet' })).toBeVisible();
+        await page.getByRole('link', { name: 'Start the checklist' }).click();
+        await page.waitForURL(`**/templates/${id}`);
+        await expect(
+          page.getByRole('heading', { level: 1, name: `Final inspection – ${name}` }),
+        ).toBeVisible();
         await expect(page.getByRole('heading', { name: 'No sections yet' })).toBeVisible();
         await expect(page.getByText('Draft · Rev 1')).toBeVisible();
+
+        // Publishing the empty checklist names what is missing, and "Go to it" goes to it.
+        await page.getByRole('button', { name: 'Publish', exact: true }).click();
+        const missing = page.getByRole('dialog', { name: 'Fix one problem before publishing' });
+        await missing.getByRole('button', { name: /Add at least one section\./ }).click();
+        await expect(missing).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Add section' })).toBeFocused();
+        await expect(page).toHaveURL(new RegExp(`/templates/${id}$`));
 
         await page.getByRole('button', { name: 'Add section' }).click();
         await page.keyboard.type('Doors and guards');
@@ -850,7 +966,7 @@ test.describe('an admin', () => {
       // Not saved yet: the file has what the editor shows.
       await appendToRow(page, row.id, ' (exported)');
       const downloading = page.waitForEvent('download');
-      await page.getByRole('button', { name: 'Template actions' }).click();
+      await page.getByRole('button', { name: 'Final inspection actions' }).click();
       await page.getByRole('menuitem', { name: 'Export JSON' }).click();
       const download = await downloading;
       expect(download.suggestedFilename()).toBe(`${template.name}.json`);
@@ -897,11 +1013,13 @@ test.describe('an admin', () => {
         id = ((await response.json()) as { draft: { id: string } }).draft.id;
         // An imported template opens on its landing page, as a new one.
         await page.waitForURL(`**/templates/${id}/overview`);
+        await expect(page.getByLabel('Template name')).toHaveValue(`${template.name} (imported)`);
+        // Its final inspection came with it, as a draft.
         await expect(
-          page.getByRole('heading', { level: 2, name: `${template.name} (imported)` }),
-        ).toBeVisible();
-        await expect(page.getByText('Draft · Rev 1')).toBeVisible();
-        await expect(page.getByText('Not published', { exact: true })).toBeVisible();
+          page
+            .getByRole('navigation', { name: 'What this machine template holds' })
+            .getByRole('link', { name: 'Final inspection' }),
+        ).toContainText('6 rows · not published');
 
         const draft = await savedDraft(page.request, id);
         expect(draft.sections.map((section) => section.items.map((item) => item.text))).toEqual(
@@ -929,20 +1047,22 @@ test.describe('an inspector', () => {
     await expect(page.getByRole('button', { name: /New template|Import JSON/ })).toHaveCount(0);
 
     await page.getByRole('link', { name: published.name }).click();
-    // The landing page, read-only; the checklist is on the Final inspection tab.
-    await expect(page.getByRole('heading', { level: 2, name: published.name })).toBeVisible();
+    // The landing page, read-only: what the template is and what it holds.
+    await expect(page.getByRole('heading', { level: 2, name: 'Machine template' })).toBeVisible();
+    await expect(page.getByRole('main')).toContainText(published.name);
     await expect(page.locator('main').locator('input, textarea, select')).toHaveCount(0);
-    await page
-      .getByRole('navigation', { name: 'Checklists of this machine' })
-      .getByRole('link', { name: 'Final inspection' })
-      .click();
-    await expect(page.getByRole('heading', { level: 2, name: published.name })).toBeVisible();
+    // The Final inspection tab shows the published one as a card, which opens it.
+    await tabs(page).getByRole('link', { name: 'Final inspection' }).click();
+    await page.getByRole('link', { name: finalTitle(published) }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: finalTitle(published) }),
+    ).toBeVisible();
     await expect(page.getByText('Rev 1', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Loading area' })).toBeVisible();
     await expect(page.locator('main').locator('input, textarea, select')).toHaveCount(0);
     await expect(
       page.getByRole('button', {
-        name: /Publish|Add row|Add section|Move|Template actions/,
+        name: /Publish|Add row|Add section|Move|Template actions|Final inspection actions/,
       }),
     ).toHaveCount(0);
 

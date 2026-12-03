@@ -481,9 +481,17 @@ describe('a template preview', () => {
     expect(refs(model.sections[1]!.rows)).toEqual(['2.a']);
   });
 
-  it('names an untitled template', () => {
-    const model = templatePrint(template({ name: '  ' }), { ...CONTEXT, draft: true });
-    expect(model.footer).toBe('Modig Machine Tool · Untitled template · Draft – Rev 3');
+  it('calls the final inspection after its machine template, named or not', () => {
+    const untitled = templatePrint(template({ name: '  ' }), { ...CONTEXT, draft: true });
+    expect(untitled.footer).toBe('Modig Machine Tool · Final inspection · Draft – Rev 3');
+    const named = templatePrint(template({ name: 'Mill-Ex2' }), { ...CONTEXT, draft: true });
+    expect(named.checklistName).toBe('Final inspection – Mill-Ex2');
+    // A template named the old way is not prefixed twice.
+    const old = templatePrint(template({ name: 'Final inspection – RigiMill MG' }), {
+      ...CONTEXT,
+      draft: true,
+    });
+    expect(old.checklistName).toBe('Final inspection – RigiMill MG');
   });
 });
 

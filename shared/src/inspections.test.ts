@@ -102,6 +102,13 @@ describe('snapshotTemplate', () => {
     expect(snap).toEqual({ name: template.name, sections: template.sections });
   });
 
+  it('names a final inspection after its machine template', () => {
+    expect(snapshotTemplate({ ...template, name: 'Mill-Ex2' }).name).toBe(
+      'Final inspection – Mill-Ex2',
+    );
+    expect(snapshotTemplate({ ...template, name: '' }).name).toBe('Final inspection');
+  });
+
   it('keeps a quality check’s front page and its rows’ how, references, time and pictures', () => {
     const qualityCheck: Template = {
       ...template,

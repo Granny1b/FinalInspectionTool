@@ -120,7 +120,7 @@ export const createMachine = endpoint({ role: 'inspector' }, async (req, context
     loadMachines(),
     loadAllTemplates(),
   ]);
-  // A model of the settings, or one a final inspection template has (removed from the settings
+  // A model of the settings, or one a machine template has (removed from the settings
   // since, as a model can be: its template, and so its checks, are still there).
   const known =
     settings?.machineModels.some((model) => model.code === body.modelCode) ||

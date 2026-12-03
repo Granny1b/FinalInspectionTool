@@ -146,9 +146,13 @@ export function modelLabel(choice: ModelChoice, context: ModelContext): string {
   return context.free.find((model) => model.code === choice.selected)?.name ?? '';
 }
 
-/** Same pattern as the seeded "Final inspection – RigiMill MG". */
+/**
+ * A machine template is called after its model until the admin types a name of their own. (Its
+ * final inspection is then "Final inspection – {name}"; templates made when a template was only
+ * a final inspection are still named that way themselves.)
+ */
 export function defaultTemplateName(modelName: string): string {
-  return modelName ? `Final inspection – ${modelName}` : '';
+  return modelName.trim();
 }
 
 const codes = (models: readonly MachineModel[]) => models.map((model) => model.code);

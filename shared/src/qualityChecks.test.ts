@@ -4,6 +4,7 @@ import {
   newQualityFront,
   parseHours,
   qualityCheckShortName,
+  finalInspectionTitle,
   qualityCheckTitle,
   rowHasContent,
   rowsHours,
@@ -28,6 +29,21 @@ describe('qualityCheckTitle', () => {
   it('does not say "Quality check" twice', () => {
     expect(qualityCheckTitle({ name: 'Quality check – Frame' })).toBe('Quality check – Frame');
     expect(qualityCheckTitle({ name: 'quality check frame' })).toBe('quality check frame');
+  });
+});
+
+describe('finalInspectionTitle', () => {
+  it('names a final inspection after its machine template', () => {
+    expect(finalInspectionTitle(' Mill-Ex2 ')).toBe('Final inspection – Mill-Ex2');
+    expect(finalInspectionTitle('RigiMill MG')).toBe('Final inspection – RigiMill MG');
+  });
+
+  it('does not say "Final inspection" twice, and stands alone without a name', () => {
+    expect(finalInspectionTitle('Final inspection – RigiMill MG')).toBe(
+      'Final inspection – RigiMill MG',
+    );
+    expect(finalInspectionTitle('final inspection HHV')).toBe('final inspection HHV');
+    expect(finalInspectionTitle('  ')).toBe('Final inspection');
   });
 });
 

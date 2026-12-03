@@ -12,7 +12,7 @@ type Props = {
   /** A file that passed the checks (transfer.ts), and what it was called. */
   file: QualityCheckExport;
   fileName: string;
-  /** The machine it is imported on: its final inspection template. */
+  /** The machine template it is imported under. */
   parentId: string;
   machineName: string;
   /** The machine's other quality checks. */

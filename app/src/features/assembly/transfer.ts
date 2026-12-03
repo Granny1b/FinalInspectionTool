@@ -41,7 +41,7 @@ export function parseAssemblyFile(text: string): AssemblyExport {
   const header = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
   if (header.format === TEMPLATE_EXPORT_FORMAT) {
     throw new TemplateFileError(
-      'It is a final inspection template file. Import it with Import JSON on the Templates page.',
+      'It is a machine template file. Import it with Import JSON on the Templates page.',
     );
   }
   if (header.format === QUALITY_CHECK_EXPORT_FORMAT) {

@@ -24,6 +24,23 @@ export function qualityCheckTitle(front: Pick<QualityFront, 'name'>): string {
     : `${TITLE_PREFIX} – ${name}`;
 }
 
+const FINAL_TITLE_PREFIX = 'Final inspection';
+
+/**
+ * What a machine template's final inspection is called, on its inspections and their printouts:
+ * "Final inspection – RigiMill MG" for the template "RigiMill MG", as a quality check is
+ * "Quality check – Pre start up". A template whose name already starts with "Final inspection"
+ * (those made when a template was only that) is not prefixed twice; a blank name is "Final
+ * inspection".
+ */
+export function finalInspectionTitle(templateName: string): string {
+  const name = templateName.trim();
+  if (!name) return FINAL_TITLE_PREFIX;
+  return name.toLowerCase().startsWith(FINAL_TITLE_PREFIX.toLowerCase())
+    ? name
+    : `${FINAL_TITLE_PREFIX} – ${name}`;
+}
+
 /**
  * "Pre start up" for "Quality check – Pre start up": a quality check's title without the words
  * every title starts with, where space is short (a file name). Any other title stays as it is.

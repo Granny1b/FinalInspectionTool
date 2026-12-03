@@ -1,6 +1,6 @@
 /**
  * Assembly instructions through the template endpoints: one is a template of kind `assembly` for
- * a machine model, which may have several, with or without a final inspection template.
+ * a machine model, which may have several, with or without a machine template.
  */
 import type * as AzureFunctions from '@azure/functions';
 import type { HttpResponseInit } from '@azure/functions';
@@ -145,7 +145,7 @@ describe('creating an assembly instruction', () => {
     await newInstruction('Second scheme');
   });
 
-  it('does not take the place of the model’s final inspection template', async () => {
+  it('does not take the place of the model’s machine template', async () => {
     await newInstruction();
     const response = await post(createTemplate, { name: 'Final inspection', modelCode: 'RMMG' });
     expect(response.status).toBe(201);

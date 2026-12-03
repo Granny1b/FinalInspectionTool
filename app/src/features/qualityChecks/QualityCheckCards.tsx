@@ -17,14 +17,11 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { formatHours, sectionNumber, type TemplateSummary } from '@modig/shared';
-import clsx from 'clsx';
-import { GripVertical, Plus } from 'lucide-react';
+import { GripVertical } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import { Link } from 'react-router';
-import { buttonClasses } from '../../components/buttonClasses';
 import { formatDate } from '../../lib/format';
 import { usePersonName } from '../../lib/usePeople';
-import { Badge, PublishedBadge } from '../templates/Badge';
+import { DocumentCard, DocumentCards, NewDocumentCard } from '../templates/DocumentCard';
 import { qualityCheckHref } from '../templates/queries';
 
 type Props = {
@@ -69,7 +66,7 @@ export function QualityCheckCards({ checks, isAdmin, onNew, onReorder }: Props) 
   }
 
   const cards = (
-    <ul className="grid gap-4 lg:grid-cols-2">
+    <DocumentCards>
       {checks.map((check, index) => (
         <QualityCheckCard
           key={check.id}
@@ -80,21 +77,13 @@ export function QualityCheckCards({ checks, isAdmin, onNew, onReorder }: Props) 
         />
       ))}
       {isAdmin && (
-        <li>
-          <button
-            type="button"
-            onClick={onNew}
-            className="flex size-full min-h-56 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-ink-400 p-5 text-center text-ink-600 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800"
-          >
-            <Plus size={24} aria-hidden="true" className="text-brand-600" />
-            <span className="font-semibold text-brand-700">New quality check</span>
-            <span className="max-w-64 text-sm">
-              Another in-process check along the build of this machine, such as Pre start up.
-            </span>
-          </button>
-        </li>
+        <NewDocumentCard
+          label="New quality check"
+          hint="Another in-process check along the build of this machine, such as Pre start up."
+          onClick={onNew}
+        />
       )}
-    </ul>
+    </DocumentCards>
   );
   if (!onReorder) return cards;
   return (
@@ -174,21 +163,14 @@ type BodyProps = Omit<CardProps, 'sortable'> & {
 
 function CardBody({ check, number, isAdmin, itemRef, style, dragging, handle }: BodyProps) {
   const personName = usePersonName();
-  const front = check.quality;
-  const meta = [front?.department].filter(Boolean);
   const sections = check.sectionTitles ?? [];
   return (
-    <li
-      ref={itemRef}
-      style={style}
-      // The title's link covers the card; the outline shows where keyboard focus is.
-      className={clsx(
-        'relative flex flex-col gap-4 rounded-lg border border-ink-200 bg-surface p-5 shadow-xs outline-brand-600 transition-colors hover:border-ink-300 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2',
-        dragging && 'z-20 opacity-80 shadow-lg ring-1 ring-brand-500/30',
-      )}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 items-start gap-2">
+    <DocumentCard
+      href={qualityCheckHref(check.parentId ?? '', check.id)}
+      title={check.name || 'Untitled quality check'}
+      {...(check.quality?.department && { subtitle: check.quality.department })}
+      lead={
+        <>
           {handle}
           <span
             aria-hidden="true"
@@ -197,71 +179,30 @@ function CardBody({ check, number, isAdmin, itemRef, style, dragging, handle }: 
           >
             {number}
           </span>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold wrap-break-word text-ink-900">
-              <Link
-                to={qualityCheckHref(check.parentId ?? '', check.id)}
-                className="outline-none after:absolute after:inset-0"
-              >
-                {check.name || 'Untitled quality check'}
-              </Link>
-            </h2>
-            {meta.length > 0 && <p className="mt-0.5 text-sm text-ink-500">{meta.join(' · ')}</p>}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <PublishedBadge revision={check.publishedRevision} />
-          {isAdmin && check.hasUnpublishedChanges && check.publishedRevision !== null && (
-            <Badge tone="brand">Unpublished changes</Badge>
-          )}
-        </div>
-      </div>
-
-      {sections.length > 0 ? (
-        <ol aria-label="Sections" className="flex flex-wrap gap-1.5">
-          {sections.map((title, index) => (
-            <li
-              key={index}
-              className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md bg-ink-100 px-2.5 text-sm text-ink-800"
-            >
-              <span className="font-semibold tabular-nums">{sectionNumber(index)}</span>
-              <span className="truncate">{title || 'Untitled section'}</span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="text-sm text-ink-500">No sections yet.</p>
-      )}
-
-      <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t border-ink-100 pt-3">
-        <dl className="grid grid-cols-3 gap-x-6 text-xs">
-          <div>
-            <dt className="text-ink-500">Rows</dt>
-            <dd className="mt-0.5 text-sm font-semibold text-ink-900 tabular-nums">
-              {check.itemCount}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-ink-500">Time</dt>
-            <dd className="mt-0.5 text-sm font-semibold text-ink-900 tabular-nums">
-              {formatHours(check.totalHours ?? 0)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-ink-500">Last edited</dt>
-            <dd
-              className="mt-0.5 text-sm font-semibold whitespace-nowrap text-ink-900 tabular-nums"
-              title={personName(check.updatedBy)}
-            >
-              {formatDate(check.updatedAt)}
-            </dd>
-          </div>
-        </dl>
-        {/* The card is the link; this only shows it, so it is no second stop. */}
-        <span aria-hidden="true" className={buttonClasses('secondary', 'h-8')}>
-          Open
-        </span>
-      </div>
-    </li>
+        </>
+      }
+      publishedRevision={check.publishedRevision}
+      unpublishedChanges={isAdmin && check.hasUnpublishedChanges}
+      parts={{
+        label: 'Sections',
+        titles: sections,
+        untitled: 'Untitled section',
+        empty: 'No sections yet.',
+        number: sectionNumber,
+      }}
+      stats={[
+        { label: 'Sections', value: String(sections.length) },
+        { label: 'Rows', value: String(check.itemCount) },
+        { label: 'Time', value: formatHours(check.totalHours ?? 0) },
+        {
+          label: 'Last edited',
+          value: formatDate(check.updatedAt),
+          title: personName(check.updatedBy),
+        },
+      ]}
+      {...(itemRef && { itemRef })}
+      {...(style && { style })}
+      {...(dragging !== undefined && { dragging })}
+    />
   );
 }

@@ -24,7 +24,10 @@ import {
   useCreateTemplate,
   useTemplates,
 } from '../features/templates/queries';
-import { qualityChecksByMachine } from '../features/templates/qualityCheckList';
+import {
+  instructionsByMachine,
+  qualityChecksByMachine,
+} from '../features/templates/qualityCheckList';
 import { TemplateCards } from '../features/templates/TemplateCards';
 import { TemplateList } from '../features/templates/TemplateList';
 import { readTemplateFile, TemplateFileError } from '../features/templates/transfer';
@@ -50,7 +53,7 @@ export function TemplatesPage() {
   const deleted = pageState?.deleted;
   const deletedChecks = pageState?.qualityChecks ?? 0;
 
-  // The machines' final inspection templates; their quality checks are listed under them.
+  // The machine templates; what is kept under each is listed with it.
   const finals = useMemo(
     () => (templates.data ? finalTemplates(templates.data) : undefined),
     [templates.data],
@@ -59,6 +62,7 @@ export function TemplatesPage() {
     () => qualityChecksByMachine(templates.data ?? []),
     [templates.data],
   );
+  const instructions = useMemo(() => instructionsByMachine(templates.data ?? []), [templates.data]);
   const models = settings.data?.machineModels;
   // Assembly instructions whose model has no machine template yet (written before instructions
   // were kept under one): admins set one up for the model, and the instructions are under it.
@@ -158,7 +162,7 @@ export function TemplatesPage() {
               <strong className="font-semibold">
                 “{deleted || 'Untitled template'}” was deleted.
               </strong>{' '}
-              Inspections made from it are kept.
+              Machines and inspections made from it are kept.
               {deletedChecks > 0 &&
                 (deletedChecks === 1
                   ? ' Its quality check was deleted too.'
@@ -187,8 +191,8 @@ export function TemplatesPage() {
           title="No templates yet"
           hint={
             isAdmin
-              ? 'Create the checklist for a machine model: sections, checkpoint rows and print settings. Or import one exported as JSON.'
-              : 'Quality admins publish the checklist for each machine model. It will be listed here.'
+              ? 'Create the template of a machine model: its assembly instructions, quality checks and final inspection are then written under it, in any order. Or import a template exported as JSON.'
+              : 'Admins set up a template for each machine model. They will be listed here.'
           }
           action={adminActions || undefined}
         />
@@ -196,6 +200,7 @@ export function TemplatesPage() {
         <TemplateCards
           templates={finals}
           qualityChecks={qualityChecks}
+          instructions={instructions}
           models={models}
           showDrafts={isAdmin}
         />
@@ -203,6 +208,7 @@ export function TemplatesPage() {
         <TemplateList
           templates={finals}
           qualityChecks={qualityChecks}
+          instructions={instructions}
           models={models}
           showDrafts={isAdmin}
         />

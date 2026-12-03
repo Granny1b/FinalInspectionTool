@@ -176,7 +176,9 @@ test('an admin writes a guide with pasted and dropped images, marks one up and s
   ]);
 
   await page.goto(`/templates/${template.id}`);
-  await expect(page.getByRole('heading', { level: 2, name: template.name })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: `Final inspection – ${template.name}` }),
+  ).toBeVisible();
   await page.locator(`#row-${row.id}`).hover();
   await page.getByRole('button', { name: 'Add guide, row 1.b' }).click();
   const dialog = guideEditor(page);
@@ -446,11 +448,13 @@ test('leaving the template editor while the guide editor has changes asks first'
   // Opened from the list, so Back stays in the app.
   await page.goto('/templates');
   await page.getByRole('link', { name: template.name, exact: true }).click();
-  // The machine template's landing page; its checklist is on the Final inspection tab.
+  // The machine template's landing page; its Final inspection tab has the final inspection as a
+  // card, which opens its checklist.
   await page
-    .getByRole('navigation', { name: 'Checklists of this machine' })
+    .getByRole('navigation', { name: 'Machine template', exact: true })
     .getByRole('link', { name: 'Final inspection' })
     .click();
+  await page.getByRole('link', { name: `Final inspection – ${template.name}` }).click();
   await page.locator(`#row-${row.id}`).hover();
   await page.getByRole('button', { name: 'Add guide, row 1.b' }).click();
   const description = guideEditor(page).getByLabel('Description');
@@ -466,11 +470,11 @@ test('leaving the template editor while the guide editor has changes asks first'
   await expect(leave).toBeHidden();
   await expect(description).toHaveValue('Rails clean, no chips.');
 
-  // Leave: back on the machine template's landing page, without the guide.
+  // Leave: back on the machine template's Final inspection tab, without the guide.
   await nextFrames(page);
   await page.goBack();
   await leave.getByRole('button', { name: 'Leave' }).click();
-  await expect(page).toHaveURL(new RegExp(`/templates/${template.id}/overview$`));
+  await expect(page).toHaveURL(new RegExp(`/templates/${template.id}/final-inspection$`));
   expect(
     (await savedDraft(page.request, template.id)).sections[0]!.items[1]!.guide,
   ).toBeUndefined();

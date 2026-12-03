@@ -39,7 +39,7 @@ const MACHINE_ID = 'Magellan#2';
 
 /**
  * A throwaway machine of a model code of its own (not in the settings, so its name is its code):
- * a published final inspection template and its published "Quality check – Pre start up" (one
+ * a published machine template and its published "Quality check – Pre start up" (one
  * section, rows 1.a and 1.b). Everything done with them in a test goes with them afterwards.
  */
 const test = base.extend<{ machine: { model: string; template: Template; check: Template } }>({

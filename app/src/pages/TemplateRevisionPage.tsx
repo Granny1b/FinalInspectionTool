@@ -1,4 +1,4 @@
-import { hasRole } from '@modig/shared';
+import { finalInspectionTitle, hasRole } from '@modig/shared';
 import { Navigate, useParams } from 'react-router';
 import { BackLink } from '../components/BackLink';
 import { Breadcrumbs } from '../components/Breadcrumbs';
@@ -8,9 +8,12 @@ import { Badge } from '../features/templates/Badge';
 import { PublishedTemplateView } from '../features/templates/PublishedTemplateView';
 import {
   assemblyHref,
+  finalInspectionHref,
   parseRevision,
   qualityCheckHref,
   qualityChecksHref,
+  templateFinalHref,
+  templateOverviewHref,
   useTemplateRevision,
   useTemplates,
 } from '../features/templates/queries';
@@ -112,7 +115,7 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
           <Breadcrumbs
             items={[
               { to: '/templates', label: 'Templates' },
-              { to: `/templates/${parentId}`, label: machineName },
+              { to: templateOverviewHref(parentId), label: machineName },
               { to: qualityChecksHref(parentId), label: 'Quality checks' },
               {
                 to: qualityCheckHref(parentId, templateId),
@@ -128,16 +131,28 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
       />
     );
   }
+  // A final inspection's revision, under its machine template: the way back as a quality check's.
+  const title = finalInspectionTitle(summary?.name ?? revision.data.name);
   return (
     <PublishedTemplateView
       template={revision.data}
       top={
-        <BackLink
-          to={`/templates/${id}`}
-          label={isAdmin ? 'Back to the editor' : 'Back to the template'}
+        <Breadcrumbs
+          items={[
+            { to: '/templates', label: 'Templates' },
+            {
+              to: templateOverviewHref(id),
+              label: modelName(
+                settings.data?.machineModels,
+                summary?.modelCode ?? revision.data.modelCode,
+              ),
+            },
+            { to: templateFinalHref(id), label: 'Final inspection' },
+            { to: finalInspectionHref(id), label: title },
+          ]}
         />
       }
-      title={revision.data.name}
+      title={title}
       description={description}
       badges={badges}
       printHref={templatePrintHref(id, number)}

@@ -1,7 +1,7 @@
 /**
  * Quality checks as JSON files: Export JSON writes the editor's draft to a file in the browser;
  * Import JSON (on a machine's Quality checks tab) reads and checks a file here, so a wrong file is
- * explained before anything is sent. A final inspection template's file is not one.
+ * explained before anything is sent. A machine template's file (its final inspection) is not one.
  */
 import {
   QUALITY_CHECK_EXPORT_FORMAT,
@@ -52,7 +52,7 @@ export function parseQualityCheckFile(text: string): QualityCheckExport {
   const header = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
   if (header.format === TEMPLATE_EXPORT_FORMAT) {
     throw new TemplateFileError(
-      'This is a final inspection template file. Import it with Import JSON on the Templates page.',
+      'This is a machine template file. Import it with Import JSON on the Templates page.',
     );
   }
   if (header.format !== QUALITY_CHECK_EXPORT_FORMAT) {

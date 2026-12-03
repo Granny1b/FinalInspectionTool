@@ -70,7 +70,7 @@ export function machineNameTaken(
 
 /**
  * POST /api/machines (inspectors and admins): the machine, and the published templates to copy
- * for it, its model's quality checks and its final inspection template (none is fine: checks can
+ * for it, its model's quality checks and its machine template (none is fine: checks can
  * be added later).
  */
 export const CreateMachineRequestSchema = z.object({

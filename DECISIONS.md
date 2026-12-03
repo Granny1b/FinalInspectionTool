@@ -4272,3 +4272,74 @@ instructions** (the group is not offered when making one), or the hidden part wo
 unseen. What a machine already has stays stored, hidden, and is back with the switch. Templates,
 the search and the `/assembly` and `/machines/…/assembly/…` addresses are unchanged. As in the
 menu, Assembly is not drawn until the settings have loaded.
+
+## A machine template is a container, not a final inspection (2026-12-03)
+
+The app began as a final inspection tool, and a "template" was a final inspection's checklist.
+It is now where all of a machine model's documents are written: assembly instructions, quality
+checks and the final inspection. The old view was still built in: a new template (Mill-Ex2)
+showed **Publish** on its landing page, which answered "Add at least one section", and **Go to
+it** led nowhere, because the checklist is on another page. The user: "The template is just the
+container for Instructions, Quality checks and Final inspections. Creating a template should not
+require any data here."
+
+- **The template needs nothing and is never published.** Its name, model and picture are saved as
+  they are changed and are in effect at once. The Overview has no Publish, no revision badges and
+  no print preview: only the three fields, the tiles and Delete template. Nothing has to exist
+  under a template.
+- **Still one stored document** (kind `final`: the template's fields and, in `sections`, its
+  final inspection's checklist), so nothing is migrated and every id, address and API route is as
+  it was. What changed is which part of it a revision is about: **a final inspection's revision
+  is its checklist.** The name, model and cover in a `rev-n.json` are what they were that day and
+  are no longer read; everywhere a revision is used (a new inspection, a machine's check, Update
+  to latest, the list, the read-only pages and prints) the template's current ones are put over
+  it (`withMachineTemplate` in the API, `underItsTemplate` in the app).
+  - So `hasUnpublishedChanges` compares a final inspection's checklist only: renaming a template
+    or changing its picture no longer says "Unpublished changes", which would have brought Publish
+    back to a page that has none.
+  - And a rename reaches new inspections at once, not at the next publish. Inspections already
+    made keep the name they were given, as before.
+- **A final inspection is named after its template:** "Final inspection – Mill-Ex2"
+  (`finalInspectionTitle`; a name already starting with "Final inspection" is not prefixed twice,
+  so the seeded "Final inspection – RigiMill MG" and every existing template read as they did).
+  It is the title on its editor, its card, its print and the inspections made from it. A new
+  template is now named after its model ("Mill-Ex"), not "Final inspection – Mill-Ex".
+- **Publishing asks only for what the document being published needs.** A final inspection: a
+  section, a row, titles, no empty rows. Not a name (it has none of its own, and the field is on
+  another page). A quality check and an assembly instruction still need their names. "Add at
+  least one section" stays, but can now only be met in the final inspection's own editor, where
+  **Go to it** has Add section to go to.
+- **The Final inspection tab is a tab like the other two** (`/templates/:id/final-inspection`):
+  a line of what it is, its card, or "No final inspection yet" with **Start the checklist**. Its
+  editor stays at `/templates/:id` (so every old link works) but is no longer a tab: it is a
+  document page with breadcrumbs, laid out exactly as a quality check's and an instruction's
+  editor (title and Publish in the sticky header, front page beside the revision history, then
+  the content). Its front page is read-only and points to Overview.
+- **One card and one intro row for the three tabs** (`DocumentCard`, `TabIntro`). Assembly and
+  Quality checks each had their own card with different paddings, heading sizes, badge places and
+  footers, and the Final inspection tab was an editor. Now: title and subtitle, _Rev n_ / _Not
+  published_ / _Unpublished changes_ at the top right, the parts (tasks or sections, eight then
+  "+n more"), and a footer of counts and Last edited. Quality checks keep their drag handle and
+  number in front. All three tabs show an empty state with the one next action, for admins too.
+- **The Templates page says what each template holds:** columns Assembly, Quality checks and
+  Final inspection (revision and "Unpublished changes", or "None") instead of the final
+  inspection's revision and row count as the template's own. A template with nothing published
+  is no longer "Not published" in red: there is nothing wrong with it.
+- **Delete template is on the Overview only**, and its dialog says what goes (the template, its
+  final inspection, its quality checks) and what stays (the model's assembly instructions, and
+  everything already made on machines). The final inspection's menu has Export JSON.
+- **Not done: deleting or clearing only the final inspection.** Removing its sections empties the
+  draft, but published revisions stay and are still offered to new machines. Nobody asked for
+  it, and "this model no longer has a final inspection" would need its own decision.
+- **Not done: a separate stored document for the final inspection.** It would make the storage
+  match the words, at the price of migrating every template, inspection reference and address.
+  The one place the shared document shows is the JSON export, which is still "the template and
+  its checklist".
+- **Tests:** the publish rules, the naming and the unpublished-changes rule
+  (`shared/src/templates.test.ts`, `qualityChecks.test.ts`, `inspections.test.ts`); a template
+  that holds nothing still gives its quality checks to a machine, a final check takes the
+  template's current name and picture, and Update to latest takes the current name
+  (`api/src/functions/machines.test.ts`, `inspections.test.ts`); publishing under an unnamed
+  template (`template-revisions.test.ts`). End to end: a new template has no Publish and nothing
+  to fix, its Final inspection tab starts the checklist, and Publish there with no section leads
+  to Add section (`e2e/templates.spec.ts`).

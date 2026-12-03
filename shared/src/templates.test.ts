@@ -53,11 +53,12 @@ describe('validateForPublish', () => {
     ]);
   });
 
-  it('flags a missing name, untitled sections and no sections at all', () => {
+  it('flags untitled sections and no sections at all, but never a machine template’s name', () => {
+    // The name is the machine template's own, not the final inspection's: nothing to publish.
     expect(validateForPublish({ name: ' ', sections: [] }).map((i) => i.message)).toEqual([
-      'The template needs a name.',
       'Add at least one section.',
     ]);
+    expect(validateForPublish({ ...base, name: '' })).toEqual([]);
     const issues = validateForPublish({
       name: 'x',
       sections: [
@@ -146,7 +147,23 @@ describe('hasUnpublishedChanges', () => {
         published,
       ),
     ).toBe(true);
-    expect(hasUnpublishedChanges({ ...base, coverImageId: 'img1' }, published)).toBe(true);
+  });
+
+  it('leaves a machine template’s name, model and picture out: only its checklist is published', () => {
+    expect(hasUnpublishedChanges({ ...base, coverImageId: 'img1' }, published)).toBe(false);
+    expect(hasUnpublishedChanges({ ...base, name: 'RigiMill MG' }, published)).toBe(false);
+    expect(hasUnpublishedChanges({ ...base, modelCode: 'HHV' }, published)).toBe(false);
+    // An assembly instruction publishes its name with the rest.
+    const instruction: Template = { ...base, kind: 'assembly' };
+    expect(
+      hasUnpublishedChanges(
+        { ...instruction, name: 'Renamed' },
+        { ...published, kind: 'assembly' },
+      ),
+    ).toBe(true);
+    // The editor's own comparison (is there something to save?) still sees them.
+    expect(sameTemplateContent({ ...base, name: 'RigiMill MG' }, base)).toBe(false);
+    expect(sameTemplateContent({ ...base, coverImageId: 'img1' }, base)).toBe(false);
   });
 
   it('sees no change in the spare lines an older stored revision still carries', () => {
@@ -353,10 +370,10 @@ describe('quality checks', () => {
     expect(validateForPublish({ ...check, sections: [] })[0]?.message).toBe(
       'Add at least one section.',
     );
-    // A final inspection template still needs its name, whatever a front page says.
+    // An assembly instruction needs its own name too.
     expect(
-      validateForPublish({ ...base, name: ' ', quality: check.quality }).map((i) => i.message),
-    ).toEqual(['The template needs a name.']);
+      validateForPublish({ ...base, kind: 'assembly', name: ' ' }).map((i) => i.message),
+    ).toEqual(['The assembly instruction needs a name.']);
   });
 
   it('counts changes to the front page and to how, references and time', () => {
@@ -374,7 +391,7 @@ describe('quality checks', () => {
   it('sees a blank how or no references as none', () => {
     const bare = withItem({ how: undefined, references: undefined });
     expect(sameTemplateContent(withItem({ how: '', references: [] }), bare)).toBe(true);
-    // A final inspection template without the fields is unchanged by them being absent.
+    // A machine template without the fields is unchanged by them being absent.
     expect(sameTemplateContent(base, { ...base })).toBe(true);
   });
 
@@ -400,7 +417,7 @@ describe('quality checks', () => {
     expect(CreateAnyTemplateRequestSchema.parse(request)).toMatchObject({ kind: 'quality' });
     const final = { name: 'Final inspection – IM8', modelCode: 'IM' };
     expect(CreateAnyTemplateRequestSchema.parse(final)).toEqual(final);
-    // A quality check missing its machine is never taken for a final inspection template.
+    // A quality check missing its machine is never taken for a machine template.
     expect(CreateAnyTemplateRequestSchema.safeParse({ ...final, kind: 'quality' }).success).toBe(
       false,
     );

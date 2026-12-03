@@ -50,9 +50,9 @@ describe('parseQualityCheckFile', () => {
     ['text that is not JSON', 'QC4', /does not contain JSON/],
     ['JSON of something else', text({ name: 'x' }), /not a quality check file/],
     [
-      'a final inspection template file',
+      'a machine template file',
       text(templateExport(draft, 'RigiMill MG', file.exportedAt)),
-      /This is a final inspection template file\. Import it with Import JSON on the Templates page\./,
+      /This is a machine template file\. Import it with Import JSON on the Templates page\./,
     ],
     ['a newer version', text({ ...file, version: 2 }), /newer version/],
     [

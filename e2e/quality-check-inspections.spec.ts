@@ -33,7 +33,7 @@ const CHECK = 'Quality check – Pre start up';
 
 /**
  * A throwaway machine of a model code of its own (not in the settings, so its name is its code):
- * a published final inspection template and its published "Quality check – Pre start up", whose
+ * a published machine template and its published "Quality check – Pre start up", whose
  * first row has a picture marked "Should look like this" and more information. Everything done
  * with them in a test goes with them afterwards.
  */

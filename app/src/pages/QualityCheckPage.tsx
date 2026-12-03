@@ -11,6 +11,7 @@ import { PublishedTemplateView } from '../features/templates/PublishedTemplateVi
 import {
   qualityChecksHref,
   templateHref,
+  templateOverviewHref,
   useTemplateRevision,
   useTemplates,
 } from '../features/templates/queries';
@@ -21,8 +22,8 @@ import { modelName, useSettings } from '../lib/useSettings';
 import { DraftEditor } from './TemplateEditorPage';
 
 /**
- * /templates/:id/quality-checks/:qcId — a quality check of the machine whose final inspection
- * template is :id. Admins edit its draft; inspectors see its latest published revision.
+ * /templates/:id/quality-checks/:qcId — a quality check kept under machine template :id. Admins
+ * edit its draft; inspectors see its latest published revision.
  */
 export function QualityCheckPage() {
   const { id = '', qcId = '' } = useParams();
@@ -34,7 +35,7 @@ export function QualityCheckPage() {
   );
 }
 
-/** Inspectors work from published revisions only, as for final inspection templates. */
+/** Inspectors work from published revisions only, as for a final inspection. */
 function LatestQualityCheck({ parentId, id }: { parentId: string; id: string }) {
   const templates = useTemplates();
   const settings = useSettings();
@@ -64,7 +65,7 @@ function LatestQualityCheck({ parentId, id }: { parentId: string; id: string }) 
       items={[
         { to: '/templates', label: 'Templates' },
         {
-          to: `/templates/${parentId}`,
+          to: templateOverviewHref(parentId),
           label: modelName(settings.data?.machineModels, machine?.modelCode ?? summary.modelCode),
         },
         { to: qualityChecksHref(parentId), label: 'Quality checks' },
@@ -82,7 +83,7 @@ function LatestQualityCheck({ parentId, id }: { parentId: string; id: string }) 
         <EmptyState
           icon={FileClock}
           title="Not published yet"
-          hint="A Quality admin is still preparing this quality check. It is shown here once a revision is published."
+          hint="An admin is still preparing this quality check. It is shown here once a revision is published."
         />
       </>
     );

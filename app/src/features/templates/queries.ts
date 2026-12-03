@@ -63,7 +63,7 @@ function withEtag<T>({ data, etag }: ApiResponse<T>): { data: T; etag: string } 
   return { data, etag };
 }
 
-/** Every template: the machines' final inspection templates and their quality checks. */
+/** Every template: the machine templates, and the quality checks and instructions under them. */
 export function useTemplates() {
   return useQuery({
     queryKey: templateKeys.list,
@@ -72,12 +72,12 @@ export function useTemplates() {
   });
 }
 
-/** The final inspection templates of a list: one per machine model. */
+/** The machine templates of a list: one per machine model. */
 export function finalTemplates(list: readonly TemplateSummary[]): TemplateSummary[] {
   return list.filter((template) => template.kind === 'final');
 }
 
-/** The quality checks of the machine whose final inspection template is `parentId`. */
+/** The quality checks kept under machine template `parentId`. */
 export function qualityChecksOf(
   list: readonly TemplateSummary[],
   parentId: string,
@@ -100,6 +100,20 @@ export function templateOverviewHref(templateId: string): string {
   return `/templates/${templateId}/overview`;
 }
 
+/** A machine template's Final inspection tab: its final inspection, if it has one yet. */
+export function templateFinalHref(templateId: string): string {
+  return `/templates/${templateId}/final-inspection`;
+}
+
+/**
+ * A machine template's final inspection itself: its editor for admins, its latest published
+ * revision for everyone else. The template's own address, as it was when a template was only
+ * that, so older links still open the checklist.
+ */
+export function finalInspectionHref(templateId: string): string {
+  return `/templates/${templateId}`;
+}
+
 /** A machine template's Assembly tab: the model's assembly instructions, where they are written. */
 export function templateAssemblyHref(templateId: string): string {
   return `/templates/${templateId}/assembly`;
@@ -111,8 +125,8 @@ export function assemblyEditorHref(templateId: string, instructionId: string): s
 }
 
 /**
- * The machine template of a model: its final inspection template, which holds the model, the
- * name and the picture, and under which its quality checks and assembly instructions are kept.
+ * The machine template of a model: the container that holds the model, the name and the picture,
+ * and under which its assembly instructions, quality checks and final inspection are kept.
  */
 export function machineTemplateOf(
   list: readonly TemplateSummary[],
@@ -142,14 +156,14 @@ export function assemblyEditHref(
 }
 
 /**
- * The editor of a template: a final inspection's, a quality check's under its machine, or an
- * assembly instruction's.
+ * Where a document is opened: a machine template's final inspection, a quality check under its
+ * machine template, or an assembly instruction.
  */
 export function templateHref(template: Pick<TemplateSummary, 'id' | 'kind' | 'parentId'>): string {
   if (template.kind === 'assembly') return assemblyHref(template.id);
   return template.kind === 'quality' && template.parentId
     ? qualityCheckHref(template.parentId, template.id)
-    : `/templates/${template.id}`;
+    : finalInspectionHref(template.id);
 }
 
 /** A machine's Quality checks tab. */
@@ -199,7 +213,7 @@ export function useTemplateRevision(id: string, revision: number | null) {
   });
 }
 
-/** A new final inspection template, or a quality check under a machine's. */
+/** A new machine template, or a quality check or an assembly instruction under one. */
 export function useCreateTemplate() {
   const queryClient = useQueryClient();
   return useMutation({

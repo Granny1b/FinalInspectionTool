@@ -178,7 +178,8 @@ export function buildHits(data: SearchData): Hit[] {
 
   for (const template of data.templates) {
     const published = template.publishedRevision !== null;
-    if (!published && !data.isAdmin) continue;
+    // A machine template is found whether or not it has a final inspection: it is a container.
+    if (!published && !data.isAdmin && template.kind !== 'final') continue;
     const model = modelName(template.modelCode);
     const revision = published ? `Rev ${template.publishedRevision}` : 'Not published';
     if (template.kind === 'assembly') {
@@ -196,7 +197,8 @@ export function buildHits(data: SearchData): Hit[] {
         group: 'templates',
         key: `template:${template.id}`,
         title: template.name || (quality ? 'Untitled quality check' : 'Untitled template'),
-        detail: `${quality ? 'Quality check template' : 'Final inspection template'} · ${model} · ${revision}`,
+        // A machine template is a container: only a document under it has a revision.
+        detail: quality ? `Quality check · ${model} · ${revision}` : `Machine template · ${model}`,
         href:
           quality && template.parentId
             ? `/templates/${template.parentId}/quality-checks/${template.id}`

@@ -46,7 +46,7 @@ import {
   type StoredInspection,
 } from '../lib/inspections';
 import { loadMachine, machineNotFound, withMachineFront } from '../lib/machines';
-import { duplicateIds, loadRevision } from '../lib/templates';
+import { withMachineTemplate, duplicateIds, loadRevision, loadTemplate } from '../lib/templates';
 
 /**
  * Starts a machine's check: it gets the next number of its series and is in progress, with the
@@ -129,18 +129,26 @@ export const updateToTemplate = endpoint({ role: 'admin' }, async (req, context,
   if (request.revision <= templateRevision) {
     throw new ConflictError(`This check is already based on revision ${templateRevision}.`);
   }
-  const [base, theirs] = await Promise.all([
+  const [base, published, template] = await Promise.all([
     loadRevision(templateId, templateRevision),
     loadRevision(templateId, request.revision),
+    loadTemplate(templateId),
   ]);
-  if (!theirs) throw new NotFoundError(`Its template has no revision ${request.revision}.`);
+  if (!published) throw new NotFoundError(`Its template has no revision ${request.revision}.`);
+  // A final inspection is named after its machine template as it is called now.
+  const theirs = template ? withMachineTemplate(template.draft, published) : published;
   if (!base) {
     throw new ConflictError(
       `Revision ${templateRevision} of its template, which this check is based on, can’t be read.`,
     );
   }
   const { checklist } = mergeChecklists({
-    base: snapshotTemplate(base),
+    // The machine never renames its copy, so a final inspection takes the template's name of today
+    // whatever it was called when either revision was published.
+    base:
+      published.kind === 'final'
+        ? { ...snapshotTemplate(base), name: current.data.templateSnapshot.name }
+        : snapshotTemplate(base),
     theirs: snapshotTemplate(theirs),
     ours: current.data.templateSnapshot,
     resultIds: resultIdsOf(current.data.results),

@@ -12,6 +12,7 @@ import {
   checklistChanges,
   compareMachineChecks,
   CONTAINERS,
+  finalInspectionTitle,
   ID_PATTERN,
   MachineSchema,
   newId,
@@ -135,15 +136,14 @@ export async function checkTemplate(
     throw new BadRequestError('An assembly instruction is not a check of a machine.');
   }
   const revision = await loadLatestPublished(template);
-  if (!revision) {
-    throw new ConflictError(
-      template.draft.kind === 'quality'
-        ? `Publish “${template.draft.name || 'the quality check'}” first.`
-        : `Publish “${template.draft.name || 'the template'}” first.`,
-    );
-  }
+  // A machine template's check is its final inspection, named after it.
+  const name =
+    template.draft.kind === 'quality'
+      ? template.draft.name || 'the quality check'
+      : finalInspectionTitle(template.draft.name);
+  if (!revision) throw new ConflictError(`Publish “${name}” first.`);
   if (revision.modelCode !== machine.modelCode) {
-    throw new BadRequestError(`“${revision.name}” is not a check of this machine's model.`);
+    throw new BadRequestError(`“${name}” is not a check of this machine's model.`);
   }
   return revision;
 }
@@ -342,7 +342,7 @@ async function changesOf(
 }
 
 /**
- * The order of the machine model's quality checks: kept under its final inspection template,
+ * The order of the machine model's quality checks: kept under its machine template,
  * which every quality check names as its parent (the first of its checks whose template still
  * exists says which). Empty when none was set, or none can be found.
  */

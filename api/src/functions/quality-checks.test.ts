@@ -1,6 +1,6 @@
 /**
  * Quality checks through the template endpoints: a quality check is a template of kind `quality`
- * under its machine's final inspection template. Doing one on a machine is in
+ * under its machine template. Doing one on a machine is in
  * quality-check-inspections.test.ts.
  */
 import type * as AzureFunctions from '@azure/functions';
@@ -110,7 +110,7 @@ async function blobsOf(id: string): Promise<string[]> {
   return names;
 }
 
-/** RigiMill MG's final inspection template, published once. */
+/** RigiMill MG's machine template, published once. */
 async function machine(overrides: Partial<Template> = {}) {
   const template = draftTemplate({ revision: 2, ...overrides });
   const etag = await storeTemplate(template, [1]);
@@ -203,7 +203,7 @@ describe('POST /api/templates with kind quality', () => {
       name: 'Run in',
     });
     expect(nested.status).toBe(400);
-    expect(errorOf(nested).message).toMatch(/final inspection template/);
+    expect(errorOf(nested).message).toMatch(/machine template/);
     const blank = await post(createTemplate, {
       kind: 'quality',
       parentId: template.id,
@@ -212,12 +212,12 @@ describe('POST /api/templates with kind quality', () => {
     expect(blank.status).toBe(400);
   });
 
-  it('leaves the one-template-per-model rule to final inspection templates', async () => {
+  it('leaves the one-template-per-model rule to machine templates', async () => {
     const { template } = await machine();
     // Several quality checks for one model are fine.
     await newCheck(template.id, 'Frame');
     await newCheck(template.id, 'Electrical');
-    // The model's final inspection template is still the only one.
+    // The model's machine template is still the only one.
     const second = await post(createTemplate, { name: 'Another', modelCode: 'RMMG' });
     expect(second.status).toBe(409);
     expect(errorOf(second).message).toMatch(/already the template for RigiMill MG/);
@@ -313,7 +313,7 @@ describe('PUT /api/templates/{id} of a quality check', () => {
     );
   });
 
-  it('gives a final inspection template no front page of a quality check', async () => {
+  it('gives a machine template no front page of a quality check', async () => {
     const { template } = await machine();
     const response = await put(
       template.id,
@@ -393,7 +393,7 @@ describe('publishing a quality check', () => {
 });
 
 describe('DELETE /api/templates/{id}', () => {
-  it('deletes a final inspection template’s quality checks with it, drafts and revisions', async () => {
+  it('deletes a machine template’s quality checks with it, drafts and revisions', async () => {
     const { template, etag } = await machine();
     const first = await newCheck(template.id, 'Frame');
     const second = await newCheck(template.id, 'Electrical');

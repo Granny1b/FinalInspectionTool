@@ -1,15 +1,17 @@
 import { ChevronRight, ClipboardCheck, ShieldCheck, Wrench, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
+import { hasFinalInspection } from './finalInspection';
 import {
   assemblyInstructionsOf,
   qualityChecksHref,
   qualityChecksOf,
   templateAssemblyHref,
+  templateFinalHref,
   useTemplates,
 } from './queries';
 
 type Props = {
-  /** The machine template: its model's final inspection template. */
+  /** The machine template. */
   templateId: string;
   modelCode: string;
 };
@@ -45,14 +47,14 @@ export function MachineTemplateTiles({ templateId, modelCode }: Props) {
       text: count(checks, 'quality check', 'quality checks'),
     },
     {
-      to: `/templates/${templateId}`,
+      to: templateFinalHref(templateId),
       icon: ClipboardCheck,
       label: 'Final inspection',
       text: !final
         ? ''
-        : final.itemCount === 0
-          ? 'No checklist yet'
-          : `${final.itemCount} rows · ${
+        : !hasFinalInspection(final)
+          ? 'No final inspection yet'
+          : `${final.itemCount} ${final.itemCount === 1 ? 'row' : 'rows'} · ${
               final.publishedRevision === null ? 'not published' : `Rev ${final.publishedRevision}`
             }`,
     },
