@@ -8,13 +8,32 @@ import { INPUT } from '../../components/Field';
 import { errorMessage } from '../../lib/api';
 import { useFlagStep } from './queries';
 
-/** Where a step is flagged from: the instruction, and the machine when it is on one. */
-export type FlagTarget = { templateId: string; machineId?: string | undefined };
+/**
+ * Where it is flagged from: an assembly instruction (and the machine when its step is flagged on
+ * one), or a quality check being done, whose row is flagged.
+ */
+export type FlagTarget =
+  { templateId: string; machineId?: string | undefined } | { inspectionId: string };
+
+/** What each kind calls what is flagged, and what the form says about it. */
+const WORDING = {
+  step: {
+    empty: 'Empty step',
+    hint: 'Say what should be changed. It is sent to the admins who write the instructions; the step stays as it is until they change it.',
+    placeholder: 'E.g. the bolt list misses the washers, or the picture shows the old bracket.',
+  },
+  row: {
+    empty: 'Empty row',
+    hint: 'Is the row itself wrong, unclear or out of date? Say what should be changed: it is sent to the admins who write the quality checks. Something wrong on the machine is marked NOK instead.',
+    placeholder:
+      'E.g. the limit is wrong, the reference is out of date, or the picture shows the old bracket.',
+  },
+} as const;
 
 type Props = {
   target: FlagTarget;
   itemId: string;
-  /** "1.3" and the step's text, to say which step it is. */
+  /** "1.3" (a quality check's row "1.c") and its text, to say which one it is. */
   stepRef: string;
   stepText: string;
   onSent: () => void;
@@ -22,8 +41,8 @@ type Props = {
 };
 
 /**
- * A small form to say what is wrong with a step: one text box, sent to the admins, who write the
- * instructions. The step itself is not changed.
+ * A small form to say what is wrong with a step of an instruction or a row of a quality check: one
+ * text box, sent to the admins, who write them. The step or row itself is not changed.
  */
 export function FlagStepDialog({ target, itemId, stepRef, stepText, onSent, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -31,6 +50,8 @@ export function FlagStepDialog({ target, itemId, stepRef, stepText, onSent, onCl
   const [message, setMessage] = useState('');
   const fieldId = useId();
   const valid = ChangeRequestMessageSchema.safeParse(message).success;
+  const noun = 'inspectionId' in target ? 'row' : 'step';
+  const wording = WORDING[noun];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -49,14 +70,11 @@ export function FlagStepDialog({ target, itemId, stepRef, stepText, onSent, onCl
   return (
     <Dialog
       dialogRef={dialogRef}
-      title={`Something wrong with step ${stepRef}?`}
+      title={`Something wrong with ${noun} ${stepRef}?`}
       description={
         <>
-          <span className="font-medium text-ink-800">{stepText || 'Empty step'}</span>
-          <span className="mt-1 block">
-            Say what should be changed. It is sent to the admins who write the instructions; the
-            step stays as it is until they change it.
-          </span>
+          <span className="font-medium text-ink-800">{stepText || wording.empty}</span>
+          <span className="mt-1 block">{wording.hint}</span>
         </>
       }
       onClose={onClose}
@@ -72,7 +90,7 @@ export function FlagStepDialog({ target, itemId, stepRef, stepText, onSent, onCl
           required
           rows={4}
           maxLength={2000}
-          placeholder="E.g. the bolt list misses the washers, or the picture shows the old bracket."
+          placeholder={wording.placeholder}
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           className={clsx(INPUT, 'mt-1.5 resize-y py-2 leading-5')}

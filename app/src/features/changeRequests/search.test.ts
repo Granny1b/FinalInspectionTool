@@ -4,6 +4,7 @@ import { matchesChangeRequest } from './search';
 
 const request: ChangeRequest = {
   id: 'r1',
+  kind: 'assembly',
   templateId: 't1',
   itemId: 'i1',
   templateName: 'HHV-3 24-Tools scheme',
@@ -49,6 +50,20 @@ describe('matchesChangeRequest', () => {
     ]) {
       expect(found(query), query).toBe(true);
     }
+  });
+
+  it('finds a quality check’s row by the number of the check it was flagged in', () => {
+    const row: ChangeRequest = {
+      ...request,
+      kind: 'quality',
+      templateName: 'Quality check – Pre start up',
+      stepRef: '1.c',
+      inspectionId: 'q1',
+      inspectionNumber: 'QC-2026-0007',
+    };
+    expect(matchesChangeRequest(row, 'qc-2026-0007 pre start', names)).toBe(true);
+    expect(matchesChangeRequest(row, '1.c', names)).toBe(true);
+    expect(found('qc-2026-0007')).toBe(false);
   });
 
   it('needs every word, and finds nothing that is not there', () => {

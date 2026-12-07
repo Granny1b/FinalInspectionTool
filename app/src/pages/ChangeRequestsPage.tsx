@@ -1,4 +1,4 @@
-import { type ChangeRequest } from '@modig/shared';
+import { CHANGE_REQUEST_NOUNS, type ChangeRequest } from '@modig/shared';
 import clsx from 'clsx';
 import {
   Check,
@@ -25,19 +25,27 @@ import { LoadError, PageLoading } from '../components/PageStates';
 import { useChangeRequestAction, useChangeRequests } from '../features/changeRequests/queries';
 import { matchesChangeRequest } from '../features/changeRequests/search';
 import { Badge } from '../features/templates/Badge';
-import { assemblyEditHref, assemblyHref, useTemplates } from '../features/templates/queries';
+import {
+  assemblyEditHref,
+  assemblyHref,
+  templateHref,
+  useTemplates,
+} from '../features/templates/queries';
 import { errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { usePersonName } from '../lib/usePeople';
 import { modelName, useSettings } from '../lib/useSettings';
 
+const UNTITLED_INSTRUCTION = 'Untitled assembly instruction';
+
 type Shown = 'open' | 'fixed' | 'all';
 const SHOWN_LABELS: Record<Shown, string> = { open: 'Open', fixed: 'Fixed', all: 'All' };
 
 /**
- * /change-requests (admins): the steps of assembly instructions that readers flagged as wrong.
- * Each says which step, what is wrong, who said so and when, and opens the step in the editor;
- * once the instruction is changed (and published), it is marked fixed.
+ * /change-requests (admins): the steps of assembly instructions that readers flagged as wrong,
+ * and the rows of quality checks flagged while they were done. Each says which step or row, what
+ * is wrong, who said so and when, and opens it in the editor; once the document is changed (and
+ * published), it is marked fixed.
  */
 export function ChangeRequestsPage() {
   const requests = useChangeRequests();
@@ -79,7 +87,7 @@ export function ChangeRequestsPage() {
     <>
       <PageHeader
         title="Change requests"
-        description="Steps of assembly instructions that someone flagged as wrong. Change the instruction, publish it, then mark the request fixed."
+        description="Steps of assembly instructions and rows of quality checks that someone flagged as wrong. Change the document, publish it, then mark the request fixed."
       />
       <div className="relative mb-4 max-w-xl">
         <Search
@@ -90,7 +98,7 @@ export function ChangeRequestsPage() {
         <input
           type="search"
           aria-label="Search the change requests"
-          placeholder="Search: what was wrong, the step, instruction, machine, who, date…"
+          placeholder="Search: what was wrong, the step or row, document, machine, who, date…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           className={clsx(INPUT, 'h-10 pl-9')}
@@ -167,7 +175,7 @@ export function ChangeRequestsPage() {
           hint={
             shown === 'fixed'
               ? 'Requests marked fixed are kept here.'
-              : 'When someone flags a step of an assembly instruction as wrong, it is listed here.'
+              : 'When someone flags a step of an assembly instruction or a row of a quality check as wrong, it is listed here.'
           }
         />
       ) : (
@@ -226,14 +234,25 @@ function RequestCard({
   const personName = usePersonName();
   const settings = useSettings();
   const open = request.status === 'open';
-  // The step in the editor: its task unfolds and the step comes into view.
+  const quality = request.kind === 'quality';
   const templates = useTemplates();
-  // Under the model's machine template; where a model has none yet, where it is read.
-  const editor = assemblyEditHref(templates.data ?? [], {
-    id: request.templateId,
-    modelCode: request.modelCode,
-  });
-  const editorHref = `${editor ?? assemblyHref(request.templateId)}#row-${request.itemId}`;
+  // Where the document is read, and the step or row in its editor (its task unfolds and it comes
+  // into view). An instruction is edited under its model's machine template; where the model has
+  // none yet, where it is read. A quality check is found under its machine template, unless it
+  // has been deleted since.
+  const check = quality
+    ? templates.data?.find((entry) => entry.id === request.templateId && entry.kind === 'quality')
+    : undefined;
+  const readHref = quality ? check && templateHref(check) : assemblyHref(request.templateId);
+  const editor = quality
+    ? readHref
+    : (assemblyEditHref(templates.data ?? [], {
+        id: request.templateId,
+        modelCode: request.modelCode,
+      }) ?? readHref);
+  const editorHref = editor && `${editor}#row-${request.itemId}`;
+  const name = request.templateName || (quality ? 'Untitled quality check' : UNTITLED_INSTRUCTION);
+  const nameClass = 'font-medium text-ink-700 underline-offset-2 hover:underline';
   return (
     <li
       className={clsx(
@@ -245,31 +264,42 @@ function RequestCard({
         <div className="min-w-0 flex-1 basis-80">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-500">
             {open ? <Badge tone="nok">Open</Badge> : <Badge tone="ok">Fixed</Badge>}
-            <Link
-              to={assemblyHref(request.templateId)}
-              className="font-medium text-ink-700 underline-offset-2 hover:underline"
-            >
-              {request.templateName || 'Untitled assembly instruction'}
-            </Link>
+            {readHref ? (
+              <Link to={readHref} className={nameClass}>
+                {name}
+              </Link>
+            ) : (
+              <span className="font-medium text-ink-700">{name}</span>
+            )}
             <span>
               {modelName(settings.data?.machineModels, request.modelCode)} · Rev{' '}
               {request.templateRevision}
             </span>
-            {request.machineRef && (
+            {request.machineRef ? (
               <span>
                 · on{' '}
-                <Link
-                  to={`/machines/${request.machineRef}`}
-                  className="font-medium text-ink-700 underline-offset-2 hover:underline"
-                >
+                <Link to={`/machines/${request.machineRef}`} className={nameClass}>
                   {request.machineName}
+                </Link>
+              </span>
+            ) : (
+              request.machineName && <span>· on {request.machineName}</span>
+            )}
+            {/* The quality check it was flagged in, as it was being done. */}
+            {request.inspectionId && (
+              <span>
+                · in{' '}
+                <Link to={`/quality-checks/${request.inspectionId}`} className={nameClass}>
+                  {request.inspectionNumber || 'the quality check'}
                 </Link>
               </span>
             )}
           </p>
           <p className="mt-2 text-sm text-ink-600">
             <span className="font-semibold text-brand-700 tabular-nums">{request.stepRef}</span>{' '}
-            <span className="font-medium text-ink-900">{request.stepText || 'Empty step'}</span>
+            <span className="font-medium text-ink-900">
+              {request.stepText || `Empty ${CHANGE_REQUEST_NOUNS[request.kind]}`}
+            </span>
             {request.taskTitle && <span className="text-ink-500"> · {request.taskTitle}</span>}
           </p>
           <blockquote className="mt-3 border-l-2 border-nok-border pl-3 text-[0.9375rem] leading-6 wrap-break-word whitespace-pre-line text-ink-900">
@@ -296,10 +326,12 @@ function RequestCard({
         <div className="flex items-center gap-2">
           {open ? (
             <>
-              <ButtonLink to={editorHref} variant="secondary">
-                <Pencil size={16} aria-hidden="true" />
-                Open the step
-              </ButtonLink>
+              {editorHref && (
+                <ButtonLink to={editorHref} variant="secondary">
+                  <Pencil size={16} aria-hidden="true" />
+                  Open the {CHANGE_REQUEST_NOUNS[request.kind]}
+                </ButtonLink>
+              )}
               <Button onClick={onFix} disabled={busy}>
                 {busy ? (
                   <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
@@ -346,7 +378,11 @@ function FixDialog({
     <Dialog
       dialogRef={dialogRef}
       title="Mark as fixed"
-      description={`Step ${request.stepRef} of “${request.templateName}”. The change reaches readers when the instruction is published.`}
+      description={
+        request.kind === 'quality'
+          ? `Row ${request.stepRef} of “${request.templateName}”. The change reaches the checks when the quality check is published.`
+          : `Step ${request.stepRef} of “${request.templateName}”. The change reaches readers when the instruction is published.`
+      }
       onClose={onClose}
     >
       <form onSubmit={submit} className="mt-5">

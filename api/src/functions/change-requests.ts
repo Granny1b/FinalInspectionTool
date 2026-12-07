@@ -1,6 +1,6 @@
 /**
- * Change requests (shared/src/changeRequests.ts): a step of an assembly instruction flagged as
- * wrong by whoever reads it, for the admins to fix.
+ * Change requests (shared/src/changeRequests.ts): a step of an assembly instruction, or a row of
+ * a quality check being done, flagged as wrong by whoever reads it, for the admins to fix.
  *
  *   POST /api/change-requests           inspector  CreateChangeRequest → 201 ChangeRequest
  *   GET  /api/change-requests           admin      ChangeRequest[] (open first)
@@ -16,13 +16,17 @@ import {
   CONTAINERS,
   CreateChangeRequestSchema,
   newId,
+  rowRef,
   stepRef,
   UpdateChangeRequestSchema,
   type ChangeRequest,
   type ChangeRequestSummary,
+  type FlagRow,
+  type FlagStep,
   type Section,
 } from '@modig/shared';
 import { BadRequestError, endpoint, idParam, json, NotFoundError, readJsonBody } from '../lib/http';
+import { loadInspection } from '../lib/inspections';
 import { loadMachineAssemblies } from '../lib/machineAssemblies';
 import { loadMachine } from '../lib/machines';
 import { containerClient, ensureStorage, listBlobNames, readJson, writeJson } from '../lib/storage';
@@ -42,55 +46,123 @@ async function loadAll(): Promise<ChangeRequest[]> {
   return loaded.flatMap((stored) => (stored ? [stored.data] : []));
 }
 
-/** The task and the step with this id among these sections, with the step's number. */
-function findStep(sections: readonly Section[], itemId: string) {
+/** What was read when it was flagged: the document as it stood there, and where that was. */
+type Read = Pick<
+  ChangeRequest,
+  | 'kind'
+  | 'templateId'
+  | 'templateName'
+  | 'modelCode'
+  | 'templateRevision'
+  | 'machineRef'
+  | 'machineName'
+  | 'inspectionId'
+  | 'inspectionNumber'
+> & { sections: readonly Section[] };
+
+/**
+ * The task and the step with this id among these sections, with the step's number: "3.12" in an
+ * assembly instruction, a quality check's row "3.c".
+ */
+function findStep(sections: readonly Section[], itemId: string, kind: ChangeRequest['kind']) {
   for (const [taskIndex, section] of sections.entries()) {
     const stepIndex = section.items.findIndex((item) => item.id === itemId);
     const item = section.items[stepIndex];
-    if (item) return { taskTitle: section.title, stepRef: stepRef(taskIndex, stepIndex), item };
+    if (item) {
+      const ref = kind === 'quality' ? rowRef(taskIndex, stepIndex) : stepRef(taskIndex, stepIndex);
+      return { taskTitle: section.title, stepRef: ref, item };
+    }
   }
   return null;
 }
 
 /**
- * Flags a step. What was read is recorded with it: the machine's copy of the instruction when it
+ * A step of an assembly instruction as it was read: the machine's copy of the instruction when it
  * is flagged on a machine, else the instruction's latest published revision.
  */
-export const createChangeRequest = endpoint({ role: 'inspector' }, async (req, _context, user) => {
-  const body = await readJsonBody(req, CreateChangeRequestSchema);
+async function readInstruction(body: FlagStep): Promise<Read | null> {
   const template = await loadTemplate(body.templateId);
   if (!template || template.draft.kind !== 'assembly') {
     throw new NotFoundError('This assembly instruction does not exist.');
   }
-  let read: { name: string; revision: number; sections: Section[] } | null = null;
-  let machine: { id: string; machineName: string } | null = null;
+  const { modelCode } = template.draft;
+  const kind = 'assembly';
   if (body.machineId) {
     const stored = await loadMachine(body.machineId);
     const copy = (await loadMachineAssemblies(body.machineId)).find(
       (assembly) => assembly.templateId === body.templateId,
     );
     if (!stored || !copy) throw new NotFoundError('This machine does not have that instruction.');
-    machine = stored.data;
-    read = { name: copy.name, revision: copy.templateRevision, sections: copy.sections };
-  } else {
-    const published = await loadLatestPublished(template);
-    if (published) read = published;
+    return {
+      kind,
+      templateId: body.templateId,
+      templateName: copy.name,
+      modelCode,
+      templateRevision: copy.templateRevision,
+      machineRef: stored.data.id,
+      machineName: stored.data.machineName,
+      sections: copy.sections,
+    };
   }
-  const step = read && findStep(read.sections, body.itemId);
+  const published = await loadLatestPublished(template);
+  return (
+    published && {
+      kind,
+      templateId: body.templateId,
+      templateName: published.name,
+      modelCode,
+      templateRevision: published.revision,
+      sections: published.sections,
+    }
+  );
+}
+
+/**
+ * A row of a quality check as it was read: the check's own checklist (a machine's check is the
+ * machine's copy), with the quality check it was made from, the machine and the check's number.
+ */
+async function readQualityCheck(body: FlagRow): Promise<Read> {
+  const stored = await loadInspection(body.inspectionId);
+  if (!stored || stored.data.kind !== 'quality') {
+    throw new NotFoundError('This quality check does not exist.');
+  }
+  const { id, number, templateId, templateRevision, templateSnapshot, front, machineRef } =
+    stored.data;
+  return {
+    kind: 'quality',
+    templateId,
+    templateName: templateSnapshot.name,
+    modelCode: front.modelCode,
+    templateRevision,
+    ...(machineRef && { machineRef }),
+    ...(front.machineName && { machineName: front.machineName }),
+    inspectionId: id,
+    // A machine's check that is not started yet has no number.
+    ...(number && { inspectionNumber: number }),
+    sections: templateSnapshot.sections,
+  };
+}
+
+/** Flags a step of an assembly instruction or a row of a quality check, as it was read. */
+export const createChangeRequest = endpoint({ role: 'inspector' }, async (req, _context, user) => {
+  const body = await readJsonBody(req, CreateChangeRequestSchema);
+  const read = 'inspectionId' in body ? await readQualityCheck(body) : await readInstruction(body);
+  const step = read && findStep(read.sections, body.itemId, read.kind);
   if (!read || !step) {
-    throw new BadRequestError('This step is not in the instruction any more. Reload the page.');
+    throw new BadRequestError(
+      'inspectionId' in body
+        ? 'This row is not in the quality check any more. Reload the page.'
+        : 'This step is not in the instruction any more. Reload the page.',
+    );
   }
+  const { sections: _sections, ...where } = read;
   const request: ChangeRequest = {
     id: newId(),
-    templateId: body.templateId,
+    ...where,
     itemId: body.itemId,
-    templateName: read.name,
-    modelCode: template.draft.modelCode,
-    templateRevision: read.revision,
     taskTitle: step.taskTitle,
     stepRef: step.stepRef,
     stepText: step.item.text,
-    ...(machine && { machineRef: machine.id, machineName: machine.machineName }),
     message: body.message,
     createdAt: new Date().toISOString(),
     createdBy: user.email,

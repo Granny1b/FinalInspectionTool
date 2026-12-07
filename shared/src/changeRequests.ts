@@ -1,8 +1,9 @@
 /**
  * Change requests: someone reading or following an assembly instruction flags a step that is
- * wrong ("the bolt list misses the washers"), and the admins, who write the instructions, see it
- * as a ticket to fix. A ticket remembers where it was flagged (the instruction, the step as it
- * read then, the machine if it was on one) so it is understood after the step has changed.
+ * wrong ("the bolt list misses the washers"), or someone doing a quality check flags a row of it
+ * ("the limit should be 0.05"), and the admins, who write them, see it as a ticket to fix. A
+ * ticket remembers where it was flagged (the document, the step or row as it read then, the
+ * machine if it was on one) so it is understood after the step has changed.
  *
  * Stored one blob per request: `config/change-requests/{id}.json`.
  */
@@ -10,6 +11,10 @@ import { z } from 'zod';
 import { IdSchema, ModelCodeSchema } from './schemas';
 
 const IsoDateTime = z.iso.datetime({ offset: true });
+
+/** What was flagged: a step of an assembly instruction, or a row of a quality check. */
+export const CHANGE_REQUEST_KINDS = ['assembly', 'quality'] as const;
+export type ChangeRequestKind = (typeof CHANGE_REQUEST_KINDS)[number];
 
 export const CHANGE_REQUEST_STATUSES = ['open', 'fixed'] as const;
 export type ChangeRequestStatus = (typeof CHANGE_REQUEST_STATUSES)[number];
@@ -23,21 +28,33 @@ export const ChangeRequestMessageSchema = z
 
 export const ChangeRequestSchema = z.object({
   id: IdSchema,
-  /** The assembly instruction and the step flagged (`Item.id`, stable through revisions). */
+  /** Requests stored before quality checks could be flagged have none: assembly instructions. */
+  kind: z.enum(CHANGE_REQUEST_KINDS).default('assembly'),
+  /**
+   * The assembly instruction and the step flagged, or the quality check (its template) and the
+   * row (`Item.id`, stable through revisions).
+   */
   templateId: IdSchema,
   itemId: IdSchema,
-  /** As they read when it was flagged: the instruction's name, its model, the task and the step. */
+  /**
+   * As they read when it was flagged: the document's name, its model, the task (a quality
+   * check's section) and the step (its row).
+   */
   templateName: z.string(),
   modelCode: ModelCodeSchema,
   /** The published revision that was read. */
   templateRevision: z.number().int().min(1),
   taskTitle: z.string(),
-  /** "3.12" */
+  /** "3.12"; a quality check's row "1.c". */
   stepRef: z.string(),
   stepText: z.string(),
   /** The machine it was flagged on, when it was while building one. */
   machineRef: IdSchema.optional(),
+  /** Its Machine ID; a quality check's own when it is not one of a machine's checks. */
   machineName: z.string().optional(),
+  /** A quality check's row: the check being done (an inspection) and its number, "QC-2026-0007". */
+  inspectionId: IdSchema.optional(),
+  inspectionNumber: z.string().optional(),
   message: ChangeRequestMessageSchema,
   createdAt: IsoDateTime,
   /** The signed-in account (email). */
@@ -52,15 +69,36 @@ export const ChangeRequestSchema = z.object({
 export type ChangeRequest = z.infer<typeof ChangeRequestSchema>;
 export const ChangeRequestListSchema = z.array(ChangeRequestSchema);
 
-/** POST /api/change-requests: flag a step of an assembly instruction. */
-export const CreateChangeRequestSchema = z.object({
+/** A step of an assembly instruction, flagged where it is read or on a machine. */
+export const FlagStepSchema = z.object({
   templateId: IdSchema,
   itemId: IdSchema,
   message: ChangeRequestMessageSchema,
   /** The machine it is flagged on, if any: its copy of the instruction is what was read. */
   machineId: IdSchema.optional(),
 });
+export type FlagStep = z.infer<typeof FlagStepSchema>;
+
+/** A row of a quality check, flagged while it is done: the check's own checklist is what was read. */
+export const FlagRowSchema = z.object({
+  inspectionId: IdSchema,
+  itemId: IdSchema,
+  message: ChangeRequestMessageSchema,
+});
+export type FlagRow = z.infer<typeof FlagRowSchema>;
+
+/**
+ * POST /api/change-requests: flag a step of an assembly instruction (`templateId`), or a row of
+ * a quality check being done (`inspectionId`).
+ */
+export const CreateChangeRequestSchema = z.union([FlagRowSchema, FlagStepSchema]);
 export type CreateChangeRequest = z.infer<typeof CreateChangeRequestSchema>;
+
+/** "step" for an assembly instruction's, "row" for a quality check's. */
+export const CHANGE_REQUEST_NOUNS: Record<ChangeRequestKind, string> = {
+  assembly: 'step',
+  quality: 'row',
+};
 
 /** POST /api/change-requests/{id}: mark it fixed (with what was done), or open again. */
 export const UpdateChangeRequestSchema = z.object({

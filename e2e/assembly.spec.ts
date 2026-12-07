@@ -2,12 +2,14 @@
  * Assembly instructions: written by admins on the Assembly page (tasks of steps, each with its
  * instructions, department, time, parts, bolts and documents), published, exported and imported
  * as JSON, several files at once; read by everyone, with a search and the documents' paths to
- * copy.
+ * copy. The Instructions page lists the machines that have them, as a list or as cards, and a
+ * machine opens its instructions.
  */
 import { readFile } from 'node:fs/promises';
 import {
   ASSEMBLY_EXPORT_FORMAT,
   AssemblyExportSchema,
+  newId,
   TemplateDetailSchema,
   TemplateListSchema,
   type AssemblyExportInput,
@@ -185,6 +187,9 @@ test('an admin writes an assembly instruction and publishes it; an inspector rea
   const read = await reader.newPage();
   await read.goto('/assembly');
   await expect(read.getByRole('button', { name: 'New instruction' })).toHaveCount(0);
+  // The machines first, then the machine's instructions.
+  await read.getByRole('row').filter({ hasText: 'RigiMill MG' }).getByRole('link').click();
+  await expect(read).toHaveURL(/\/assembly\/models\/RMMG$/);
   await read.getByRole('link', { name }).click();
   await expect(read.getByRole('heading', { level: 1, name })).toBeVisible();
   await expect(read.getByRole('textbox', { name: 'Step 1.1' })).toHaveCount(0);
@@ -201,6 +206,116 @@ test('an admin writes an assembly instruction and publishes it; an inspector rea
   // The draft is the admins': the API refuses an inspector.
   expect((await read.request.get(`/api/templates/${id}`)).status()).toBe(403);
   await reader.close();
+});
+
+/** A published assembly instruction for RigiMill MG, through the API: one task, two steps. */
+async function publishInstruction(page: Page, name: string): Promise<string> {
+  const created = await page.request.post('/api/templates', {
+    data: { kind: 'assembly', name, modelCode: 'RMMG' },
+  });
+  expect(created.status()).toBe(201);
+  const id = (await created.json()).draft.id as string;
+  const saved = await page.request.put(`/api/templates/${id}`, {
+    headers: { 'If-Match': created.headers().etag! },
+    data: {
+      name,
+      modelCode: 'RMMG',
+      sections: [
+        {
+          id: newId(),
+          title: 'Base',
+          items: [
+            { id: newId(), text: 'Mount Pan 80069', assembly: { minutes: 30 } },
+            { id: newId(), text: 'Mount Coolant pipes in base', assembly: { minutes: 45 } },
+          ],
+        },
+      ],
+    },
+  });
+  const published = await page.request.post(`/api/templates/${id}/publish`, {
+    headers: { 'If-Match': saved.headers().etag! },
+    data: {},
+  });
+  expect(published.status()).toBe(200);
+  return id;
+}
+
+test('the Instructions page lists the machines, as a list or as cards; a machine opens its instructions', async ({
+  page,
+  context,
+  made,
+}) => {
+  await signIn(context, ADMIN, ['admin']);
+  await page.goto('/assembly');
+  const name = `E2E machines ${Date.now()}`;
+  const id = await publishInstruction(page, name);
+  made.push(id);
+  await page.reload();
+
+  // As the Templates page: a list first, a row per machine with what there is to read.
+  const views = page.getByRole('group', { name: 'Show machines as' });
+  await expect(views.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('main').getByRole('columnheader')).toHaveText([
+    'Machine',
+    'Machine model',
+    'Instructions',
+    'Steps',
+    'Time',
+    'Last edited',
+  ]);
+  const row = page.getByRole('row').filter({ hasText: 'RigiMill MG' });
+  await expect(row.getByRole('cell').nth(1)).toHaveText('RigiMill MG');
+  await expect(row.getByRole('cell').nth(2)).toContainText(name);
+  // The instruction itself is a step further in: only machines are listed here.
+  await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
+
+  // Or cards with the machines' pictures; the choice is remembered, and is the Templates page's.
+  await views.getByRole('button', { name: 'Cards' }).click();
+  await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
+  const machine = page.getByRole('main').getByRole('listitem').filter({ hasText: 'RigiMill MG' });
+  await expect(machine).toContainText(/\d+ instructions?/);
+  await expect(machine).toContainText(name);
+  await page.reload();
+  await expect(views.getByRole('button', { name: 'Cards' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.goto('/templates');
+  await expect(
+    page.getByRole('group', { name: 'Show templates as' }).getByRole('button', { name: 'Cards' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+
+  // The machine: its instructions as cards, each opening to be read.
+  await machine.getByRole('link').click();
+  await expect(page).toHaveURL(/\/assembly\/models\/RMMG$/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('RigiMill MG');
+  const instruction = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name, exact: true }) });
+  await expect(instruction).toContainText('Rev 1');
+  await expect(instruction.getByRole('list', { name: 'Tasks' }).getByRole('listitem')).toHaveText([
+    /1\s*Base/,
+  ]);
+  await expect(instruction).toContainText('1 h 15 min');
+  await instruction.getByRole('link', { name, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/assembly/${id}$`));
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+
+  // And back, a step at a time.
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');
+  await expect(crumbs).toHaveText(['Assembly instructions', /RigiMill MG/]);
+  await crumbs.nth(1).click();
+  await expect(page).toHaveURL(/\/assembly\/models\/RMMG$/);
+  // Admins go on to where they are written: the Assembly tab of the machine's template.
+  await page.getByRole('link', { name: 'Write or edit in Templates' }).click();
+  await expect(page).toHaveURL(new RegExp(`/templates/${await machineTemplate(page)}/assembly$`));
+
+  // A machine without instructions says so.
+  await page.goto('/assembly/models/NOSUCH');
+  await expect(
+    page.getByRole('heading', { name: 'No assembly instructions for NOSUCH' }),
+  ).toBeVisible();
 });
 
 test('an admin imports several assembly instruction files at once', async ({

@@ -105,7 +105,9 @@ Added after the six phases:
 
 - **Assembly instructions.** _Assembly → Instructions_ in the sidebar: how each machine model is
   built, as tasks of steps, each step with its pictures, instructions, department, estimated time,
-  part numbers, bolt list and documents (links, or paths on the file server to copy). Admins write
+  part numbers, bolt list and documents (links, or paths on the file server to copy). The page
+  lists the machines as the Templates page does, as a list or as cards with their pictures, and a
+  machine opens its instructions. Admins write
   them in the template editor and publish them in revisions; everyone reads the latest one, with a
   search and a department filter. Exported and imported as JSON, several files at once, and made
   from the Excel assembly sheet with a script. See [Assembly instructions](#assembly-instructions).
@@ -124,11 +126,14 @@ Added after the six phases:
 
 - **Change requests.** Anyone reading an assembly instruction (in Read view or while signing on a
   machine) can flag a step as wrong: a small flag on the step opens a short form for what should
-  change. Admins find them under _Admin → Change requests_, with the number open in the sidebar:
-  each names the instruction, the step and the machine it was flagged on, opens the step in the
-  editor, and is marked fixed (with an optional note), reopened or deleted. A search box
-  finds requests, open and fixed alike, by what was wrong, what was done, the step, instruction,
-  machine, person or date.
+  change. A row of a quality check is flagged the same way while the check is being done (the flag
+  on the row's card, or `F`): for a row that is itself wrong, unclear or out of date, not for
+  what is wrong on the machine, which is a NOK. Admins find them under _Admin → Change requests_,
+  with the number open in the sidebar: each names the instruction or quality check, the step or
+  row, the machine it was flagged on and, for a row, the check it was flagged in; it opens the
+  step or row in the editor, and is marked fixed (with an optional note), reopened or deleted. A
+  search box finds requests, open and fixed alike, by what was wrong, what was done, the step or
+  row, the document, machine, check number, person or date.
 
 - **Search.** One search over everything, from the top of the sidebar or with **Ctrl+K**. Empty,
   it offers what was last open on the device (**Continue where you left off**: the machine, the
@@ -545,9 +550,14 @@ the deviation fields and photos, extra deviations, Finalise and Reopen, Delete a
 - **NOK** opens the deviation's fields on the card: Responsible, Category, Severity and up to two
   photos, added right there (file, camera, paste or drop) and marked up as on any deviation. The
   card gets a red bar. The _Deviations_ tab lists them as for an inspection, with extra deviations.
+- **A row that is itself wrong** (the limit, the reference, an old picture) is flagged for the
+  admins with the small flag beside its text, or `F` on its card: a short form for what should
+  change, as on a step of an assembly instruction. It becomes a change request (_Admin → Change
+  requests_) that names the row, the quality check, the machine and this check; the check itself
+  is not changed, and the row keeps whatever status it has. On a finalised check too.
 - **Keys**, as on an inspection's checklist, on a focused card: `1`/`O`, `2`/`N`, `3`/`A`, `0`,
-  `R`, the arrows, `J`/`K`, `C` for the comment, `G` for the pictures, `Tab` into the card's
-  fields, `Enter` on to the next row and `Esc` back to the card.
+  `R`, the arrows, `J`/`K`, `C` for the comment, `G` for the pictures, `F` to flag the row, `Tab`
+  into the card's fields, `Enter` on to the next row and `Esc` back to the card.
 - **Finalise** needs every row's status, the Machine ID and the serial number; problems are listed
   with links, as for an inspection. One started before quality checks had a Machine ID gets one
   on its front page first.
@@ -1874,7 +1884,14 @@ An assembly instruction is the build of a machine model written as **tasks** of 
 scheme"). It replaces the Excel assembly sheet's instruction columns; signing off the work on one
 machine (who, when, status, actual time) is not part of it yet.
 
-- **Reading** (`/assembly`, everyone): the published instructions by machine model. One opens as
+- **Reading** (`/assembly`, everyone): the machines that have published instructions, laid out as
+  the Templates page: a **List** (the machine, its model, its instructions by name, their steps
+  and time together, the last edit) or **Cards** with the machines' pictures; the choice is
+  remembered and is the same one as on the Templates page. A machine goes by its machine
+  template's name and picture (a model without a template by its model's name). It opens the
+  machine's instructions (`/assembly/models/{modelCode}`) as cards, each with its tasks, steps,
+  time and revision; admins go on from there to where they are written. An instruction's
+  breadcrumbs lead back the same way. One opens as
   its tasks with each step a card: its pictures (a click shows them large), what to do, the
   instructions, department and time, the bolts as a table, the part numbers and assy, and its
   documents. A web address opens in a new tab; a path on the file server (`\\SRV102\…`) is

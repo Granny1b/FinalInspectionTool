@@ -139,7 +139,7 @@ const NO_CHOICES: readonly string[] = [];
 const TYPING: AutosaveState = { status: 'pending' };
 // One element for the page's lifetime: React skips it when the page re-renders per key.
 const SHORTCUT_HINTS = <ShortcutHints />;
-const QUALITY_SHORTCUT_HINTS = <ShortcutHints guide="Pictures" />;
+const QUALITY_SHORTCUT_HINTS = <ShortcutHints guide="Pictures" flag />;
 
 /**
  * One inspection (brief §5.3): the front page, the checklist filled in from the keyboard and the
@@ -190,6 +190,9 @@ export function InspectionEditor({
     front: templateSnapshot.quality,
     revision: templateRevision,
   }));
+  // A quality check's rows can be flagged as wrong for the admins; one object for the page's
+  // lifetime, so the sheet's memoised sections stay as they are.
+  const [flagFor] = useState(() => (quality ? { inspectionId: id } : undefined));
 
   const [draft, setDraft] = useState<InspectionDraftInput>(() => draftOf(inspection));
   // The latest draft, for event handlers that run before React re-renders.
@@ -983,6 +986,7 @@ export function InspectionEditor({
                 categories={categories}
                 issues={issues}
                 onEditorDirtyChange={onEditorDirtyChange}
+                flagFor={flagFor}
               />
             ) : (
               <ChecklistSheet

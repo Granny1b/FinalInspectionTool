@@ -1,6 +1,7 @@
 /**
- * How the Templates page shows the templates: a list (table) or cards with cover photos. Each
- * viewer's own choice, remembered in this browser; without storage it is always the list.
+ * How the Templates page shows the templates, and the Instructions page its machines: a list
+ * (table) or cards with cover photos. Each viewer's own choice, one for both pages, remembered in
+ * this browser; without storage it is always the list.
  */
 export const TEMPLATE_VIEWS = ['list', 'cards'] as const;
 export type TemplateView = (typeof TEMPLATE_VIEWS)[number];

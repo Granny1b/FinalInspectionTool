@@ -15,14 +15,17 @@ const VIEWS: { view: TemplateView; label: string; icon: LucideIcon }[] = [
 export function ViewSwitch({
   view,
   onChange,
+  label = 'Show templates as',
 }: {
   view: TemplateView;
   onChange: (view: TemplateView) => void;
+  /** What is shown either way, for screen readers: "Show machines as" on the Instructions page. */
+  label?: string;
 }) {
   return (
     <div
       role="group"
-      aria-label="Show templates as"
+      aria-label={label}
       className="inline-flex gap-0.5 rounded-lg bg-ink-100 p-0.5 ring-1 ring-ink-200 ring-inset"
     >
       {VIEWS.map(({ view: option, label, icon: Icon }) => {

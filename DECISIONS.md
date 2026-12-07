@@ -4343,3 +4343,75 @@ require any data here."
   template (`template-revisions.test.ts`). End to end: a new template has no Publish and nothing
   to fix, its Final inspection tab starts the checklist, and Publish there with no section leads
   to Add section (`e2e/templates.spec.ts`).
+
+## Quality checks: flagging a row; Instructions: the machines first (2026-12-07)
+
+### A row of a quality check can be flagged as wrong
+
+The user: "While doing a quality check, make it possible to flag that something is wrong, the
+same way you can on instructions."
+
+- **The same change request, with a `kind`** (`assembly` or `quality`; requests stored before
+  have none and are an instruction's). No second list, endpoint or page: the same POST to
+  `/api/change-requests` takes either `{ templateId, itemId, machineId? }` (a step) or
+  `{ inspectionId, itemId }` (a row), and the admins' page, count, search, Fixed, Reopen and
+  Delete are as they were.
+- **What was read is the check's own checklist** (`templateSnapshot`, a machine's copy), as a
+  step flagged on a machine records the machine's copy: the request keeps the section, the ref
+  ("1.c", lettered as a checklist's rows are) and the text as they read there, with the quality
+  check's template and revision, the machine, and the check it was flagged in (its id and
+  "QC-2026-0007", a link on the admins' card and a word the search finds). A row an admin added
+  on the machine only can be flagged too; the editor then just opens, as for a step deleted
+  since.
+- **A small flag beside the row's text, and `F` on the card.** Quiet, where an instruction's step
+  has it. Not a Tab stop on an editable card (as the status buttons and Pictures are not), so Tab
+  still goes from the card to its comment; `F` is the keyboard's way, handled by the quality
+  check's card itself, so a final inspection's keys are unchanged. The hints bar names it.
+- **The form says what it is for.** On a checklist "something is wrong" is first of all a NOK, so
+  the form says that this is about the row itself (wrong, unclear, out of date) and that what is
+  wrong on the machine is marked NOK. Flagging changes nothing in the check: no status, no
+  deviation.
+- **Also on a finalised check:** someone reading it afterwards may be the one who sees the row is
+  out of date, and it costs nothing.
+- **"Open the row" goes to the quality check's editor at that row**
+  (`…/quality-checks/{id}#row-…`, which the editor already understood for steps). A quality check
+  deleted since has no link and no button, only its name.
+- **Not done: final inspections.** Nobody asked, and their rows are a dense table with no room
+  for the flag; the API refuses a final inspection's id. The request's shape would hold one.
+- **Tests:** api (`change-requests.test.ts`: the row as read, without a machine or a number, a
+  row not in the check, a final inspection, an old request read as an instruction's); the search
+  by the check's number; e2e (`change-requests.spec.ts`: flagged from the card and with `F`, the
+  check untouched, the admin's card, Open the row, Fixed).
+
+### The Instructions page lists the machines, as the Templates page does
+
+The user: "On the Instructions main page, I want it to look the same as the template page with a
+list of the machines and you can choose card view. Inside each machine model in instructions then
+leads to the different instructions available. Reuse template view with pictures etc."
+
+- **`/assembly` is the machines; `/assembly/models/{modelCode}` is one machine's instructions.**
+  Before, every model's instruction cards were on one page under model headings. By model code,
+  not by machine template: a model may have instructions and no template yet (the HHV), and an
+  instruction belongs to its model.
+- **The Templates page's list and cards, not copies of them.** Their frames moved to
+  `MachineTable` / `MachineRow` and `MachineCards` / `MachineCard` (the cover on its mat, the
+  subgrid that lines the cards up, the row that is one link), and both pages draw with them, so
+  they cannot drift apart. The Templates page renders as before.
+- **One List / Cards choice for both pages** (the same stored key): someone who wants pictures
+  wants them on both.
+- **A machine goes by its machine template's name and picture**, and by its model's name without
+  one. A template still named "Final inspection – RigiMill MG" from when a template was only that
+  is "RigiMill MG" here (`machineTemplateName`): the Instructions page should not say "Final
+  inspection" over assembly instructions.
+- **Only machines with something published are listed**, as only published instructions were:
+  the page is for reading. A model with only drafts is on the Templates page.
+- **Columns:** Machine, Machine model, Instructions (how many, and their names; kept on a phone,
+  where it is what the page is about), Steps, Time, Last edited. Cards: the picture, name and
+  model, "2 instructions", the steps and time as badges, the names and the last edit.
+- **The way back is breadcrumbs** on an instruction ("Assembly instructions › RigiMill MG"), as
+  on the documents under a template; the machine's page has "← Assembly instructions". Admins get
+  **Write or edit in Templates** on both, on a machine's page straight to its Assembly tab.
+- **Tests:** the machines' model (`app/src/features/assembly/machines.test.ts`), the name
+  (`shared/src/qualityChecks.test.ts`); e2e (`assembly.spec.ts`: the list and its columns, cards,
+  the choice kept and shared with Templates, a machine's instructions, the breadcrumbs, a machine
+  without instructions; and the reader's way in through the machine).

@@ -95,6 +95,11 @@ export function assemblyHref(id: string): string {
   return `/assembly/${id}`;
 }
 
+/** A machine's assembly instructions to read: where the Instructions page's machines lead. */
+export function assemblyModelHref(modelCode: string): string {
+  return `/assembly/models/${encodeURIComponent(modelCode)}`;
+}
+
 /** A machine template's landing page: its model, name and picture, and what it holds. */
 export function templateOverviewHref(templateId: string): string {
   return `/templates/${templateId}/overview`;

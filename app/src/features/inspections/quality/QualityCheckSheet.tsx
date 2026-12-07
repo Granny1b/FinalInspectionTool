@@ -2,6 +2,8 @@ import { sectionNumber, type FinaliseIssue, type RowResult, type Section } from 
 import clsx from 'clsx';
 import { CheckCheck } from 'lucide-react';
 import { memo, useMemo, useRef, useState, type JSX } from 'react';
+import { FlagSentNotice } from '../../changeRequests/FlagSentNotice';
+import { FlagStepDialog, type FlagTarget } from '../../changeRequests/FlagStepDialog';
 import { guideRow } from '../../guides/guide';
 import { GuideViewer } from '../../guides/GuideViewer';
 import { QUALITY_GUIDE_WORDING } from '../../guides/wording';
@@ -27,6 +29,11 @@ type Props = {
   issues?: FinaliseIssue[];
   /** A deviation photo open in the editor has marks not saved yet (the page's leave guard). */
   onEditorDirtyChange: (dirty: boolean) => void;
+  /**
+   * The quality check its rows are flagged for change from: every row then has a small flag
+   * button (and `F`) that opens a form for what is wrong with the row itself, sent to the admins.
+   */
+  flagFor?: FlagTarget | undefined;
 };
 
 /**
@@ -34,7 +41,8 @@ type Props = {
  * (QualityCheckRow) with its pictures, what and how to check, and large OK / NOK / N/A buttons for
  * a tablet. The keys of a final inspection work here too (rowCommand): 1/2/3, arrows, C, G, R,
  * Tab into a card's fields, Enter to the next row. A row's pictures open read-only, as frozen in
- * the check.
+ * the check. A row that is itself wrong is flagged for the admins (the flag, or F), as a step of
+ * an assembly instruction is.
  *
  * DOM hooks, as the final inspection's sheet: each section root has `id="section-{sectionId}"`,
  * each card `id="row-{itemId}"` (focusable), its comment `data-comment={itemId}`.
@@ -47,6 +55,7 @@ export function QualityCheckSheet({
   categories = NONE,
   issues,
   onEditorDirtyChange,
+  flagFor,
 }: Props): JSX.Element {
   // A primitive per row, so rows stay memoised when the page recomputes the issues on each change.
   const rowIssues = useMemo(() => {
@@ -61,6 +70,10 @@ export function QualityCheckSheet({
   const [announcement, setAnnouncement] = useState('');
   const [guideItemId, setGuideItemId] = useState<string | null>(null);
   const guiding = guideItemId === null ? null : guideRow(sections, guideItemId);
+  // The row being flagged for change, and whether one was just sent.
+  const [flagging, setFlagging] = useState<string | null>(null);
+  const [flagSent, setFlagSent] = useState(false);
+  const flagged = flagging === null ? null : guideRow(sections, flagging);
   const rootRef = useRef<HTMLDivElement>(null);
   const actions = useChecklistActions({
     sections,
@@ -93,6 +106,7 @@ export function QualityCheckSheet({
               categories={categories}
               actions={onChange ? actions : null}
               onShowGuide={setGuideItemId}
+              onFlag={flagFor ? setFlagging : undefined}
               onEditorDirtyChange={onEditorDirtyChange}
             />
           ))
@@ -107,6 +121,17 @@ export function QualityCheckSheet({
           onClose={() => setGuideItemId(null)}
         />
       )}
+      {flagFor && flagging !== null && flagged && (
+        <FlagStepDialog
+          target={flagFor}
+          itemId={flagging}
+          stepRef={flagged.ref}
+          stepText={flagged.text}
+          onSent={() => setFlagSent(true)}
+          onClose={() => setFlagging(null)}
+        />
+      )}
+      {flagSent && <FlagSentNotice onDismiss={() => setFlagSent(false)} />}
       {/* Status changes are read out ("1.c NOK"): the focus has usually moved on already. */}
       <p aria-live="polite" className="sr-only">
         {announcement}
@@ -125,6 +150,7 @@ type SectionProps = {
   categories: readonly string[];
   actions: ChecklistActions | null;
   onShowGuide: (itemId: string) => void;
+  onFlag: ((itemId: string) => void) | undefined;
   onEditorDirtyChange: (dirty: boolean) => void;
 };
 
@@ -141,6 +167,7 @@ const QualityCheckSection = memo(function QualityCheckSection({
   categories,
   actions,
   onShowGuide,
+  onFlag,
   onEditorDirtyChange,
 }: SectionProps) {
   const number = sectionNumber(index);
@@ -219,6 +246,7 @@ const QualityCheckSection = memo(function QualityCheckSection({
               categories={categories}
               actions={actions}
               onShowGuide={onShowGuide}
+              onFlag={onFlag}
               onEditorDirtyChange={onEditorDirtyChange}
             />
           ))}
@@ -242,6 +270,7 @@ function sameSection(previous: SectionProps, next: SectionProps): boolean {
     previous.categories === next.categories &&
     previous.actions === next.actions &&
     previous.onShowGuide === next.onShowGuide &&
+    previous.onFlag === next.onFlag &&
     previous.onEditorDirtyChange === next.onEditorDirtyChange &&
     next.section.items.every(
       (item) =>
