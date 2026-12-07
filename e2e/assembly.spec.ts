@@ -209,7 +209,7 @@ test('an admin writes an assembly instruction and publishes it; an inspector rea
 });
 
 /** A published assembly instruction for RigiMill MG, through the API: one task, two steps. */
-async function publishInstruction(page: Page, name: string): Promise<string> {
+async function publishInstruction(page: Page, name: string, task = 'Base'): Promise<string> {
   const created = await page.request.post('/api/templates', {
     data: { kind: 'assembly', name, modelCode: 'RMMG' },
   });
@@ -223,7 +223,7 @@ async function publishInstruction(page: Page, name: string): Promise<string> {
       sections: [
         {
           id: newId(),
-          title: 'Base',
+          title: task,
           items: [
             { id: newId(), text: 'Mount Pan 80069', assembly: { minutes: 30 } },
             { id: newId(), text: 'Mount Coolant pipes in base', assembly: { minutes: 45 } },
@@ -286,17 +286,23 @@ test('the Instructions page lists the machines, as a list or as cards; a machine
   ).toHaveAttribute('aria-pressed', 'true');
   await page.goBack();
 
-  // The machine: its instructions as cards, each opening to be read.
+  // The machine: its instructions as a list, a row each, each opening to be read.
   await machine.getByRole('link').click();
   await expect(page).toHaveURL(/\/assembly\/models\/RMMG$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('RigiMill MG');
+  await expect(page.getByRole('main').getByRole('columnheader')).toHaveText([
+    'Instruction',
+    'Revision',
+    'Tasks',
+    'Steps',
+    'Time',
+    'Last edited',
+  ]);
   const instruction = page
-    .getByRole('listitem')
+    .getByRole('row')
     .filter({ has: page.getByRole('link', { name, exact: true }) });
   await expect(instruction).toContainText('Rev 1');
-  await expect(instruction.getByRole('list', { name: 'Tasks' }).getByRole('listitem')).toHaveText([
-    /1\s*Base/,
-  ]);
+  await expect(instruction).toContainText('1 Base');
   await expect(instruction).toContainText('1 h 15 min');
   await instruction.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/assembly/${id}$`));
@@ -316,6 +322,62 @@ test('the Instructions page lists the machines, as a list or as cards; a machine
   await expect(
     page.getByRole('heading', { name: 'No assembly instructions for NOSUCH' }),
   ).toBeVisible();
+});
+
+test('a machine’s instructions are searched by name and by task; the search is kept in the address', async ({
+  page,
+  context,
+  made,
+}) => {
+  await signIn(context, ADMIN, ['admin']);
+  await page.goto('/assembly');
+  // Two instructions no other test's search finds: the stamp is in both names.
+  const stamp = String(Date.now());
+  const frame = `E2E frame ${stamp}`;
+  const gantry = `E2E gantry ${stamp}`;
+  made.push(await publishInstruction(page, frame, 'Base'));
+  const gantryId = await publishInstruction(page, gantry, 'Linear rails');
+  made.push(gantryId);
+
+  await page.goto('/assembly/models/RMMG');
+  const rows = page.getByRole('main').locator('tbody tr');
+  const search = page.getByRole('searchbox', { name: 'Search the instructions' });
+  const status = page.getByRole('main').getByRole('status');
+  await expect(status).toHaveCount(0);
+
+  // Part of a name, whatever the case: the rows that have it, and how many they are.
+  await search.fill(`e2e ${stamp}`);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.getByRole('link')).toHaveText([frame, gantry]);
+  await expect(status).toHaveText(/^2 of \d+ instructions match\.$/);
+  await expect(page).toHaveURL(/\/assembly\/models\/RMMG\?q=e2e\+\d+$/);
+
+  // A word of the name and a word of a task: the row names the task that was found.
+  await search.fill(`${stamp} RAILS`);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole('link')).toHaveText(gantry);
+  await expect(rows.getByRole('list', { name: 'Tasks found' }).getByRole('listitem')).toHaveText([
+    /1\s*Linear rails/,
+  ]);
+  await expect(status).toHaveText(/^1 of \d+ instructions matches\. Press Enter to open it\.$/);
+
+  // Enter opens the only one left; coming back finds the search as it was.
+  await search.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/assembly/${gantryId}$`));
+  await expect(page.getByRole('heading', { level: 1, name: gantry })).toBeVisible();
+  await page.goBack();
+  await expect(search).toHaveValue(`${stamp} RAILS`);
+  await expect(rows).toHaveCount(1);
+
+  // Nothing found says so; clearing brings them all back.
+  await search.fill(`${stamp} no-such-task`);
+  await expect(page.getByRole('heading', { name: 'No instructions match' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear the search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(page).toHaveURL(/\/assembly\/models\/RMMG$/);
+  await expect(rows.getByRole('link', { name: frame, exact: true })).toBeVisible();
+  await expect(rows.getByRole('link', { name: gantry, exact: true })).toBeVisible();
 });
 
 test('an admin imports several assembly instruction files at once', async ({

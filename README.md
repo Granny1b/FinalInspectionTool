@@ -107,7 +107,7 @@ Added after the six phases:
   built, as tasks of steps, each step with its pictures, instructions, department, estimated time,
   part numbers, bolt list and documents (links, or paths on the file server to copy). The page
   lists the machines as the Templates page does, as a list or as cards with their pictures, and a
-  machine opens its instructions. Admins write
+  machine opens its instructions: a list, a row each, searched by name and by task. Admins write
   them in the template editor and publish them in revisions; everyone reads the latest one, with a
   search and a department filter. Exported and imported as JSON, several files at once, and made
   from the Excel assembly sheet with a script. See [Assembly instructions](#assembly-instructions).
@@ -1889,9 +1889,16 @@ machine (who, when, status, actual time) is not part of it yet.
   and time together, the last edit) or **Cards** with the machines' pictures; the choice is
   remembered and is the same one as on the Templates page. A machine goes by its machine
   template's name and picture (a model without a template by its model's name). It opens the
-  machine's instructions (`/assembly/models/{modelCode}`) as cards, each with its tasks, steps,
-  time and revision; admins go on from there to where they are written. An instruction's
-  breadcrumbs lead back the same way. One opens as
+  machine's instructions (`/assembly/models/{modelCode}`): a list by name, a row each, made for a
+  machine with thirty of them. A row has the instruction's name with its tasks on one line under
+  it, its revision, how many tasks and steps, the time and the last edit. The **search box** over
+  the list takes part of a name or of a task, several words in any order ("gantry rails"): the
+  words are marked where they are found, a row found by a task names that task, and the ones
+  found by name come first. With one row left, `Enter` opens it. The search is kept in the address
+  (`?q=`), so coming back from an instruction finds the list as it was left. (A step, a part
+  number or a document is found inside an instruction, or with **Search** in the sidebar.) Admins
+  go on from there to where the instructions are written. An instruction's breadcrumbs lead back
+  the same way. One opens as
   its tasks with each step a card: its pictures (a click shows them large), what to do, the
   instructions, department and time, the bolts as a table, the part numbers and assy, and its
   documents. A web address opens in a new tab; a path on the file server (`\\SRV102\…`) is
