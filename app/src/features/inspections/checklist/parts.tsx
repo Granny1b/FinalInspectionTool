@@ -1,9 +1,10 @@
 import { STATUS_LABELS, STATUSES, type Guide, type Status } from '@modig/shared';
 import clsx from 'clsx';
-import { Camera, ImagePlus, Info } from 'lucide-react';
+import { Camera, ChevronDown, ImagePlus, Info } from 'lucide-react';
+import type { ComponentPropsWithoutRef } from 'react';
 import { imageCountText } from '../../guides/guide';
 import { photoCountText } from '../deviations';
-import { CONTROL_HEIGHT, ROW_LINE } from './layout';
+import { CONTROL_HEIGHT, ROW_LINE, SELECT } from './layout';
 import { STATUS_ICONS, STATUS_TONES } from './status';
 
 type StatusControlProps = {
@@ -58,6 +59,34 @@ export function StatusControl({ status, rowRef, onPick }: StatusControlProps) {
         );
       })}
     </div>
+  );
+}
+
+/**
+ * A list to pick from in a row: the browser's own select (its list, its keys, a phone's picker)
+ * in the box of a dropdown, with the arrow drawn here. The browser's arrow takes the text's
+ * colour, so it was gone with the hidden "Responsible" of an empty one.
+ */
+export function RowSelect({
+  className,
+  wrapperClassName,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<'select'> & {
+  /** How the box sits in its cell ("flex-1"). */
+  wrapperClassName?: string;
+}) {
+  return (
+    <span className={clsx('relative block min-w-0', wrapperClassName)}>
+      <select {...props} className={clsx(SELECT, CONTROL_HEIGHT, className)}>
+        {children}
+      </select>
+      <ChevronDown
+        size={16}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-500"
+      />
+    </span>
   );
 }
 

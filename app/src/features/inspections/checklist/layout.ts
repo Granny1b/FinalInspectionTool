@@ -102,10 +102,19 @@ export const FIELD =
   'w-full min-w-0 rounded-t-sm border border-transparent border-b-ink-500/80 bg-transparent px-2 text-sm text-ink-900 transition-colors placeholder:text-ink-500 hover:border-b-ink-700 @min-[56rem]:placeholder:text-transparent hover:bg-ink-100/60 focus-visible:rounded-sm focus-visible:border-brand-600 focus-visible:bg-surface focus-visible:outline-1 focus-visible:outline-offset-0 dark:border-b-ink-400 dark:hover:not-focus-visible:border-b-ink-500';
 
 /**
+ * A list to pick from in a row (Responsible, a NOK row's category and severity): a box with an
+ * arrow at its end (drawn by RowSelect, hence the room on the right), as a dropdown looks
+ * everywhere, where the comment beside it is a line to write on. Outlined as heavily as the
+ * fields in either theme (see FIELD); a value longer than the box ends in "…".
+ */
+export const SELECT =
+  'w-full min-w-0 appearance-none rounded-md border border-ink-500/80 bg-surface pr-8 pl-2 text-sm text-ellipsis text-ink-900 shadow-xs transition-colors hover:border-ink-700 focus-visible:border-brand-600 focus-visible:outline-1 focus-visible:outline-offset-0 dark:border-ink-400 dark:hover:border-ink-500 dark:focus-visible:border-brand-600';
+
+/**
  * A row's Responsible select while it is empty: its "Responsible" reads like the placeholder of a
  * text field, and on wide sheets, where the column label says it, it is hidden as they are
- * until the keyboard reaches it (then it shows it is a list). Its options set their own colour,
- * so the open list never inherits the hidden text.
+ * until the keyboard reaches it: the box and its arrow say it is a list. Its options set their
+ * own colour, so the open list never inherits the hidden text.
  */
 export const EMPTY_SELECT =
   'data-empty:text-ink-500 @min-[56rem]:data-empty:not-focus-visible:text-transparent';

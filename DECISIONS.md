@@ -4455,3 +4455,54 @@ searchable?"
   word, the order, the published name, the count); e2e (`assembly.spec.ts`: the list's columns
   and a row; a search by name, by name and task, the task named, Enter, the search kept on the
   way back, nothing found, cleared).
+
+## An assembly instruction is read across the window (2026-12-07)
+
+The user, with a picture of the RigiMill MG operations list on a desktop (an 1800 px window, the
+page a 1150 px column in the middle of it): "can we have a bit more space for the actual
+instruction? It feels like the middle panel is squeezed together too much and all data can't be
+seen. Might need to be that squeezed on a tablet etc, but on the web page we have more space."
+
+- **The page of an instruction takes the window**, up to 100 rem (`CONTENT_FRAME_WIDE`), where
+  every other page keeps its 72 rem column. Lists, forms and checklists read worse wider; an
+  instruction is two columns (its tasks, its steps) and a step has pictures, parts, bolts and
+  paths beside each other, so it is the one page that was short of room.
+- **A route asks for it** (`handle: WIDE_PAGE`, read by the shell with `useMatches`): the frame is
+  the shell's, so a page cannot widen itself, and a route's handle is known before a lazy page
+  has arrived. Asked for by an instruction as it is read (`/assembly/:id`, its revisions) and as
+  it is signed off on a machine. Not by the editor, which was not what was asked about.
+- **The list of tasks grows with the sheet**: 13 rem as before, 16 rem from a 72 rem sheet, 18 rem
+  from 80 rem. From 72 rem a task's name is on as many lines as it takes instead of cut on one
+  ("OP 2011 – X cable carrier + Absolent + Main electrical cabinet"). A sheet was never wider
+  than 67 rem before, so nothing changes where the page is not wide, and at every width the steps
+  are at least as wide as they were.
+- **A cut name is read on hover** (the link's `title`), on a laptop where the column is still
+  13 rem.
+- **A step's instructions stop at 85 characters a line**, however wide its card: the card's width
+  is for what is beside the text, not for longer lines.
+- **A tablet is as before**: the sheet's own width decides (container queries), not the window's,
+  so the tasks stay above the steps there.
+- **Tests:** e2e (`assembly.spec.ts`: a desktop's width, the whole name, the name cut on a laptop
+  with its title, a tablet's tasks above the steps, a list page's column kept).
+
+## Final inspection: a row's lists look like dropdowns (2026-12-07)
+
+The user, with a picture of a checklist in progress, its Responsible column a line under every
+row like the comment beside it: "please make the right most column's drop down resemble a drop
+down UI element."
+
+- **A box with an arrow** (`RowSelect`, `SELECT`): white, outlined as the app's other fields,
+  rounded, the arrow at its end. The comment stays a line to write on, as on the paper; what is
+  picked from a list no longer looks like it.
+- **Why it looked like a line:** the select was styled as the row's text fields, and the
+  browser draws its arrow in the text's colour. An empty one hides its "Responsible" on a wide
+  sheet (the column's label says it), so its arrow went with it. The arrow is now drawn by the
+  app, so it is there whatever the text does.
+- **Still the browser's select**: its list, its keys (a letter picks), a phone's own picker, and
+  the row's Tab order and shortcuts are as they were.
+- **A NOK row's Category and Severity too**: the same kind of control in the same row, so the
+  three look alike.
+- **Empty stays empty on a wide sheet**: "Responsible" in every one of 90 rows would repeat the
+  column's label; the box and its arrow say what it is. On a tablet and a phone, where it is the
+  only label, it shows as before, and on a desktop when the keyboard reaches it.
+- **Not the quality checks' cards or the extra findings' fields**: those were boxes already.
