@@ -14,7 +14,7 @@ import {
   type Status,
 } from '@modig/shared';
 import clsx from 'clsx';
-import { Images } from 'lucide-react';
+import { Flag, Images } from 'lucide-react';
 import { memo, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { INPUT } from '../../../components/Field';
 import { AnnotatedPhotos } from '../../annotate/AnnotatedPhotos';
@@ -44,6 +44,8 @@ type Props = {
   actions: ChecklistActions | null;
   /** Opens the row's pictures and more information (read-only cards too). */
   onShowGuide: (itemId: string) => void;
+  /** Opens the form to say what is wrong with the row itself, for the admins (`F` on the card). */
+  onFlag?: ((itemId: string) => void) | undefined;
   /** A deviation photo open in the editor has marks not saved yet. */
   onEditorDirtyChange: (dirty: boolean) => void;
 };
@@ -55,9 +57,10 @@ const CONTROL = clsx(INPUT, 'h-11 @min-[52rem]:pointer-fine:h-9');
  * One row of a quality check being done, as a card: the first picture on the left (a click shows
  * them all with the row's more information), the ref and What, How and the references; then OK /
  * NOK / N/A as large buttons and the comment. A NOK row opens the deviation's fields: responsible,
- * category, severity and up to two photos, added right here. The card itself is focusable and
- * takes the inspection's keys (1/2/3, arrows, C, G, R); Tab goes on into its fields. Memoised: a
- * change re-renders only the card it touches.
+ * category, severity and up to two photos, added right here. A small flag beside the text says
+ * that the row itself is wrong (a change request to the admins). The card itself is focusable and
+ * takes the inspection's keys (1/2/3, arrows, C, G, R, and F to flag); Tab goes on into its
+ * fields. Memoised: a change re-renders only the card it touches.
  */
 export const QualityCheckRow = memo(function QualityCheckRow({
   item,
@@ -69,6 +72,7 @@ export const QualityCheckRow = memo(function QualityCheckRow({
   categories,
   actions,
   onShowGuide,
+  onFlag,
   onEditorDirtyChange,
 }: Props) {
   const ref = rowRef(sectionIndex, rowIndex);
@@ -90,6 +94,12 @@ export const QualityCheckRow = memo(function QualityCheckRow({
   function onCardKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     // Keys typed in the fields inside the card are theirs.
     if (!actions || event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+    // F flags the row; a quality check's own key, so it is not among the inspection's.
+    if (onFlag && isFlagKey(event)) {
+      event.preventDefault();
+      onFlag(item.id);
+      return;
+    }
     const command = rowCommand(event);
     if (!command) return;
     event.preventDefault();
@@ -152,16 +162,33 @@ export const QualityCheckRow = memo(function QualityCheckRow({
           )}
 
           <div className={item.guide ? CARD_CELL.text : CARD_CELL.textAlone}>
-            <p className="flex items-start gap-2">
-              {/* Quiet: the checkpoint is what is read; the ref is there for the deviations, the
-                  report and the log, which name the row by it. */}
-              <span className="w-8 shrink-0 text-xs leading-6 font-medium text-ink-500 tabular-nums">
-                {ref}
-              </span>
-              <span className="min-w-0 text-[0.9375rem] leading-6 font-semibold wrap-break-word text-ink-900">
-                {item.text}
-              </span>
-            </p>
+            <div className="flex items-start gap-2">
+              <p className="flex min-w-0 flex-1 items-start gap-2">
+                {/* Quiet: the checkpoint is what is read; the ref is there for the deviations, the
+                    report and the log, which name the row by it. */}
+                <span className="w-8 shrink-0 text-xs leading-6 font-medium text-ink-500 tabular-nums">
+                  {ref}
+                </span>
+                <span className="min-w-0 text-[0.9375rem] leading-6 font-semibold wrap-break-word text-ink-900">
+                  {item.text}
+                </span>
+              </p>
+              {onFlag && (
+                // Not a Tab stop in an editable card (F on the card does the same), so Tab still
+                // goes from the card to its comment.
+                <button
+                  type="button"
+                  tabIndex={editable ? -1 : undefined}
+                  aria-keyshortcuts={editable ? 'F' : undefined}
+                  onClick={() => onFlag(item.id)}
+                  aria-label={`Something is wrong with row ${ref}`}
+                  title="Is the row itself wrong? Tell the admins"
+                  className="-mt-1 -mr-1 flex size-8 shrink-0 items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-ink-100 hover:text-nok-fg pointer-coarse:size-10"
+                >
+                  <Flag size={15} aria-hidden="true" />
+                </button>
+              )}
+            </div>
             <div className="space-y-1 pl-10">
               {item.how && (
                 <p className="text-sm leading-5 wrap-break-word whitespace-pre-line text-ink-700">
@@ -326,6 +353,17 @@ export const QualityCheckRow = memo(function QualityCheckRow({
     </li>
   );
 });
+
+/** `F` alone, pressed once: with Ctrl, Alt or Meta it is the browser's (find). */
+function isFlagKey(event: KeyboardEvent): boolean {
+  return (
+    event.key.toLowerCase() === 'f' &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.repeat
+  );
+}
 
 type StatusButtonsProps = {
   status: Status | undefined;

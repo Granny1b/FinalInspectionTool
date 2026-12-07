@@ -26,6 +26,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 're
 import { useLocation, useSearchParams } from 'react-router';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { formatDateTime } from '../../lib/format';
+import { FlagSentNotice } from '../changeRequests/FlagSentNotice';
 import { FlagStepDialog, type FlagTarget } from '../changeRequests/FlagStepDialog';
 import { updateRecent } from '../search/recent';
 import { GuideViewer } from '../guides/GuideViewer';
@@ -271,26 +272,7 @@ export function AssemblyView({ sections, issues, signing, flagFor }: Props) {
           onClose={() => setFlagging(null)}
         />
       )}
-      {flagSent && (
-        // At the bottom of the window, as the undo of a delete: said where the eyes are.
-        <div
-          role="status"
-          className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center px-4"
-        >
-          <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-ok-border bg-ok-bg py-2 pr-1.5 pl-4 text-sm font-medium text-ok-fg shadow-lg">
-            <CircleCheck size={16} aria-hidden="true" />
-            Sent to the admins. Thank you.
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={() => setFlagSent(false)}
-              className="flex size-8 items-center justify-center rounded-md hover:bg-ok-border/40"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      )}
+      {flagSent && <FlagSentNotice onDismiss={() => setFlagSent(false)} />}
       {signing && signingTask !== null && (
         <SignTaskDialog
           sections={sections}

@@ -1,4 +1,4 @@
-/** Server state for change requests: flagging a step, and the admins' list of them. */
+/** Server state for change requests: flagging a step or a row, and the admins' list of them. */
 import {
   ChangeRequestListSchema,
   ChangeRequestSchema,
@@ -20,7 +20,7 @@ const REFRESH_MS = 60_000;
 /** The sidebar's count is on every page an admin has open, so it asks less often. */
 const COUNT_REFRESH_MS = 5 * 60_000;
 
-/** Flags a step of an assembly instruction (everyone signed in). */
+/** Flags a step of an assembly instruction or a row of a quality check (everyone signed in). */
 export function useFlagStep() {
   const queryClient = useQueryClient();
   return useMutation({

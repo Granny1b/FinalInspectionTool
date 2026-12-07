@@ -191,13 +191,20 @@ export const router = createBrowserRouter([
           return { element: <TemplateRevisionPage /> };
         },
       },
-      // Assembly instructions: the list, one (the editor for admins, else its latest revision)
-      // and a published revision of one.
+      // Assembly instructions to read: the machines that have them, one machine's instructions,
+      // one instruction (its latest revision) and a published revision of one.
       {
         path: 'assembly',
         lazy: async () => {
           const { AssemblyPage } = await import('./pages/AssemblyPage');
           return { element: <AssemblyPage /> };
+        },
+      },
+      {
+        path: 'assembly/models/:modelCode',
+        lazy: async () => {
+          const { AssemblyModelPage } = await import('./pages/AssemblyModelPage');
+          return { element: <AssemblyModelPage /> };
         },
       },
       {

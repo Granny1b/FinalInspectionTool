@@ -1,15 +1,17 @@
 import { hasRole } from '@modig/shared';
 import { FileClock, Pencil } from 'lucide-react';
 import { Navigate, useParams } from 'react-router';
-import { BackLink } from '../components/BackLink';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ButtonLink } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { LoadError, PageLoading } from '../components/PageStates';
+import { machineName } from '../features/assembly/machines';
 import { Badge } from '../features/templates/Badge';
 import { PublishedTemplateView } from '../features/templates/PublishedTemplateView';
 import {
   assemblyEditHref,
+  assemblyModelHref,
   templateHref,
   useTemplateRevision,
   useTemplates,
@@ -48,8 +50,19 @@ export function AssemblyInstructionPage() {
   if (!summary) return <TemplateNotFound what="assembly instruction" />;
   // A machine template's or a quality check's id: its own page.
   if (summary.kind !== 'assembly') return <Navigate to={templateHref(summary)} replace />;
-  const back = <BackLink to="/assembly" label="Assembly instructions" />;
   const model = modelName(settings.data?.machineModels, summary.modelCode);
+  // The way back, a step at a time: the machines, then this machine's instructions.
+  const back = (
+    <Breadcrumbs
+      items={[
+        { to: '/assembly', label: 'Assembly instructions' },
+        {
+          to: assemblyModelHref(summary.modelCode),
+          label: machineName(templates.data ?? [], settings.data?.machineModels, summary.modelCode),
+        },
+      ]}
+    />
+  );
   // Where it is written: under its model's machine template, once the model has one.
   const editHref = assemblyEditHref(templates.data ?? [], summary);
   const edit = isAdmin && (

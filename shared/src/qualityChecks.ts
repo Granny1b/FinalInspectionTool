@@ -42,6 +42,17 @@ export function finalInspectionTitle(templateName: string): string {
 }
 
 /**
+ * What a machine template calls its machine, where it stands for the machine and not for its
+ * final inspection (the Instructions page): "RigiMill MG" for a template still named "Final
+ * inspection – RigiMill MG" from when a template was only that; any other name as it is. '' for
+ * a blank name, or one that is only "Final inspection".
+ */
+export function machineTemplateName(templateName: string): string {
+  // The words, then a dash, a colon or a space (or nothing more): "Final inspections" is a name.
+  return templateName.trim().replace(/^final inspection(?:\s*[–—:-]\s*|\s+|$)/i, '');
+}
+
+/**
  * "Pre start up" for "Quality check – Pre start up": a quality check's title without the words
  * every title starts with, where space is short (a file name). Any other title stays as it is.
  */

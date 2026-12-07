@@ -5,6 +5,7 @@ import {
   parseHours,
   qualityCheckShortName,
   finalInspectionTitle,
+  machineTemplateName,
   qualityCheckTitle,
   rowHasContent,
   rowsHours,
@@ -44,6 +45,23 @@ describe('finalInspectionTitle', () => {
     );
     expect(finalInspectionTitle('final inspection HHV')).toBe('final inspection HHV');
     expect(finalInspectionTitle('  ')).toBe('Final inspection');
+  });
+});
+
+describe('machineTemplateName', () => {
+  it('is the template’s name, without the "Final inspection –" of an older template', () => {
+    expect(machineTemplateName(' Mill-Ex2 ')).toBe('Mill-Ex2');
+    expect(machineTemplateName('Final inspection – RigiMill MG')).toBe('RigiMill MG');
+    expect(machineTemplateName('final inspection - HHV')).toBe('HHV');
+    expect(machineTemplateName('Final inspection: HHV')).toBe('HHV');
+    expect(machineTemplateName('Final inspection HHV')).toBe('HHV');
+  });
+
+  it('is blank when that is all the name says, and leaves other names alone', () => {
+    expect(machineTemplateName('Final inspection')).toBe('');
+    expect(machineTemplateName('  ')).toBe('');
+    expect(machineTemplateName('Final inspections RM')).toBe('Final inspections RM');
+    expect(machineTemplateName('RM – Final inspection')).toBe('RM – Final inspection');
   });
 });
 

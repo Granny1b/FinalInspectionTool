@@ -2,8 +2,9 @@ import type { ChangeRequest } from '@modig/shared';
 
 /**
  * Whether a change request has every word of `query` somewhere in it: what was flagged and what
- * was done about it, the step (its number, text and task), the instruction, its model, the
- * machine, and who flagged and fixed it (their names as well as their emails), or a date
+ * was done about it, the step or row (its number, text and task or section), the instruction or
+ * quality check, its model, the machine, the number of the quality check it was flagged in
+ * ("QC-2026-0007"), and who flagged and fixed it (their names as well as their emails), or a date
  * ("2026-11"). Case and Swedish letters' case don't matter. An empty query matches everything.
  */
 export function matchesChangeRequest(
@@ -25,6 +26,7 @@ export function matchesChangeRequest(
       request.modelCode,
       names.model(request.modelCode),
       request.machineName,
+      request.inspectionNumber,
       request.createdBy,
       names.person(request.createdBy),
       request.fixedBy,

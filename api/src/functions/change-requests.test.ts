@@ -1,6 +1,6 @@
 /**
- * Change requests: anyone signed in flags a step of an assembly instruction; admins see them,
- * mark them fixed, reopen and delete them.
+ * Change requests: anyone signed in flags a step of an assembly instruction, or a row of a quality
+ * check being done; admins see them, mark them fixed, reopen and delete them.
  */
 import type * as AzureFunctions from '@azure/functions';
 import type { HttpRequest, HttpResponseInit, InvocationContext } from '@azure/functions';
@@ -16,10 +16,12 @@ import { context, principal, request } from '../../test/requests';
 import {
   draftTemplate,
   resetStorage,
+  sampleInspection,
   storeTemplate,
   useTestStorage,
   writeSettings,
 } from '../../test/storage';
+import { writeInspection } from '../lib/inspections';
 import {
   changeRequestSummary,
   createChangeRequest,
@@ -152,6 +154,124 @@ describe('flagging a step', () => {
         })
       ).status,
     ).toBe(404);
+  });
+});
+
+describe('flagging a row of a quality check', () => {
+  /** A quality check being done on Magellan#1: two sections, three rows. */
+  async function check(overrides: Parameters<typeof sampleInspection>[0] = {}) {
+    const template = draftTemplate({
+      kind: 'quality',
+      name: 'Quality check – Pre start up',
+      status: 'published',
+      revision: 3,
+    });
+    const inspection = sampleInspection(
+      {
+        kind: 'quality',
+        number: 'QC-2026-0007',
+        front: {
+          machineName: 'Magellan#1',
+          modelCode: 'RMMG',
+          serialNumber: 'RM-2026-016',
+          participants: ['Sam Andersson'],
+          location: '',
+          date: '2026-11-06',
+        },
+        ...overrides,
+      },
+      template,
+    );
+    await writeInspection(inspection, { ifNoneMatch: '*' });
+    return { template, inspection, rows: template.sections.flatMap((section) => section.items) };
+  }
+
+  it('records the row as it reads in the check, the quality check and the machine', async () => {
+    const machineRef = newId();
+    const { template, inspection, rows } = await check({ machineRef });
+    const response = await flag({
+      inspectionId: inspection.id,
+      itemId: rows[1]!.id,
+      message: 'The end stops are checked in the next section too.',
+    });
+    expect(response.status).toBe(201);
+    const request = ChangeRequestSchema.parse(response.jsonBody);
+    expect(request).toMatchObject({
+      kind: 'quality',
+      templateId: template.id,
+      itemId: rows[1]!.id,
+      templateName: 'Quality check – Pre start up',
+      modelCode: 'RMMG',
+      templateRevision: 3,
+      taskTitle: 'Loading area',
+      stepRef: '1.b',
+      stepText: 'Pallet changer - Check end stops',
+      machineRef,
+      machineName: 'Magellan#1',
+      inspectionId: inspection.id,
+      inspectionNumber: 'QC-2026-0007',
+      createdBy: 'sam.andersson@modig.se',
+      status: 'open',
+    });
+    // Among the admins' requests, with the instructions'.
+    const list = ChangeRequestListSchema.parse(
+      (await call(listChangeRequests, { who: admin })).jsonBody,
+    );
+    expect(list.map((entry) => entry.id)).toEqual([request.id]);
+  });
+
+  it('works on a check without a machine or a number, and names the row of a later section', async () => {
+    const { inspection, rows } = await check({ number: '', state: 'not_started' });
+    const request = ChangeRequestSchema.parse(
+      (await flag({ inspectionId: inspection.id, itemId: rows[2]!.id, message: 'Wrong label' }))
+        .jsonBody,
+    );
+    expect(request).toMatchObject({ stepRef: '2.a', taskTitle: 'Electrical cabinets' });
+    expect(request.machineRef).toBeUndefined();
+    expect(request.inspectionNumber).toBeUndefined();
+  });
+
+  it('refuses a row that is not in the check, a final inspection and an unknown check', async () => {
+    const { inspection, rows } = await check();
+    const final = sampleInspection();
+    await writeInspection(final, { ifNoneMatch: '*' });
+    expect(
+      (await flag({ inspectionId: inspection.id, itemId: newId(), message: 'x' })).status,
+    ).toBe(400);
+    expect(
+      (await flag({ inspectionId: inspection.id, itemId: rows[0]!.id, message: '  ' })).status,
+    ).toBe(400);
+    expect(
+      (
+        await flag({
+          inspectionId: final.id,
+          itemId: final.templateSnapshot.sections[0]!.items[0]!.id,
+          message: 'x',
+        })
+      ).status,
+    ).toBe(404);
+    expect((await flag({ inspectionId: newId(), itemId: rows[0]!.id, message: 'x' })).status).toBe(
+      404,
+    );
+  });
+
+  it('reads requests stored before quality checks could be flagged as an instruction’s', () => {
+    const stored = {
+      id: newId(),
+      templateId: newId(),
+      itemId: newId(),
+      templateName: 'RMMG build',
+      modelCode: 'RMMG',
+      templateRevision: 1,
+      taskTitle: 'Base',
+      stepRef: '1.2',
+      stepText: 'Mount Pan',
+      message: 'Wrong part',
+      createdAt: '2026-11-24T08:00:00.000Z',
+      createdBy: 'sam.andersson@modig.se',
+      status: 'open',
+    };
+    expect(ChangeRequestSchema.parse(stored).kind).toBe('assembly');
   });
 });
 

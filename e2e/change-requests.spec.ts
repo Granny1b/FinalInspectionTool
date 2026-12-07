@@ -1,24 +1,60 @@
 /**
  * Change requests: a reader flags a step of an assembly instruction as wrong with a small form;
  * the admins see it under Admin → Change requests (with a count in the sidebar), open the step in
- * the editor and mark the request fixed.
+ * the editor and mark the request fixed. A row of a quality check is flagged the same way while
+ * the check is being done.
  */
-import { newId } from '@modig/shared';
+import { InspectionSchema, newId, type Template } from '@modig/shared';
 import { expect, test as base, type Page } from '@playwright/test';
 import { signIn } from './support/auth';
-import { deleteChangeRequestsOf, deleteTemplate } from './support/storage';
+import {
+  createQualityCheck,
+  createTemplate,
+  deleteChangeRequestsOf,
+  deleteInspectionsOf,
+  deleteMachinesOf,
+  deleteQualityChecks,
+  deleteTemplate,
+  uniqueMachineId,
+} from './support/storage';
 
 const ADMIN = 'anna.andersson@modig.se';
 const INSPECTOR = 'sam.andersson@modig.se';
 
-/** The instructions a test made, deleted after it with the requests on them. */
-const test = base.extend<{ made: string[] }>({
+type Machine = { model: string; template: Template; check: Template };
+
+/**
+ * `made`: the instructions a test made, deleted after it with the requests on them. `machine`: a
+ * throwaway machine model with a published machine template and its published "Quality check –
+ * Pre start up" (two rows); what a test did with them goes with them.
+ */
+const test = base.extend<{ made: string[]; machine: Machine }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take an object pattern first
   made: async ({}, use) => {
     const ids: string[] = [];
     await use(ids);
     await deleteChangeRequestsOf(ids);
     await Promise.all(ids.map((id) => deleteTemplate(id)));
+  },
+  // eslint-disable-next-line no-empty-pattern -- as above
+  machine: async ({}, use, testInfo) => {
+    const letters = Array.from({ length: 6 }, () =>
+      String.fromCharCode(65 + Math.floor(Math.random() * 26)),
+    );
+    const model = `CRQ${letters.join('')}`;
+    const template = await createTemplate(
+      `E2E flagged – ${testInfo.title}`,
+      true,
+      undefined,
+      model,
+    );
+    const check = await createQualityCheck(template, true);
+    await use({ model, template, check });
+    await deleteChangeRequestsOf([check.id]);
+    await deleteInspectionsOf([template.id, check.id]);
+    await deleteMachinesOf([model]);
+    await deleteQualityChecks(template.id);
+    await deleteTemplate(template.id);
   },
 });
 
@@ -132,4 +168,99 @@ test('an inspector flags a step as wrong; an admin opens it and marks it fixed',
   await expect(page.getByRole('heading', { name: 'No change requests match' })).toBeVisible();
   await page.getByRole('button', { name: 'Clear the search' }).click();
   await expect(search).toHaveValue('');
+});
+
+test('an inspector flags a row of a quality check while doing it; an admin opens the row and marks it fixed', async ({
+  page,
+  context,
+  browser,
+  machine,
+}) => {
+  test.setTimeout(120_000);
+  const message = `The cabinet has no warning signs any more ${Date.now()}`;
+  const machineId = uniqueMachineId('Magellan#4');
+
+  // The inspector, doing the check: a small flag on each row's card.
+  const doer = await browser.newContext();
+  await signIn(doer, INSPECTOR, ['inspector']);
+  const doing = await doer.newPage();
+  await doing.goto('/quality-checks');
+  const created = await doing.request.post('/api/inspections', {
+    data: {
+      templateId: machine.check.id,
+      front: {
+        machineName: machineId,
+        serialNumber: 'RM-E2E-004',
+        participants: ['Sam Andersson'],
+        date: '2026-12-07',
+      },
+    },
+  });
+  expect(created.status()).toBe(201);
+  const inspection = InspectionSchema.parse(await created.json());
+  await doing.goto(`/quality-checks/${inspection.id}`);
+  const row = (ref: string) =>
+    doing.getByRole('group', { name: new RegExp(`^Row ${ref.replace('.', '\\.')} `) });
+  await row('1.b').getByRole('button', { name: 'Something is wrong with row 1.b' }).click();
+  const form = doing.getByRole('dialog', { name: 'Something wrong with row 1.b?' });
+  await expect(form).toContainText('Warning signs inside the electrical cabinet.');
+  // About the checklist, not the machine: what is wrong on the machine is a NOK.
+  await expect(form).toContainText('Something wrong on the machine is marked NOK instead.');
+  await expect(form.getByRole('button', { name: 'Send to the admins' })).toBeDisabled();
+  await form.getByLabel('What is wrong?').fill(message);
+  await form.getByRole('button', { name: 'Send to the admins' }).click();
+  await expect(doing.getByText('Sent to the admins. Thank you.')).toBeVisible();
+  await doing.getByRole('button', { name: 'Dismiss' }).click();
+  // The check itself is untouched: the row has no status, nothing is a deviation.
+  await expect(doing.getByText('0 / 2 rows filled')).toBeVisible();
+
+  // From the keyboard: F on a row's card opens the form, Escape gives the card the focus back,
+  // and the inspection's keys still work on it.
+  await row('1.a').focus();
+  await doing.keyboard.press('f');
+  const other = doing.getByRole('dialog', { name: 'Something wrong with row 1.a?' });
+  await expect(other.getByLabel('What is wrong?')).toBeFocused();
+  await doing.keyboard.press('Escape');
+  await expect(other).toHaveCount(0);
+  await expect(row('1.a')).toBeFocused();
+  await doing.keyboard.press('1');
+  await expect(doing.getByText('1 / 2 rows filled')).toBeVisible();
+  await doer.close();
+
+  // The admin: the request with the row, the quality check, the machine and the check's number.
+  await signIn(context, ADMIN, ['admin']);
+  await page.goto('/change-requests');
+  const card = page.getByRole('listitem').filter({ hasText: message });
+  await expect(card).toContainText('1.b Warning signs inside the electrical cabinet.');
+  await expect(card).toContainText('Safety features');
+  await expect(card).toContainText('Quality check – Pre start up');
+  await expect(card).toContainText(machineId);
+  await expect(card.getByRole('link', { name: inspection.number })).toHaveAttribute(
+    'href',
+    `/quality-checks/${inspection.id}`,
+  );
+  // Found by the check's number too.
+  await page.getByLabel('Search the change requests').fill(inspection.number);
+  await expect(card).toBeVisible();
+
+  // Open the row: the quality check's editor, at that row.
+  await card.getByRole('link', { name: 'Open the row' }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/templates/${machine.template.id}/quality-checks/${machine.check.id}#row-`),
+  );
+  await expect(page.locator('[data-item-text]:focus')).toHaveValue(
+    'Warning signs inside the electrical cabinet.',
+  );
+
+  // Fixed, as an instruction's.
+  await page.goto('/change-requests');
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: message })
+    .getByRole('button', { name: 'Mark as fixed' })
+    .click();
+  const fix = page.getByRole('dialog', { name: 'Mark as fixed' });
+  await expect(fix).toContainText('Row 1.b of “Quality check – Pre start up”');
+  await fix.getByRole('button', { name: 'Mark as fixed' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: message })).toHaveCount(0);
 });
