@@ -1,11 +1,17 @@
 import clsx from 'clsx';
 import { useEffect, useState } from 'react';
-import { Outlet, ScrollRestoration } from 'react-router';
+import { Outlet, ScrollRestoration, useMatches } from 'react-router';
 import { SearchDialog } from '../features/search/SearchDialog';
 import { useRecentRecorder } from '../features/search/useRecentRecorder';
 import { useMe } from '../lib/useMe';
 import { AccountError } from './AccountError';
-import { CONTENT_FRAME, CONTENT_OFFSET, SIDEBAR_FRAME } from './layout';
+import {
+  CONTENT_FRAME,
+  CONTENT_FRAME_WIDE,
+  CONTENT_OFFSET,
+  SIDEBAR_FRAME,
+  type RouteHandle,
+} from './layout';
 import { LoadingShell } from './LoadingShell';
 import { MobileNav } from './MobileNav';
 import { Sidebar } from './Sidebar';
@@ -16,6 +22,8 @@ export function AppShell() {
   // The search over everything: from the sidebar, or Ctrl+K (Cmd+K) anywhere.
   const [searching, setSearching] = useState(false);
   useRecentRecorder();
+  // A page read across the whole window (an assembly instruction) says so on its route.
+  const wide = useMatches().some((match) => (match.handle as RouteHandle | undefined)?.wide);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
@@ -52,7 +60,7 @@ export function AppShell() {
       <MobileNav me={me.data} onSearch={() => setSearching(true)} />
       {searching && <SearchDialog onClose={() => setSearching(false)} />}
       <main id="main" tabIndex={-1} className={clsx(CONTENT_OFFSET, 'outline-none')}>
-        <div className={CONTENT_FRAME}>
+        <div className={wide ? CONTENT_FRAME_WIDE : CONTENT_FRAME}>
           <Outlet />
         </div>
       </main>

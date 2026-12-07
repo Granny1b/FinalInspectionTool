@@ -233,7 +233,9 @@ export function AssemblyView({ sections, issues, signing, flagFor }: Props) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-8 @min-[60rem]:grid-cols-[13rem_minmax(0,1fr)]">
+      {/* The list of tasks beside the steps on a wide sheet, and wider on a desktop's (a sheet
+          wider than a tablet's ever is), where a task's whole name is read in it. */}
+      <div className="grid grid-cols-1 gap-8 @min-[60rem]:grid-cols-[13rem_minmax(0,1fr)] @min-[72rem]:grid-cols-[16rem_minmax(0,1fr)] @min-[80rem]:grid-cols-[18rem_minmax(0,1fr)]">
         <TaskOutline
           tasks={tasks}
           sections={sections}
@@ -466,6 +468,8 @@ function TaskOutline({
             <a
               href={`#section-${section.id}`}
               data-task-link={section.id}
+              // A name cut where the column ends is read whole on hover.
+              title={section.title || undefined}
               // The task being read stands out: a filled row with a bar at its edge.
               aria-current={section.id === currentId ? 'location' : undefined}
               className={clsx(
@@ -488,7 +492,9 @@ function TaskOutline({
               )}
               <span
                 className={clsx(
-                  'min-w-0 flex-1 truncate',
+                  // Cut on one line in a narrow column; on a desktop's the whole name, on as
+                  // many lines as it takes.
+                  'min-w-0 flex-1 truncate @min-[72rem]:wrap-break-word @min-[72rem]:whitespace-normal',
                   of(section.id)?.done && section.id !== currentId && 'font-medium text-ok-fg',
                 )}
               >
@@ -817,7 +823,8 @@ const StepCard = memo(function StepCard({
             <StepFacts step={step} className="mt-2" />
           </div>
           {description && (
-            <p className="text-sm leading-6 wrap-break-word whitespace-pre-line text-ink-800">
+            // No wider than reads well, however wide the card is.
+            <p className="max-w-[85ch] text-sm leading-6 wrap-break-word whitespace-pre-line text-ink-800">
               {description}
             </p>
           )}

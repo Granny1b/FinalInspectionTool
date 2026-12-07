@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router';
 import { LoadingShell } from './components/LoadingShell';
 import { AppShell } from './components/AppShell';
+import { WIDE_PAGE } from './components/layout';
 import { RequireRole } from './components/RequireRole';
 import { RouteError } from './components/RouteError';
 import { AdminOnly } from './features/insights/report/AdminOnly';
@@ -35,6 +36,7 @@ export const router = createBrowserRouter([
       // An assembly instruction bound to the machine, signed off step by step.
       {
         path: 'machines/:id/assembly/:assemblyId',
+        handle: WIDE_PAGE,
         lazy: async () => {
           const { MachineAssemblyPage } = await import('./pages/MachineAssemblyPage');
           return { element: <MachineAssemblyPage /> };
@@ -192,7 +194,8 @@ export const router = createBrowserRouter([
         },
       },
       // Assembly instructions to read: the machines that have them, one machine's instructions,
-      // one instruction (its latest revision) and a published revision of one.
+      // one instruction (its latest revision) and a published revision of one. An instruction is
+      // read across the whole window: its steps get the width a desktop has.
       {
         path: 'assembly',
         lazy: async () => {
@@ -209,6 +212,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'assembly/:id',
+        handle: WIDE_PAGE,
         lazy: async () => {
           const { AssemblyInstructionPage } = await import('./pages/AssemblyInstructionPage');
           return { element: <AssemblyInstructionPage /> };
@@ -216,6 +220,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'assembly/:id/revisions/:revision',
+        handle: WIDE_PAGE,
         lazy: async () => {
           const { TemplateRevisionPage } = await import('./pages/TemplateRevisionPage');
           return { element: <TemplateRevisionPage key="assembly" assembly /> };

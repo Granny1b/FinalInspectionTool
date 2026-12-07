@@ -19,7 +19,6 @@ import { photoCountText } from '../deviations';
 import { fieldCommand, rowCommand, type RowField } from './keys';
 import {
   CELL,
-  CONTROL_HEIGHT,
   EMPTY_SELECT,
   FIELD,
   GRID,
@@ -29,7 +28,7 @@ import {
   ROW_LABEL,
   ROW_LINE,
 } from './layout';
-import { GuideButton, PhotoCount, StatusControl } from './parts';
+import { GuideButton, PhotoCount, RowSelect, StatusControl } from './parts';
 import type { ChecklistActions } from './useChecklistActions';
 
 type Props = {
@@ -167,7 +166,7 @@ export const ChecklistRow = memo(function ChecklistRow({
           <span className={clsx(ROW_LABEL, resp ? '@min-[34rem]:hidden' : 'hidden')}>
             Responsible
           </span>
-          <select
+          <RowSelect
             data-resp={item.id}
             aria-label={`Responsible, row ${ref}`}
             value={resp}
@@ -175,7 +174,8 @@ export const ChecklistRow = memo(function ChecklistRow({
             data-empty={resp ? undefined : ''}
             onChange={(event) => actions.setText(item.id, 'resp', event.target.value)}
             onKeyDown={onFieldKeyDown('resp')}
-            className={clsx(FIELD, CONTROL_HEIGHT, EMPTY_SELECT, 'flex-1')}
+            className={EMPTY_SELECT}
+            wrapperClassName="flex-1"
           >
             <ChoiceOptions
               list={responsibles}
@@ -184,20 +184,20 @@ export const ChecklistRow = memo(function ChecklistRow({
               empty="Responsible"
               optionClassName="text-ink-900"
             />
-          </select>
+          </RowSelect>
         </label>
         {status === 'NOK' && (
           <label
             className={clsx(CELL.category, 'flex items-center gap-2 @min-[34rem]:justify-end')}
           >
             <span className={ROW_LABEL}>Category</span>
-            <select
+            <RowSelect
               data-category={item.id}
               aria-label={`Category, row ${ref}`}
               value={category}
               onChange={(event) => actions.setCategory(item.id, event.target.value)}
               onKeyDown={onFieldKeyDown('category')}
-              className={clsx(FIELD, CONTROL_HEIGHT, 'flex-1 @min-[34rem]:max-w-64')}
+              wrapperClassName="flex-1 @min-[34rem]:max-w-64"
             >
               <ChoiceOptions
                 list={categories}
@@ -205,25 +205,25 @@ export const ChecklistRow = memo(function ChecklistRow({
                 initial={opened?.category}
                 empty="—"
               />
-            </select>
+            </RowSelect>
           </label>
         )}
         {status === 'NOK' && (
           <label className={clsx(CELL.severity, 'flex items-center gap-2')}>
             <span className={ROW_LABEL}>Severity</span>
-            <select
+            <RowSelect
               aria-label={`Severity, row ${ref}`}
               value={result?.severity ?? DEFAULT_SEVERITY}
               onChange={(event) => actions.setSeverity(item.id, event.target.value as Severity)}
               onKeyDown={onFieldKeyDown('severity')}
-              className={clsx(FIELD, CONTROL_HEIGHT, 'flex-1')}
+              wrapperClassName="flex-1"
             >
               {SEVERITIES.map((severity) => (
                 <option key={severity} value={severity}>
                   {SEVERITY_LABELS[severity]}
                 </option>
               ))}
-            </select>
+            </RowSelect>
           </label>
         )}
         {status === 'NOK' && (

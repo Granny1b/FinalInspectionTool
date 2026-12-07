@@ -380,6 +380,51 @@ test('a machine’s instructions are searched by name and by task; the search is
   await expect(rows.getByRole('link', { name: gantry, exact: true })).toBeVisible();
 });
 
+test('an instruction is read across a desktop’s window, with its tasks’ whole names beside the steps', async ({
+  page,
+  context,
+  made,
+}, testInfo) => {
+  await signIn(context, ADMIN, ['admin']);
+  await page.goto('/assembly');
+  const task = 'X cable carrier + Absolent + Main electrical cabinet';
+  const id = await publishInstruction(page, `E2E wide ${testInfo.workerIndex}-${Date.now()}`, task);
+  made.push(id);
+  const frame = page.locator('main > div');
+  const width = async (of: typeof frame) => (await of.boundingBox())!.width;
+  const tasks = page.getByRole('navigation', { name: 'Tasks' });
+  const name = tasks.getByRole('link', { name: task }).getByText(task);
+  const step = page.locator('li[id^="row-"]').first();
+  const cut = () => name.evaluate((element) => element.scrollWidth > element.clientWidth);
+
+  // A desktop: the page takes the window's width, and the task's name is read whole.
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto(`/assembly/${id}`);
+  await expect(step).toBeVisible();
+  expect(await width(frame)).toBeGreaterThan(1500);
+  expect(await width(step)).toBeGreaterThan(1000);
+  expect(await cut()).toBe(false);
+  // Beside the steps, not above them.
+  expect((await tasks.boundingBox())!.x).toBeLessThan((await step.boundingBox())!.x);
+
+  // A laptop's narrower sheet cuts the name where the column ends; it is read on hover.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(cut).toBe(true);
+  await expect(tasks.getByRole('link', { name: task })).toHaveAttribute('title', task);
+
+  // A tablet: the tasks above the steps, as wide as the sheet.
+  await page.setViewportSize({ width: 1024, height: 1366 });
+  await expect
+    .poll(async () => (await tasks.boundingBox())!.y + (await tasks.boundingBox())!.height)
+    .toBeLessThanOrEqual((await step.boundingBox())!.y);
+
+  // Every other page keeps its column: a list is not read across a whole desktop.
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await page.goto('/assembly/models/RMMG');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(await width(frame)).toBeLessThanOrEqual(1152);
+});
+
 test('an admin imports several assembly instruction files at once', async ({
   page,
   context,
