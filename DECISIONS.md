@@ -4415,3 +4415,43 @@ leads to the different instructions available. Reuse template view with pictures
   (`shared/src/qualityChecks.test.ts`); e2e (`assembly.spec.ts`: the list and its columns, cards,
   the choice kept and shared with Templates, a machine's instructions, the breadcrumbs, a machine
   without instructions; and the reader's way in through the machine).
+
+## A machine's instructions: a searchable list, not cards (2026-12-07)
+
+The user, with a picture of HHV3's two instruction cards: "I think the presentation of
+instructions isn't scalable. Imagine it being 30 instructions here and in this card view, it's
+very hard to find the one you need. Can you adapt this UX and make it more scalable and also
+searchable?"
+
+- **A table, a row per instruction** (`InstructionList`), in place of the cards on
+  `/assembly/models/{modelCode}`. A card is about 100 px of page per instruction, two to a row,
+  read in a zigzag; a row is about 60 px and the names are read down one column, by name
+  (numbers in order: "OP10" before "OP100"). About twelve are on a laptop screen at once.
+- **The tasks stay, on one line under the name**, numbered and cut where the column ends. They
+  were the card's chips and are often what tells two instructions apart; a second line costs
+  less than a column would. Columns: Instruction, Revision, Tasks, Steps, Time, Last edited; a
+  phone keeps Instruction and Steps.
+- **Search by name and by task**, every word somewhere in either (`findInstructions`): that is
+  what the list already has for each instruction, so it is instant and needs nothing new from the
+  API. The words are marked as in the sidebar's Search, a row found by a task shows the tasks
+  that were found (with their numbers) in place of the line of all of them, and the rows found
+  by name alone come before the ones found by a task.
+- **Not the steps.** Step text, part numbers and documents are not in the list's summaries, and
+  both an instruction's own search and the sidebar's Search (steps, parts, documents across all
+  instructions) already find them; the empty state says so.
+- **The search is in the address** (`?q=`, replaced as it is typed): opening an instruction and
+  coming back finds the same rows, and a search can be sent as a link. As the Machines page.
+- **Enter opens the only row left**, and the line under the box says so ("1 of 30 instructions
+  matches. Press Enter to open it."). With several left it does nothing: which one is not ours to
+  guess.
+- **No List / Cards choice here.** The cards are what did not scale, and unlike the machines an
+  instruction has no picture to show. The machines' page keeps the choice.
+- **The admins' Assembly tab under a template keeps its cards** for now: it has "New
+  instruction", drafts and unpublished changes to show, and was not what was asked about.
+- **The table is the machines' table** (`MachineTable`, with its row styles now exported as
+  `ROW` / `ROW_LINK` and a closer `CELL_DENSE`), so the two steps of the Instructions pages look
+  like one thing.
+- **Tests:** `app/src/features/assembly/instructionSearch.test.ts` (words, name, task, every
+  word, the order, the published name, the count); e2e (`assembly.spec.ts`: the list's columns
+  and a row; a search by name, by name and task, the task named, Enter, the search kept on the
+  way back, nothing found, cleared).

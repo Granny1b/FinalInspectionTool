@@ -1,19 +1,25 @@
 import { APP_NAME, formatMinutes, hasRole } from '@modig/shared';
-import { ArrowLeft, Pencil, Wrench } from 'lucide-react';
+import clsx from 'clsx';
+import { ArrowLeft, Pencil, Search, SearchX, Wrench } from 'lucide-react';
 import { useMemo } from 'react';
-import { useParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { BackLink } from '../components/BackLink';
-import { ButtonLink } from '../components/Button';
+import { Button, ButtonLink } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
+import { INPUT } from '../components/Field';
 import { LoadError, PageLoading } from '../components/PageStates';
-import { InstructionCard } from '../features/assembly/InstructionCard';
+import { InstructionList } from '../features/assembly/InstructionList';
+import {
+  findInstructions,
+  matchCountText,
+  searchWords,
+} from '../features/assembly/instructionSearch';
 import {
   instructionCountText,
   instructionMachine,
   instructionMachines,
   stepCountText,
 } from '../features/assembly/machines';
-import { DocumentCards } from '../features/templates/DocumentCard';
 import { CoverThumbnail } from '../features/templates/MachineCards';
 import {
   assemblyHref,
@@ -25,13 +31,25 @@ import { errorMessage } from '../lib/api';
 import { useCurrentUser } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
+/** The search, in the address: `?q=bed`. */
+const QUERY = 'q';
+
 /**
  * /assembly/models/:modelCode — one machine's assembly instructions to read: its published
- * instructions as cards, each opening to be read. Where the Instructions page's machines lead.
- * Admins go on to where they are written, on the Assembly tab of the model's machine template.
+ * instructions as a list, a row each, each opening to be read. Where the Instructions page's
+ * machines lead. A machine may have thirty of them, so they are listed by name down one column
+ * and searched by name and by task; the search is kept in the address (`?q=`), so coming back
+ * from an instruction finds the list as it was left. Admins go on to where they are written, on
+ * the Assembly tab of the model's machine template.
  */
 export function AssemblyModelPage() {
   const { modelCode = '' } = useParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const query = params.get(QUERY) ?? '';
+  // Replaced, not pushed: Back leaves the page rather than undoing the search a letter at a time.
+  const setQuery = (next: string) =>
+    setParams(next ? { [QUERY]: next } : {}, { replace: true, flushSync: true });
   const isAdmin = hasRole(useCurrentUser().roles, 'admin');
   const templates = useTemplates();
   const settings = useSettings();
@@ -91,12 +109,17 @@ export function AssemblyModelPage() {
   }
 
   const { instructions } = machine;
+  const words = searchWords(query);
+  const searching = words.length > 0;
+  const found = findInstructions(instructions, query);
+  // With one left, Enter in the search box opens it.
+  const only = searching && found.length === 1 ? found[0]!.instruction : undefined;
   return (
     <>
       <title>{`Assembly – ${machine.name} · ${APP_NAME}`}</title>
       {back}
       {/* Laid out as a machine template's header: its picture, its name, what the page holds. */}
-      <div className="mt-3 mb-8 flex flex-wrap items-end justify-between gap-4">
+      <div className="mt-3 mb-6 flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           {machine.coverImageId && <CoverThumbnail imageId={machine.coverImageId} />}
           <div className="min-w-0">
@@ -112,16 +135,46 @@ export function AssemblyModelPage() {
         </div>
         {edit && <div className="flex flex-wrap items-center gap-2">{edit}</div>}
       </div>
-      <DocumentCards>
-        {instructions.map((instruction) => (
-          <InstructionCard
-            key={instruction.id}
-            instruction={instruction}
-            isAdmin={false}
-            href={assemblyHref(instruction.id)}
-          />
-        ))}
-      </DocumentCards>
+      <div role="search" className="relative mb-3 max-w-xl">
+        <Search
+          size={16}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-500"
+        />
+        <input
+          type="search"
+          aria-label="Search the instructions"
+          placeholder="Search by instruction or task"
+          autoComplete="off"
+          spellCheck={false}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && only) void navigate(assemblyHref(only.id));
+          }}
+          className={clsx(INPUT, 'h-10 pl-9')}
+        />
+      </div>
+      {/* Announced, so a screen reader hears what a search left. */}
+      {searching && (
+        <p role="status" className="mb-3 text-xs text-ink-500">
+          {matchCountText(found.length, instructions.length)}.{only && ' Press Enter to open it.'}
+        </p>
+      )}
+      {found.length === 0 ? (
+        <EmptyState
+          icon={SearchX}
+          title="No instructions match"
+          hint="Try part of an instruction’s name or of one of its tasks. A step, a part number or a document is found with Search in the sidebar."
+          action={
+            <Button variant="secondary" onClick={() => setQuery('')}>
+              Clear the search
+            </Button>
+          }
+        />
+      ) : (
+        <InstructionList found={found} words={words} />
+      )}
     </>
   );
 }

@@ -11,10 +11,19 @@ import { Link } from 'react-router';
  */
 const HEAD = 'px-2.5 py-2.5 font-medium sm:px-4 sm:whitespace-nowrap';
 export const CELL = 'px-2.5 py-3.5 sm:px-4';
+/** A cell of a list that may be long (a machine's instructions): the rows closer together. */
+export const CELL_DENSE = 'px-2.5 py-2.5 sm:px-4';
 /** A column shown from a tablet's width, and one from a small laptop's. */
 export const FROM_SM = 'hidden sm:table-cell';
 export const FROM_MD = 'hidden md:table-cell';
 const FROM = { sm: FROM_SM, md: FROM_MD } as const;
+/**
+ * A row that opens something: the link in its first cell (`ROW_LINK`) covers the whole row, and
+ * the row's outline shows where keyboard focus is.
+ */
+export const ROW =
+  'relative -outline-offset-2 outline-brand-600 transition-colors hover:bg-ink-50 has-[a:focus-visible]:outline-2';
+export const ROW_LINK = 'font-medium text-ink-900 outline-none after:absolute after:inset-0';
 
 type Column = {
   label: string;
@@ -26,7 +35,8 @@ type Column = {
 
 /**
  * The machines as a table, a row each: on the Templates page what each template holds, on the
- * Instructions page each machine's assembly instructions. Its rows are `MachineRow`s.
+ * Instructions page each machine's assembly instructions. Its rows are `MachineRow`s. A machine's
+ * own instructions are listed in the same table, with rows of their own (`InstructionList`).
  */
 export function MachineTable({ columns, children }: { columns: Column[]; children: ReactNode }) {
   return (
@@ -64,15 +74,9 @@ type RowProps = {
 /** A machine's row: its name, its model, then the page's own cells. The whole row opens it. */
 export function MachineRow({ href, name, model, children }: RowProps) {
   return (
-    <tr
-      // The name's link covers the row; the outline shows where keyboard focus is.
-      className="relative -outline-offset-2 outline-brand-600 transition-colors hover:bg-ink-50 has-[a:focus-visible]:outline-2"
-    >
+    <tr className={ROW}>
       <td className={CELL}>
-        <Link
-          to={href}
-          className="font-medium text-ink-900 outline-none after:absolute after:inset-0"
-        >
+        <Link to={href} className={ROW_LINK}>
           {name}
         </Link>
       </td>
@@ -106,9 +110,20 @@ export function CountCell({
 }
 
 /** When it was last edited, and by whom (the name; the email in the tooltip). */
-export function EditedCell({ date, by, email }: { date: string; by: string; email: string }) {
+export function EditedCell({
+  date,
+  by,
+  email,
+  dense = false,
+}: {
+  date: string;
+  by: string;
+  email: string;
+  /** In a list of `CELL_DENSE` rows. */
+  dense?: boolean;
+}) {
   return (
-    <td className={clsx(CELL, FROM_MD, 'max-w-56')}>
+    <td className={clsx(dense ? CELL_DENSE : CELL, FROM_MD, 'max-w-56')}>
       <div className="whitespace-nowrap text-ink-700">{date}</div>
       <div className="truncate text-xs text-ink-500" title={email}>
         {by}
