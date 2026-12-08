@@ -24,11 +24,11 @@ import { DraftEditor } from './TemplateEditorPage';
 
 /**
  * /assembly/:id — an assembly instruction to read: its latest published revision, for everyone.
- * It is written under its model's machine template, where **Edit** takes an admin.
+ * It is written under its model's machine template, where **Edit** takes those who write them.
  */
 export function AssemblyInstructionPage() {
   const { id = '' } = useParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const templates = useTemplates();
   const settings = useSettings();
   const summary = templates.data?.find((template) => template.id === id);
@@ -65,7 +65,7 @@ export function AssemblyInstructionPage() {
   );
   // Where it is written: under its model's machine template, once the model has one.
   const editHref = assemblyEditHref(templates.data ?? [], summary);
-  const edit = isAdmin && (
+  const edit = canWrite && (
     <ButtonLink to={editHref ?? '/templates'} variant="secondary" className="ml-2">
       <Pencil size={16} aria-hidden="true" />
       {editHref ? 'Edit' : 'Set up its machine template to edit'}
@@ -100,7 +100,7 @@ export function AssemblyInstructionPage() {
       badges={
         <>
           <Badge tone="ok">Rev {latest}</Badge>
-          {isAdmin && summary.hasUnpublishedChanges && (
+          {canWrite && summary.hasUnpublishedChanges && (
             <Badge tone="brand">The draft has unpublished changes</Badge>
           )}
           {edit}
@@ -112,11 +112,11 @@ export function AssemblyInstructionPage() {
 
 /**
  * /templates/:id/assembly/:instructionId — an assembly instruction's editor, under its model's
- * machine template (admins). Everyone else is sent to where it is read.
+ * machine template (contributors and admins). Everyone else is sent to where it is read.
  */
 export function AssemblyEditorPage() {
   const { instructionId = '' } = useParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
-  if (!isAdmin) return <Navigate to={`/assembly/${instructionId}`} replace />;
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
+  if (!canWrite) return <Navigate to={`/assembly/${instructionId}`} replace />;
   return <DraftEditor id={instructionId} kind="assembly" />;
 }

@@ -128,14 +128,16 @@ async function editedTemplate() {
 
 describe('registration', () => {
   it('registers publish and revision reads, SWA doing authentication', () => {
-    expect(registrations).toEqual([
+    // The list of publish requests registers itself too, when its handlers are imported.
+    expect(registrations.filter(([name]) => name !== 'publishRequests')).toEqual([
       [
         'templatePublish',
         {
-          methods: ['POST'],
+          methods: ['POST', 'DELETE'],
           authLevel: 'anonymous',
-          route: 'templates/{id}/publish',
-          handler: publishTemplate,
+          // Publishing, and asking for it and sending a request back under it.
+          route: 'templates/{id}/publish/{step?}',
+          handler: expect.any(Function),
         },
       ],
       [

@@ -69,6 +69,10 @@ test.describe('signed in', () => {
     await expect(nav.getByRole('link', { name: 'Templates' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Insights' })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+    // Nor the pages of those who write the documents.
+    await expect(
+      nav.getByRole('link', { name: /Change requests|Publish requests|Compare/ }),
+    ).toHaveCount(0);
     await expect(userName(page, 'Sam Andersson')).toBeVisible();
 
     // Through the SWA CLI, which forwards the principal to the Functions host.
@@ -219,7 +223,26 @@ test.describe('signed in', () => {
         await petraPage.goto('/login.html');
         await expect(petraPage).toHaveURL(/\/machines$/);
 
-        // An edit counts at once, without signing in again.
+        // An edit counts at once, without signing in again: a contributor writes the documents
+        // (the Review pages) but has no admin pages.
+        await personRow.getByRole('button', { name: 'Edit Petra Persson' }).click();
+        const promote = page.getByRole('dialog', { name: 'Edit Petra Persson' });
+        await expect(promote.getByRole('radio')).toHaveCount(3);
+        await promote.getByRole('radio', { name: /^Contributor/ }).check();
+        await promote.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(promote).toBeHidden();
+        await expect(roleCell).toHaveText('Contributor');
+        expect(await (await petraPage.request.get('/api/me')).json()).toMatchObject({
+          roles: ['contributor'],
+        });
+        await petraPage.reload();
+        await expect(
+          mainNav(petraPage).getByRole('list', { name: 'Review' }).getByRole('link'),
+        ).toHaveText([/^Change requests/, /^Publish requests/, 'Compare']);
+        await expect(mainNav(petraPage).getByRole('link', { name: 'Settings' })).toHaveCount(0);
+        expect((await petraPage.request.get('/api/users')).status()).toBe(403);
+
+        // Then an admin.
         await personRow.getByRole('button', { name: 'Edit Petra Persson' }).click();
         const edit = page.getByRole('dialog', { name: 'Edit Petra Persson' });
         await edit.getByLabel('Name', { exact: true }).fill('Petra Pettersson');

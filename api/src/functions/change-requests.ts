@@ -1,12 +1,13 @@
 /**
  * Change requests (shared/src/changeRequests.ts): a step of an assembly instruction, or a row of
- * a quality check being done, flagged as wrong by whoever reads it, for the admins to fix.
+ * a quality check being done, flagged as wrong by whoever reads it, for those who write them
+ * (contributors and admins) to fix.
  *
- *   POST /api/change-requests           inspector  CreateChangeRequest → 201 ChangeRequest
- *   GET  /api/change-requests           admin      ChangeRequest[] (open first)
- *   GET  /api/change-requests/summary   admin      ChangeRequestSummary (how many are open)
- *   POST /api/change-requests/{id}      admin      UpdateChangeRequest → ChangeRequest
- *   DELETE /api/change-requests/{id}    admin      → 204
+ *   POST /api/change-requests           inspector    CreateChangeRequest → 201 ChangeRequest
+ *   GET  /api/change-requests           contributor  ChangeRequest[] (open first)
+ *   GET  /api/change-requests/summary   contributor  ChangeRequestSummary (how many are open)
+ *   POST /api/change-requests/{id}      contributor  UpdateChangeRequest → ChangeRequest
+ *   DELETE /api/change-requests/{id}    admin        → 204
  */
 import { app } from '@azure/functions';
 import {
@@ -172,11 +173,11 @@ export const createChangeRequest = endpoint({ role: 'inspector' }, async (req, _
   return json(201, request);
 });
 
-export const listChangeRequests = endpoint({ role: 'admin' }, async () =>
+export const listChangeRequests = endpoint({ role: 'contributor' }, async () =>
   json(200, (await loadAll()).sort(compareChangeRequests)),
 );
 
-export const changeRequestSummary = endpoint({ role: 'admin' }, async () => {
+export const changeRequestSummary = endpoint({ role: 'contributor' }, async () => {
   const summary: ChangeRequestSummary = {
     open: (await loadAll()).filter((request) => request.status === 'open').length,
   };
@@ -184,25 +185,28 @@ export const changeRequestSummary = endpoint({ role: 'admin' }, async () => {
 });
 
 /** Marks a request fixed, with who and when (and what was done), or opens it again. */
-export const updateChangeRequest = endpoint({ role: 'admin' }, async (req, _context, user) => {
-  const id = idParam(req);
-  const { status, resolution } = await readJsonBody(req, UpdateChangeRequestSchema);
-  const stored = await readJson(config, blobNames.changeRequest(id), ChangeRequestSchema);
-  if (!stored) throw requestNotFound();
-  const { fixedAt: _at, fixedBy: _by, resolution: _note, ...rest } = stored.data;
-  const updated: ChangeRequest =
-    status === 'fixed'
-      ? {
-          ...rest,
-          status,
-          fixedAt: new Date().toISOString(),
-          fixedBy: user.email,
-          ...(resolution && { resolution }),
-        }
-      : { ...rest, status };
-  await writeJson(config, blobNames.changeRequest(id), updated, { ifMatch: stored.etag });
-  return json(200, updated);
-});
+export const updateChangeRequest = endpoint(
+  { role: 'contributor' },
+  async (req, _context, user) => {
+    const id = idParam(req);
+    const { status, resolution } = await readJsonBody(req, UpdateChangeRequestSchema);
+    const stored = await readJson(config, blobNames.changeRequest(id), ChangeRequestSchema);
+    if (!stored) throw requestNotFound();
+    const { fixedAt: _at, fixedBy: _by, resolution: _note, ...rest } = stored.data;
+    const updated: ChangeRequest =
+      status === 'fixed'
+        ? {
+            ...rest,
+            status,
+            fixedAt: new Date().toISOString(),
+            fixedBy: user.email,
+            ...(resolution && { resolution }),
+          }
+        : { ...rest, status };
+    await writeJson(config, blobNames.changeRequest(id), updated, { ifMatch: stored.etag });
+    return json(200, updated);
+  },
+);
 
 export const deleteChangeRequest = endpoint({ role: 'admin' }, async (req) => {
   const id = idParam(req);

@@ -52,6 +52,10 @@ export const blobNames = {
   templateRevision: (templateId: string, revision: number) => `${templateId}/rev-${revision}.json`,
   /** Matches `rev-{n}.json` (the part after `{templateId}/`) and captures n. */
   templateRevisionPattern: /^rev-(\d+)\.json$/,
+  /** A contributor's request to have the draft published, waiting for an admin or sent back. */
+  templatePublishRequest: (templateId: string) => `${templateId}/publish-request.json`,
+  /** Matches a publish request's blob name and captures its template's id. */
+  templatePublishRequestPattern: /^([A-Za-z0-9]+)\/publish-request\.json$/,
   inspection: (inspectionId: string) => `${inspectionId}.json`,
   image: (imageId: string) => `${imageId}.jpg`,
   settings: 'settings.json',

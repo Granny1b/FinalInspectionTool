@@ -5,6 +5,9 @@
  *   POST /api/templates/{id}/publish        admin      If-Match, PublishTemplateRequest
  *                                                      → TemplateDetail + ETag
  *   GET  /api/templates/{id}/revisions/{n}  inspector  Template (cacheable forever)
+ *
+ * Publishing is the admins': a contributor asks for it (publish-requests.ts, whose routes under
+ * …/publish/ are registered here), and the admin's publish signs the request off.
  */
 import { app, type HttpRequest } from '@azure/functions';
 import {
@@ -26,7 +29,9 @@ import {
   readJsonBody,
   requireIfMatch,
 } from '../lib/http';
+import { deletePublishRequest, loadPublishRequest } from '../lib/publishRequests';
 import { writeJson } from '../lib/storage';
+import { requestPublish, returnPublishRequest, withdrawPublishRequest } from './publish-requests';
 import {
   loadDetail,
   loadRevision,
@@ -53,6 +58,13 @@ export const publishTemplate = endpoint({ role: 'admin' }, async (req, context, 
     throw new BadRequestError(`Fix ${problems} before publishing.`, issues);
   }
 
+  // A contributor asked for this: the revision says who, beside the admin who signs it off.
+  const asked = await loadPublishRequest(id);
+  const requestedBy =
+    asked?.data.status === 'pending' && asked.data.requestedBy !== user.email
+      ? asked.data.requestedBy
+      : undefined;
+
   const revision = nextRevision(current.revisions);
   const now = new Date().toISOString();
   // A draft carries no change note; the note belongs to the revision being published.
@@ -62,6 +74,7 @@ export const publishTemplate = endpoint({ role: 'admin' }, async (req, context, 
     status: 'published',
     revision,
     ...(changeNote ? { changeNote } : {}),
+    ...(requestedBy && { requestedBy }),
     updatedAt: now,
     updatedBy: user.email,
   };
@@ -93,6 +106,14 @@ export const publishTemplate = endpoint({ role: 'admin' }, async (req, context, 
     },
   );
 
+  // The request is answered, whoever made it and whatever became of it (one sent back, too).
+  // Left behind by a failure here, it would only ask again for what is already published.
+  if (asked) {
+    await deletePublishRequest(id).catch((error: unknown) => {
+      context.warn(`Published revision ${revision} of ${id}; its publish request was left`, error);
+    });
+  }
+
   const after = await loadDetail(id);
   if (!after) throw templateNotFound();
   return json(200, after.detail, etagHeader(after.etag));
@@ -120,11 +141,22 @@ function revisionParam(req: HttpRequest): number {
   return Number(value);
 }
 
+// Publishing, and under it asking for it (…/publish/request) and sending a request back
+// (…/publish/return): one function, which keeps the registration count low.
 app.http('templatePublish', {
-  methods: ['POST'],
+  methods: ['POST', 'DELETE'],
   authLevel: 'anonymous',
-  route: 'templates/{id}/publish',
-  handler: publishTemplate,
+  route: 'templates/{id}/publish/{step?}',
+  handler: (req, context) => {
+    const { step } = req.params;
+    const post = req.method === 'POST';
+    if (!step && post) return publishTemplate(req, context);
+    if (step === 'request') {
+      return (post ? requestPublish : withdrawPublishRequest)(req, context);
+    }
+    if (step === 'return' && post) return returnPublishRequest(req, context);
+    return Promise.resolve({ status: 404 });
+  },
 });
 
 app.http('templateRevision', {

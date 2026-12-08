@@ -1,4 +1,4 @@
-import { hasRole, type TemplateExport, type TemplateSummary } from '@modig/shared';
+import type { TemplateExport, TemplateSummary } from '@modig/shared';
 import { FileUp, LayoutTemplate, Plus } from 'lucide-react';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -33,11 +33,11 @@ import { TemplateList } from '../features/templates/TemplateList';
 import { readTemplateFile, TemplateFileError } from '../features/templates/transfer';
 import { ViewSwitch } from '../features/templates/ViewSwitch';
 import { errorMessage } from '../lib/api';
-import { useCurrentUser } from '../lib/useMe';
+import { useAccess } from '../lib/useMe';
 import { useSettings } from '../lib/useSettings';
 
 export function TemplatesPage() {
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const { isAdmin, canWrite } = useAccess();
   const templates = useTemplates();
   const settings = useSettings();
   const location = useLocation();
@@ -202,7 +202,7 @@ export function TemplatesPage() {
           qualityChecks={qualityChecks}
           instructions={instructions}
           models={models}
-          showDrafts={isAdmin}
+          showDrafts={canWrite}
         />
       ) : (
         <TemplateList
@@ -210,7 +210,7 @@ export function TemplatesPage() {
           qualityChecks={qualityChecks}
           instructions={instructions}
           models={models}
-          showDrafts={isAdmin}
+          showDrafts={canWrite}
         />
       )}
       {isAdmin && modelContext && <ModelsToSetUp instructions={orphans} models={modelContext} />}

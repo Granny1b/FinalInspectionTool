@@ -6,6 +6,7 @@ import {
   sameTemplateContent,
   validateForPublish,
   type PublishIssue,
+  type PublishRequest,
   type QualityFront,
   type Section,
   type Template,
@@ -13,7 +14,18 @@ import {
   type TemplateDraftInput,
 } from '@modig/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Ellipsis, FileDown, Printer, Redo2, Trash2, Undo2, Upload } from 'lucide-react';
+import {
+  BookOpen,
+  Ellipsis,
+  FileDown,
+  GitCompareArrows,
+  Printer,
+  Redo2,
+  Send,
+  Trash2,
+  Undo2,
+  Upload,
+} from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ActionMenu } from '../../components/ActionMenu';
@@ -21,7 +33,7 @@ import { BackLink } from '../../components/BackLink';
 import { Breadcrumbs } from '../../components/Breadcrumbs';
 import { Button, ButtonLink } from '../../components/Button';
 import { Callout } from '../../components/Callout';
-import { ApiRequestError } from '../../lib/api';
+import { ApiRequestError, errorMessage } from '../../lib/api';
 import { AutosaveAlerts } from '../../lib/autosave/AutosaveAlerts';
 import { LeaveDialog } from '../../lib/autosave/LeaveDialog';
 import { SaveStatus } from '../../lib/autosave/SaveStatus';
@@ -30,11 +42,21 @@ import { useLeaveGuard } from '../../lib/autosave/useLeaveGuard';
 import { useReload } from '../../lib/autosave/useReload';
 import { useUploadTracking } from '../../lib/autosave/useUploadTracking';
 import { canRedo, canUndo, historyKey } from '../../lib/history';
+import { useAccess } from '../../lib/useMe';
+import { usePersonName } from '../../lib/usePeople';
 import { modelName, useSettings } from '../../lib/useSettings';
 import { useScrollPaddingBelow } from '../../lib/useScrollPaddingBelow';
 import { AssemblySettingsCard } from '../assembly/AssemblySettingsCard';
+import { compareHref } from '../compare/links';
 import { downloadAssembly } from '../assembly/transfer';
 import { templatePrintHref } from '../print/links';
+import { PublishRequestBanner } from '../publishRequests/PublishRequestBanner';
+import {
+  refreshPublishRequests,
+  requestPublish,
+  withdrawPublishRequest,
+} from '../publishRequests/queries';
+import { SendBackDialog } from '../publishRequests/SendBackDialog';
 import { QUALITY_NAME_ID, QualityFrontCard } from '../qualityChecks/QualityFrontCard';
 import { downloadQualityCheck } from '../qualityChecks/transfer';
 import { Badge } from './Badge';
@@ -99,6 +121,8 @@ type ServerState = {
   revision: number;
   hasUnpublishedChanges: boolean;
   revisions: TemplateDetail['revisions'];
+  /** A contributor's request to publish the draft: waiting for an admin, or sent back. */
+  publishRequest: PublishRequest | undefined;
 };
 
 const NO_ISSUES: PublishIssue[] = [];
@@ -110,6 +134,10 @@ const NO_ISSUES: PublishIssue[] = [];
  * get one page: breadcrumbs back to their tab, the title with its revision badges and Publish,
  * the front page beside the revision history, then the checklist (or tasks), all edited in place
  * and autosaved to the draft; Publish freezes it as a revision (brief §5.2).
+ *
+ * Publishing is the admins'. A contributor writes the draft the same way and has Request publish
+ * where an admin has Publish: the request waits on the document until an admin publishes the
+ * draft or sends the request back with a comment.
  *
  * The machine template's own page (`part="overview"`) has none of that: a template is the
  * container of those documents, with a name, a model and a picture that are saved as they are
@@ -133,6 +161,8 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   const queryClient = useQueryClient();
   const settings = useSettings();
   const templates = useTemplates();
+  const { isAdmin } = useAccess();
+  const personName = usePersonName();
 
   const [draft, setDraft] = useState<TemplateDraftInput>(() => draftInput(loaded.detail.draft));
   // The latest draft, for event handlers that run before React re-renders.
@@ -273,6 +303,13 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   const [publishing, setPublishing] = useState<PublishIssue[] | null>(null);
   const [publishConflict, setPublishConflict] = useState(false);
   const [published, setPublished] = useState<number | null>(null);
+  // A contributor's request to publish: just sent, being sent back by an admin, being withdrawn.
+  const [requested, setRequested] = useState(false);
+  const [sendingBack, setSendingBack] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const request = server.publishRequest;
+  const waiting = request?.status === 'pending';
   const titleRef = useRef<HTMLHeadingElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
   // Whatever is scrolled into view (the focus moving between rows, jump links) stops below the
@@ -284,8 +321,8 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   // A publish leaves nothing new to publish, so the Publish button is disabled under the keyboard
   // focus: the "Published" notice takes the focus instead.
   useEffect(() => {
-    if (published !== null) noticeRef.current?.focus();
-  }, [published]);
+    if (published !== null || requested) noticeRef.current?.focus();
+  }, [published, requested]);
 
   const conflict = saveState.status === 'conflict' || publishConflict;
   const unpublished = dirty || server.hasUnpublishedChanges;
@@ -295,6 +332,8 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     const found = validateForPublish({ ...draftRef.current, kind });
     if (found.length > 0) setChecking(true);
     setPublished(null);
+    setRequested(false);
+    setRequestError(null);
     setPublishing(found);
   }
 
@@ -319,6 +358,33 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     setChecking(false);
     setPublished(detail.revisions[0]?.revision ?? null);
     markListStale();
+    // A request it answered is gone with it.
+    void refreshPublishRequests(queryClient);
+  }
+
+  /** A contributor's Publish: asks an admin to publish the saved draft. */
+  async function askToPublish(changeNote: string) {
+    const sent = await requestPublish(id, saver.etag(), changeNote);
+    setServer((current) => ({ ...current, publishRequest: sent }));
+    setChecking(false);
+    setRequested(true);
+    void refreshPublishRequests(queryClient);
+  }
+
+  /** Withdraws the waiting request, or puts away one that was sent back. */
+  async function withdrawRequest() {
+    setRequestError(null);
+    setRequested(false);
+    setWithdrawing(true);
+    try {
+      await withdrawPublishRequest(id);
+      setServer((current) => ({ ...current, publishRequest: undefined }));
+      void refreshPublishRequests(queryClient);
+    } catch (failure) {
+      setRequestError(errorMessage(failure));
+    } finally {
+      setWithdrawing(false);
+    }
   }
 
   /**
@@ -464,6 +530,15 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   };
   // The draft as shown, unsaved changes included.
   const exportItem = { label: 'Export JSON', icon: FileDown, onSelect: exportJson };
+  // The draft beside the latest revision, once there is one to compare with.
+  const compare = latestRevision !== null ? compareHref(id, latestRevision, 'draft') : undefined;
+  const compareItem = {
+    label: 'Compare versions',
+    icon: GitCompareArrows,
+    onSelect: () => void navigate(compareHref(id)),
+  };
+  // Deleting is the admins'.
+  const documentItems = [exportItem, compareItem, ...(isAdmin ? [deleteItem] : [])];
   const actionMenu = (
     <ActionMenu
       label={actionsLabel(kind, overview)}
@@ -474,7 +549,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           <span className="sr-only">{actionsLabel(kind, overview)}</span>
         </>
       }
-      items={overview ? [deleteItem] : kind === 'final' ? [exportItem] : [exportItem, deleteItem]}
+      items={overview ? [deleteItem] : kind === 'final' ? [exportItem, compareItem] : documentItems}
     />
   );
 
@@ -567,6 +642,8 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                 <Badge tone="ok">Published Rev {latestRevision}</Badge>
               )}
               {unpublished && <Badge tone="brand">Unpublished changes</Badge>}
+              {waiting && <Badge tone="brand">Waiting for sign-off</Badge>}
+              {request?.status === 'returned' && <Badge tone="nok">Sent back</Badge>}
             </div>
           </div>
           {/* The buttons stay together; when they don't fit beside the save status (a phone, a
@@ -604,11 +681,19 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                   </span>
                 </ButtonLink>
               )}
-              {/* Nothing to publish when the draft equals the latest revision (the badges say so). */}
-              <Button onClick={openPublish} disabled={!unpublished || conflict}>
-                <Upload size={16} aria-hidden="true" />
-                Publish
-              </Button>
+              {/* Nothing to publish when the draft equals the latest revision (the badges say so).
+                  A contributor asks for it; once asked, the request follows the draft. */}
+              {isAdmin ? (
+                <Button onClick={openPublish} disabled={!unpublished || conflict}>
+                  <Upload size={16} aria-hidden="true" />
+                  Publish
+                </Button>
+              ) : (
+                <Button onClick={openPublish} disabled={!unpublished || conflict || waiting}>
+                  <Send size={16} aria-hidden="true" />
+                  Request publish
+                </Button>
+              )}
               {actionMenu}
             </div>
           </div>
@@ -623,6 +708,22 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           reloadFailed={reload.failed}
           onReload={reload.askReload}
         />
+        {request && !overview && (
+          <PublishRequestBanner
+            request={request}
+            revision={server.revision}
+            compareHref={compare}
+            onPublish={isAdmin && unpublished && !conflict ? openPublish : undefined}
+            onSendBack={isAdmin ? () => setSendingBack(true) : undefined}
+            onWithdraw={() => void withdrawRequest()}
+            busy={withdrawing}
+          />
+        )}
+        {requestError && (
+          <Callout tone="error" role="alert" onDismiss={() => setRequestError(null)}>
+            That did not work. {requestError}
+          </Callout>
+        )}
         {checking && issues.length > 0 && (
           <Callout
             tone="error"
@@ -634,7 +735,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
             }
           >
             {issues.length === 1 ? 'One problem' : `${issues.length} problems`} to fix before
-            publishing. They are marked in red.
+            {isAdmin ? ' publishing' : ' asking to publish'}. They are marked in red.
           </Callout>
         )}
         {published !== null && (
@@ -654,6 +755,21 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                 : quality
                   ? ' Inspectors see it from now on.'
                   : ' Machines get it as their final inspection from now on.'}
+            </Callout>
+          </div>
+        )}
+        {requested && waiting && (
+          <div ref={noticeRef} tabIndex={-1} className="outline-none">
+            <Callout
+              tone="success"
+              role="status"
+              onDismiss={() => {
+                setRequested(false);
+                titleRef.current?.focus();
+              }}
+            >
+              <strong className="font-semibold">Sent for sign-off.</strong> Nothing changes for
+              anyone until an admin publishes it.
             </Callout>
           </div>
         )}
@@ -711,6 +827,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                   : finalInspectionHref(id)
             }
             revisions={server.revisions}
+            compareHref={server.revisions.length > 0 ? compareHref(id) : undefined}
             emptyText={
               assembly
                 ? 'Not published yet. Publishing creates revision 1, which everyone can then read.'
@@ -742,6 +859,9 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
 
       {publishing && (
         <PublishDialog
+          mode={isAdmin ? 'publish' : 'request'}
+          // An admin starts from the note the contributor suggested.
+          initialNote={isAdmin && waiting ? (request?.changeNote ?? '') : ''}
           revision={server.revision}
           issues={publishing}
           nameBlank={nameBlank}
@@ -752,7 +872,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
               : 'Machines made from now on get this revision as their final inspection. A published revision can’t be changed: later edits go into the next one.'
           }
           flush={flushForPublish}
-          publish={publish}
+          publish={isAdmin ? publish : askToPublish}
           onIssues={() => setChecking(true)}
           onConflict={() => setPublishConflict(true)}
           onClose={() => setPublishing(null)}
@@ -775,6 +895,17 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
               document.querySelector<HTMLElement>('[data-template-menu]')?.focus();
             }
           }}
+        />
+      )}
+      {sendingBack && request && (
+        <SendBackDialog
+          templateId={id}
+          requester={personName(request.requestedBy)}
+          onSent={(returned) => {
+            setServer((current) => ({ ...current, publishRequest: returned }));
+            void refreshPublishRequests(queryClient);
+          }}
+          onClose={() => setSendingBack(false)}
         />
       )}
       {reload.dialog}
@@ -844,5 +975,6 @@ function serverState(detail: TemplateDetail): ServerState {
     revision: detail.draft.revision,
     hasUnpublishedChanges: detail.hasUnpublishedChanges,
     revisions: detail.revisions,
+    publishRequest: detail.publishRequest,
   };
 }

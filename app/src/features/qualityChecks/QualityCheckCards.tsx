@@ -27,8 +27,8 @@ import { qualityCheckHref } from '../templates/queries';
 type Props = {
   /** In the order they are done. */
   checks: TemplateSummary[];
-  /** Admins also see which drafts have unpublished changes, and the New quality check card. */
-  isAdmin: boolean;
+  /** Those who write them also see which drafts have unpublished changes, and the New card. */
+  canWrite: boolean;
   onNew: () => void;
   /**
    * Admins: the new order after a card was dragged (or moved with the keyboard) by its handle.
@@ -40,10 +40,10 @@ type Props = {
 /**
  * A machine's quality checks as cards, numbered in the order they are done on a machine: the
  * title ("Quality check – Pre start up"), who owns and wrote it, its revision, its sections, and
- * its rows, time and last edit. The whole card opens it. Admins drag a card by its handle to
- * change the order, and get a dashed card for another one at the end.
+ * its rows, time and last edit. The whole card opens it. Those who write them get a dashed card
+ * for another one at the end; admins drag a card by its handle to change the order.
  */
-export function QualityCheckCards({ checks, isAdmin, onNew, onReorder }: Props) {
+export function QualityCheckCards({ checks, canWrite, onNew, onReorder }: Props) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -72,11 +72,11 @@ export function QualityCheckCards({ checks, isAdmin, onNew, onReorder }: Props) 
           key={check.id}
           check={check}
           number={index + 1}
-          isAdmin={isAdmin}
+          canWrite={canWrite}
           sortable={Boolean(onReorder)}
         />
       ))}
-      {isAdmin && (
+      {canWrite && (
         <NewDocumentCard
           label="New quality check"
           hint="Another in-process check along the build of this machine, such as Pre start up."
@@ -110,16 +110,16 @@ type CardProps = {
   check: TemplateSummary;
   /** Its place in the order they are done (1, 2…). */
   number: number;
-  isAdmin: boolean;
+  canWrite: boolean;
   sortable: boolean;
 };
 
-function QualityCheckCard({ check, number, isAdmin, sortable }: CardProps) {
-  if (!sortable) return <CardBody check={check} number={number} isAdmin={isAdmin} />;
-  return <SortableCard check={check} number={number} isAdmin={isAdmin} />;
+function QualityCheckCard({ check, number, canWrite, sortable }: CardProps) {
+  if (!sortable) return <CardBody check={check} number={number} canWrite={canWrite} />;
+  return <SortableCard check={check} number={number} canWrite={canWrite} />;
 }
 
-function SortableCard({ check, number, isAdmin }: Omit<CardProps, 'sortable'>) {
+function SortableCard({ check, number, canWrite }: Omit<CardProps, 'sortable'>) {
   const {
     attributes,
     listeners,
@@ -133,7 +133,7 @@ function SortableCard({ check, number, isAdmin }: Omit<CardProps, 'sortable'>) {
     <CardBody
       check={check}
       number={number}
-      isAdmin={isAdmin}
+      canWrite={canWrite}
       itemRef={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       dragging={isDragging}
@@ -161,7 +161,7 @@ type BodyProps = Omit<CardProps, 'sortable'> & {
   handle?: ReactNode;
 };
 
-function CardBody({ check, number, isAdmin, itemRef, style, dragging, handle }: BodyProps) {
+function CardBody({ check, number, canWrite, itemRef, style, dragging, handle }: BodyProps) {
   const personName = usePersonName();
   const sections = check.sectionTitles ?? [];
   return (
@@ -182,7 +182,7 @@ function CardBody({ check, number, isAdmin, itemRef, style, dragging, handle }: 
         </>
       }
       publishedRevision={check.publishedRevision}
-      unpublishedChanges={isAdmin && check.hasUnpublishedChanges}
+      unpublishedChanges={canWrite && check.hasUnpublishedChanges}
       parts={{
         label: 'Sections',
         titles: sections,

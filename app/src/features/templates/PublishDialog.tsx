@@ -1,6 +1,6 @@
 import type { PublishIssue } from '@modig/shared';
 import clsx from 'clsx';
-import { CircleAlert, CornerDownRight, LoaderCircle, Upload } from 'lucide-react';
+import { CircleAlert, CornerDownRight, LoaderCircle, Send, Upload } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
@@ -15,8 +15,15 @@ export type FlushResult =
   { status: 'saved' } | { status: 'conflict' } | { status: 'failed'; message: string | null };
 
 type Props = {
+  /**
+   * `publish` (admins) makes the revision. `request` (contributors) asks an admin to: the same
+   * checks and the same note, which the admin gets as a suggestion.
+   */
+  mode?: 'publish' | 'request';
   /** The number this publish creates. */
   revision: number;
+  /** The note to start from: the one a contributor suggested with their request. */
+  initialNote?: string;
   /** Problems found in the draft when the dialog opened: they are listed instead of the form. */
   issues: PublishIssue[];
   /** The name (a quality check's front page name) is blank: its problem jumps to `nameFieldId`. */
@@ -26,7 +33,7 @@ type Props = {
   description?: string;
   /** Saves pending edits first, so what gets published is what the user sees. */
   flush: () => Promise<FlushResult>;
-  /** Publishes the saved draft; rejects with the API's error. */
+  /** Publishes the saved draft (or asks for it); rejects with the API's error. */
   publish: (changeNote: string) => Promise<void>;
   /** The server found problems: highlight them in the checklist too. */
   onIssues: () => void;
@@ -36,11 +43,14 @@ type Props = {
 };
 
 /**
- * "Publish revision N" with an optional change note (brief §5.2). If the draft isn't complete it
- * lists the problems instead, each a link to the row or section to fix.
+ * "Publish revision N" with an optional change note (brief §5.2), or for a contributor "Request
+ * publish". If the draft isn't complete it lists the problems instead, each a link to the row or
+ * section to fix.
  */
 export function PublishDialog({
+  mode = 'publish',
   revision,
+  initialNote = '',
   issues,
   nameBlank,
   nameFieldId = TEMPLATE_NAME_ID,
@@ -55,7 +65,8 @@ export function PublishDialog({
   const [serverIssues, setServerIssues] = useState<PublishIssue[] | null>(null);
   const [step, setStep] = useState<'idle' | 'saving' | 'publishing'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(initialNote);
+  const request = mode === 'request';
   const close = () => dialogRef.current?.close();
   const busy = step !== 'idle';
 
@@ -69,7 +80,7 @@ export function PublishDialog({
       if (flushed.status === 'conflict') return conflict();
       // The save's own reason: a refused save (e.g. the model is taken) won't go through on retry.
       setError(
-        `Your latest changes couldn’t be saved, so nothing was published. ${
+        `Your latest changes couldn’t be saved, so nothing was ${request ? 'sent' : 'published'}. ${
           flushed.message ?? 'Check your connection and try again.'
         }`,
       );
@@ -102,7 +113,7 @@ export function PublishDialog({
     return (
       <Dialog
         dialogRef={dialogRef}
-        title={`Fix ${problems.length === 1 ? 'one problem' : `${problems.length} problems`} before publishing`}
+        title={`Fix ${problems.length === 1 ? 'one problem' : `${problems.length} problems`} before ${request ? 'asking to publish' : 'publishing'}`}
         description="A published revision can’t be changed, so the checklist has to be complete first. They are marked in red in the checklist."
         onClose={onClose}
       >
@@ -144,8 +155,12 @@ export function PublishDialog({
   return (
     <Dialog
       dialogRef={dialogRef}
-      title={`Publish revision ${revision}`}
-      description={description}
+      title={request ? `Request publish of revision ${revision}` : `Publish revision ${revision}`}
+      description={
+        request
+          ? 'An admin reviews the changes and publishes them, or sends them back with a comment. Nothing changes for anyone until then; you can keep editing meanwhile.'
+          : description
+      }
       onClose={onClose}
       busy={busy}
     >
@@ -174,14 +189,20 @@ export function PublishDialog({
           <Button type="submit" disabled={busy}>
             {busy ? (
               <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
+            ) : request ? (
+              <Send size={16} aria-hidden="true" />
             ) : (
               <Upload size={16} aria-hidden="true" />
             )}
             {step === 'saving'
               ? 'Saving changes…'
               : step === 'publishing'
-                ? 'Publishing…'
-                : `Publish revision ${revision}`}
+                ? request
+                  ? 'Sending…'
+                  : 'Publishing…'
+                : request
+                  ? 'Send for sign-off'
+                  : `Publish revision ${revision}`}
           </Button>
         </div>
       </form>

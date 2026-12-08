@@ -5,10 +5,12 @@ import {
   ClipboardCheck,
   Factory,
   Flag,
+  GitCompareArrows,
   LayoutTemplate,
   ListChecks,
   LogOut,
   Search,
+  Send,
   Settings,
   ShieldCheck,
   Wrench,
@@ -18,6 +20,7 @@ import {
 import { useId } from 'react';
 import { NavLink } from 'react-router';
 import { useOpenChangeRequests } from '../features/changeRequests/queries';
+import { useWaitingPublishRequests } from '../features/publishRequests/queries';
 import { useSettings } from '../lib/useSettings';
 import { signOutUrl } from '../lib/auth';
 import { NAV_ITEM_HEIGHT, USER_PANEL, USER_PANEL_ROW } from './layout';
@@ -25,8 +28,11 @@ import { Logo } from './Logo';
 import { RoleBadge } from './RoleBadge';
 import { ThemeToggle } from './ThemeToggle';
 
-/** `count` is shown as a badge when above zero: something waiting there (open change requests). */
-type NavItem = { to: string; label: string; icon: LucideIcon; count?: number };
+/**
+ * `count` is shown as a badge when above zero: something waiting there (open change requests,
+ * publish requests to answer), `countLabel` saying what to a screen reader.
+ */
+type NavItem = { to: string; label: string; icon: LucideIcon; count?: number; countLabel?: string };
 type NavGroupItems = { label: string; items: NavItem[] };
 
 /** First, without a group label: the machines being built, where their checks are started. */
@@ -59,9 +65,16 @@ const NAV_GROUPS: NavGroupItems[] = [
   },
   { label: 'Setup', items: [{ to: '/templates', label: 'Templates', icon: LayoutTemplate }] },
 ];
+/**
+ * For those who write the documents (contributors and admins): what readers flagged as wrong, the
+ * drafts asked to be published, and two versions of a document side by side.
+ */
+const REVIEW_NAV: NavItem[] = [
+  { to: '/change-requests', label: 'Change requests', icon: Flag, countLabel: 'open' },
+  { to: '/publish-requests', label: 'Publish requests', icon: Send, countLabel: 'waiting' },
+  { to: '/compare', label: 'Compare', icon: GitCompareArrows },
+];
 const ADMIN_NAV: NavItem[] = [
-  // Steps of assembly instructions that readers flagged as wrong, for the admins to fix.
-  { to: '/change-requests', label: 'Change requests', icon: Flag },
   { to: '/insights', label: 'Insights', icon: ChartColumn },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
@@ -82,10 +95,12 @@ type Props = {
  */
 export function Sidebar({ me, onNavigate, onClose, onSearch }: Props) {
   const isAdmin = hasRole(me.roles, 'admin');
-  const open = useOpenChangeRequests(isAdmin).data ?? 0;
-  const adminNav = ADMIN_NAV.map((item) =>
-    item.to === '/change-requests' ? { ...item, count: open } : item,
-  );
+  const canWrite = hasRole(me.roles, 'contributor');
+  const open = useOpenChangeRequests(canWrite).data ?? 0;
+  // An admin's to sign off; a contributor's own that were sent back.
+  const waiting = useWaitingPublishRequests(canWrite).data ?? 0;
+  const counts: Record<string, number> = { '/change-requests': open, '/publish-requests': waiting };
+  const reviewNav = REVIEW_NAV.map((item) => ({ ...item, count: counts[item.to] ?? 0 }));
   // Assembly is in the menu when the settings say so (an admin's switch on the Settings page).
   // Not shown until they have loaded, so it never flashes by where it is switched off.
   const showAssembly = useSettings().data?.showAssembly === true;
@@ -137,8 +152,16 @@ export function Sidebar({ me, onNavigate, onClose, onSearch }: Props) {
             className={GROUP_GAP}
           />
         ))}
+        {canWrite && (
+          <NavGroup
+            label="Review"
+            items={reviewNav}
+            onNavigate={onNavigate}
+            className={GROUP_GAP}
+          />
+        )}
         {isAdmin && (
-          <NavGroup label="Admin" items={adminNav} onNavigate={onNavigate} className={GROUP_GAP} />
+          <NavGroup label="Admin" items={ADMIN_NAV} onNavigate={onNavigate} className={GROUP_GAP} />
         )}
       </nav>
 
@@ -185,7 +208,7 @@ type NavListProps = {
 function NavList({ items, onNavigate, labelledBy, label }: NavListProps) {
   return (
     <ul className="space-y-0.5" aria-labelledby={labelledBy} aria-label={label}>
-      {items.map(({ to, label, icon: Icon, count = 0 }) => (
+      {items.map(({ to, label, icon: Icon, count = 0, countLabel = 'open' }) => (
         <li key={to}>
           {/* NavLink sets aria-current="page" on the active link. */}
           <NavLink
@@ -214,7 +237,7 @@ function NavList({ items, onNavigate, labelledBy, label }: NavListProps) {
                 {count > 0 && (
                   <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-nok-solid px-1.5 text-xs font-semibold text-white tabular-nums">
                     {count}
-                    <span className="sr-only"> open</span>
+                    <span className="sr-only"> {countLabel}</span>
                   </span>
                 )}
               </>

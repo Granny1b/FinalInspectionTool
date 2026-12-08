@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { AssemblyExportSchema, cleanAssemblyStep, stepRef } from './assembly';
 import { rowRef } from './numbering';
+import { PublishRequestSchema } from './publishRequests';
 import {
   IdSchema,
   MachineModelSchema,
@@ -163,6 +164,8 @@ export const TemplateRevisionInfoSchema = z.object({
   revision: z.number().int().min(1),
   publishedAt: IsoDateTime,
   publishedBy: z.string(),
+  /** The contributor who asked for it, when an admin signed it off. */
+  requestedBy: z.string().optional(),
   changeNote: z.string().optional(),
 });
 export type TemplateRevisionInfo = z.infer<typeof TemplateRevisionInfoSchema>;
@@ -242,6 +245,8 @@ export const TemplateDetailSchema = z.object({
   /** Newest first. */
   revisions: z.array(TemplateRevisionInfoSchema),
   hasUnpublishedChanges: z.boolean(),
+  /** A contributor's request to publish the draft: waiting for an admin, or sent back. */
+  publishRequest: PublishRequestSchema.optional(),
 });
 export type TemplateDetail = z.infer<typeof TemplateDetailSchema>;
 

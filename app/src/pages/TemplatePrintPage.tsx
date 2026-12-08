@@ -29,18 +29,18 @@ type Back = { to: string; label: string };
 /**
  * /templates/:id/print[?revision=n][&appendix=1] — a final inspection's checklist as it prints
  * for a new inspection, blank, with an empty front page; for a quality check, its instructions (a manual
- * for the operator, pictures included). Admins see the draft (marked as such), inspectors the
+ * for the operator, pictures included). Contributors and admins see the draft (marked as such), inspectors the
  * latest published revision; `?revision=n` shows that revision to both. `appendix=1` adds a
  * checklist's reference images.
  */
 export function TemplatePrintPage() {
   const { id = '' } = useParams();
   const [params] = useSearchParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const revisionParam = params.get('revision');
 
   if (revisionParam !== null) return <RevisionPrint id={id} param={revisionParam} />;
-  return isAdmin ? <DraftPrint id={id} /> : <LatestPrint id={id} />;
+  return canWrite ? <DraftPrint id={id} /> : <LatestPrint id={id} />;
 }
 
 function DraftPrint({ id }: { id: string }) {

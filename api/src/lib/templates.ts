@@ -1,5 +1,5 @@
 /**
- * Template storage (brief §3): `templates/{id}/draft.json` is the one draft admins edit and
+ * Template storage (brief §3): `templates/{id}/draft.json` is the one draft that is edited and
  * `templates/{id}/rev-{n}.json` are the immutable published revisions. Revision numbers always
  * come from the blob listing, never from the number stored in a draft.
  */
@@ -21,6 +21,7 @@ import {
   type TemplateSummary,
 } from '@modig/shared';
 import { NotFoundError, PreconditionFailedError } from './http';
+import { loadPublishRequest } from './publishRequests';
 import {
   containerClient,
   ensureStorage,
@@ -230,10 +231,12 @@ export async function loadDetail(
     template.revisions.map((n) => loadListedRevision(id, n)),
   ).catch(unlessDeleted(id));
   if (published === DELETED) return null;
+  const request = await loadPublishRequest(id);
   const detail: TemplateDetail = {
     draft: template.draft,
     revisions: published.map(revisionInfo).reverse(),
     hasUnpublishedChanges: hasUnpublishedChanges(template.draft, published.at(-1) ?? null),
+    ...(request && { publishRequest: request.data }),
   };
   return { detail, etag: template.etag };
 }
@@ -317,6 +320,7 @@ function revisionInfo(revision: Template): TemplateRevisionInfo {
     revision: revision.revision,
     publishedAt: revision.updatedAt,
     publishedBy: revision.updatedBy,
+    ...(revision.requestedBy && { requestedBy: revision.requestedBy }),
     changeNote: revision.changeNote,
   };
 }

@@ -1,4 +1,4 @@
-import { MeSchema, type Me } from '@modig/shared';
+import { hasRole, MeSchema, type Me } from '@modig/shared';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch, isNoAccess, leaveForNoAccess } from './api';
 
@@ -37,4 +37,14 @@ export function useCurrentUser(): Me {
   const { data } = useMe();
   if (!data) throw new Error('useCurrentUser() was called before /api/me loaded');
   return data;
+}
+
+/**
+ * What the signed-in user may do. `canWrite`: write the documents as drafts and see the flags
+ * (contributors and admins). `isAdmin`: publish, delete, and everything in effect without a
+ * publish. This only shapes the UI: the API checks the role again on every request.
+ */
+export function useAccess(): { isAdmin: boolean; canWrite: boolean } {
+  const { roles } = useCurrentUser();
+  return { isAdmin: hasRole(roles, 'admin'), canWrite: hasRole(roles, 'contributor') };
 }

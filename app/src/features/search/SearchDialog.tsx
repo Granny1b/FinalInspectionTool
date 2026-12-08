@@ -72,7 +72,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
@@ -133,7 +133,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
       templates: templates.data ?? [],
       instructions,
       models: settings.data?.machineModels,
-      isAdmin,
+      canWrite,
       onMachine,
     });
   }, [
@@ -143,7 +143,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     templates.data,
     instructions,
     settings.data,
-    isAdmin,
+    canWrite,
     recents,
   ]);
 

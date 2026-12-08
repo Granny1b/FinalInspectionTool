@@ -142,6 +142,8 @@ export async function deleteTemplate(id: string): Promise<void> {
   for await (const blob of templates.listBlobsFlat({ prefix: `${id}/` })) names.push(blob.name);
   const imageIds = new Set<string>();
   for (const name of names) {
+    // Its publish request is kept beside it and goes with it, but is no template.
+    if (name === blobNames.templatePublishRequest(id)) continue;
     const { coverImageId, sections } = await readTemplate(name);
     if (coverImageId) imageIds.add(coverImageId);
     for (const image of sections.flatMap((section) =>

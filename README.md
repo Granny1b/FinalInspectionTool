@@ -128,10 +128,11 @@ Added after the six phases:
   machine) can flag a step as wrong: a small flag on the step opens a short form for what should
   change. A row of a quality check is flagged the same way while the check is being done (the flag
   on the row's card, or `F`): for a row that is itself wrong, unclear or out of date, not for
-  what is wrong on the machine, which is a NOK. Admins find them under _Admin → Change requests_,
+  what is wrong on the machine, which is a NOK. Contributors and admins find them under _Review → Change requests_,
   with the number open in the sidebar: each names the instruction or quality check, the step or
   row, the machine it was flagged on and, for a row, the check it was flagged in; it opens the
-  step or row in the editor, and is marked fixed (with an optional note), reopened or deleted. A
+  step or row in the editor, and is marked fixed (with an optional note) or reopened; an admin
+  can also delete it. A
   search box finds requests, open and fixed alike, by what was wrong, what was done, the step or
   row, the document, machine, check number, person or date.
 
@@ -326,8 +327,10 @@ assembly instructions, its quality checks and its final inspection. The template
 a name, a machine model and a picture. It needs none of the three documents: a template made a
 minute ago and holding nothing is complete, and each document is added when it is written.
 
-Templates are for admins; inspectors see what is published under each, read-only. There is one
-template per machine model: **New template** offers the models that don't have one yet, and
+Machine templates are made, named and deleted by admins; contributors and admins write the
+documents under each (a contributor's are published by an admin, see
+[Contributors, publish requests and Compare](#contributors-publish-requests-and-compare));
+inspectors see what is published, read-only. There is one template per machine model: **New template** offers the models that don't have one yet, and
 **New machine model…** for a model launched since. Type its name; the code is suggested from it
 as in [Settings](#settings) (the capitals and digits of each word, e.g. RigiMill MG → RMMG, with
 a number added when that code is taken) and can be changed. The model is added to the machine
@@ -432,6 +435,45 @@ check has no undo: deleting a row there deletes its result when it is saved.
 
 Numbers (section 3, row 3.c) follow the position and change as rows move; each row keeps its
 identity, which is what later phases key results and statistics on.
+
+## Contributors, publish requests and Compare
+
+A **contributor** writes the documents an inspector works from, and an admin signs them off. In
+the editor a contributor has everything an admin has (rows, pictures, guides, undo, import,
+export) except two things: there is no Delete, and **Publish** is **Request publish**.
+
+- **Request publish** checks the draft as publishing does (the same problems are listed), takes
+  a note on what changed, and puts the draft in line for an admin. Nothing changes for anyone
+  else: machines and inspectors keep the latest published revision. The editor says _Waiting for
+  sign-off_; the draft can still be edited meanwhile, by anyone who writes, and the admin
+  publishes it as it is when they look. **Withdraw request** takes it back.
+- **Review → Publish requests** lists what waits (oldest first) and what was sent back, with a
+  count in the sidebar: for an admin the requests to answer, for a contributor their own that
+  came back. **Review changes** opens the draft beside the latest revision.
+- An admin answers on the Compare page or in the editor (the request is shown across both):
+  **Publish** publishes the draft as the next revision, with the contributor's note as the
+  change note (it can be reworded); the revision history then says who published it and who
+  requested it. **Send back** needs a comment on what must change; the contributor sees it on
+  the draft and on the list, changes the draft and asks again. A request is answered once: it is
+  gone when the draft is published (by any admin, from anywhere) or when it is withdrawn.
+- What stays with admins because it takes effect at once, without a revision: making or deleting
+  a machine template, its name, model and picture, a new machine model, the order of quality
+  checks, and a machine's own checklist.
+
+**Review → Compare** (`/compare`, contributors and admins) sets two versions of a document side
+by side: choose the document (grouped by machine model), then an older and a newer version. It
+opens on what would be published (the draft beside the latest revision), or on the two latest
+revisions when the draft has nothing new; any two revisions can be chosen, and "Nothing" on the
+left shows everything as new. Rows are matched by their identity, not their position, so a row
+that moved and was reworded is one changed row ("Moved: was 1.2"), not a removed and an added
+one. Removed text is struck through in red on the left, added text underlined in green on the
+right, word by word; added and removed rows and sections fill their own side; pictures show
+which were added, removed, replaced or re-marked. Only what changed is shown, with a count of
+what was left out, until **Show what did not change** is ticked. On a phone the two sides are
+stacked, each labelled with its version. The editor's **Compare** link (revision history) and
+**Compare versions** (its menu) open the same page for that document.
+
+Publish requests are in the app only: no email is sent.
 
 ## Quality checks
 
@@ -552,7 +594,7 @@ the deviation fields and photos, extra deviations, Finalise and Reopen, Delete a
   card gets a red bar. The _Deviations_ tab lists them as for an inspection, with extra deviations.
 - **A row that is itself wrong** (the limit, the reference, an old picture) is flagged for the
   admins with the small flag beside its text, or `F` on its card: a short form for what should
-  change, as on a step of an assembly instruction. It becomes a change request (_Admin → Change
+  change, as on a step of an assembly instruction. It becomes a change request (_Review → Change
   requests_) that names the row, the quality check, the machine and this check; the check itself
   is not changed, and the row keeps whatever status it has. On a finalised check too.
 - **Keys**, as on an inspection's checklist, on a focused card: `1`/`O`, `2`/`N`, `3`/`A`, `0`,
@@ -1251,53 +1293,58 @@ Sweden, the signed-in person's name; an edit keeps an earlier close's date and n
 item id or an extra deviation's id, and anything else is a 404. A `503` after a follow-up means
 it was stored but the log's table could not be updated: sending the same request again is safe.
 
-| Method and route                              | Role      | What                                                                     |
-| --------------------------------------------- | --------- | ------------------------------------------------------------------------ |
-| `GET /api/me`                                 | inspector | Name, email and roles of the signed-in user                              |
-| `GET /api/settings`                           | inspector | Machine models, location, company name and logo, the pick lists, `ETag`  |
-| `PUT /api/settings`                           | admin     | Save every editable setting (`If-Match`)                                 |
-| `GET /api/users`                              | admin     | The people list (name, email, role, added by/when) and its `ETag`        |
-| `PUT /api/users`                              | admin     | Save the people list (`If-Match`, or `If-None-Match: *` for the first)   |
-| `GET /api/people`                             | inspector | Everyone's name by email, to show people by name                         |
-| `GET /api/templates`                          | inspector | All templates and quality checks (`kind`, `parentId`): latest revision   |
-| `POST /api/templates`                         | admin     | New template for a model without one or a new model; or a quality check  |
-| `GET /api/templates/{id}`                     | admin     | The draft, its revision history and its `ETag`                           |
-| `PUT /api/templates/{id}`                     | admin     | Save the draft (`If-Match`)                                              |
-| `DELETE /api/templates/{id}`                  | admin     | Delete draft and revisions (`If-Match`), a template's quality checks too |
-| `POST /api/templates/import`                  | admin     | New draft from a template file (model, name, new model) or quality check |
-| `POST /api/templates/{id}/publish`            | admin     | Publish the draft as the next revision (`If-Match`, change note)         |
-| `GET /api/templates/{id}/revisions/{n}`       | inspector | A published revision (cached by the browser: it never changes)           |
-| `GET /api/templates/{id}/quality-check-order` | inspector | The order of a model's quality checks (and its `ETag` once set)          |
-| `PUT /api/templates/{id}/quality-check-order` | admin     | A new order (`If-Match`, or `If-None-Match: *` the first time)           |
-| `GET /api/machines`                           | inspector | Every machine with its checks' and deviations' progress                  |
-| `POST /api/machines`                          | inspector | New machine with not-started copies of the templates ticked              |
-| `POST /api/machines/from-inspections`         | admin     | Machines for the inspections without one, and links them                 |
-| `GET /api/machines/{id}`                      | inspector | One machine, its checks in order (update available, changes) and `ETag`  |
-| `PUT /api/machines/{id}`                      | admin     | Its Machine ID and serial number (`If-Match`), onto its open checks      |
-| `DELETE /api/machines/{id}`                   | admin     | Delete it and its checks while none is started (`If-Match`; 409 after)   |
-| `POST /api/machines/{id}/checks`              | inspector | Another check, copied from its template's latest published revision      |
-| `GET /api/inspections`                        | inspector | All inspections and quality checks done (`kind`), newest number first    |
-| `POST /api/inspections`                       | inspector | New inspection, or quality check done, from a template's latest revision |
-| `GET /api/inspections/{id}`                   | inspector | One inspection and its `ETag`                                            |
-| `PUT /api/inspections/{id}`                   | inspector | Save front page, results and extra deviations (`If-Match`)               |
-| `DELETE /api/inspections/{id}`                | admin     | Delete it, its deviation rows, follow-ups and photos (`If-Match`)        |
-| `POST /api/inspections/{id}/finalise`         | inspector | Lock it once every row has a status (`If-Match`)                         |
-| `POST /api/inspections/{id}/reopen`           | admin     | Unlock a finalised inspection (`If-Match`)                               |
-| `GET /api/inspections/{id}/follow-ups`        | inspector | Its deviations' follow-ups by key (none yet: an empty map)               |
-| `PUT /api/inspections/{id}/follow-ups/{key}`  | inspector | Close, edit or reopen one of its deviations                              |
-| `POST /api/inspections/{id}/start`            | inspector | Start a machine's check: its number, front page from the machine         |
-| `PUT /api/inspections/{id}/checklist`         | admin     | A machine's check's own checklist (`If-Match`)                           |
-| `POST /api/inspections/{id}/template-update`  | admin     | Merge its template's newer revision into it (`If-Match`, choices)        |
-| `PUT /api/inspections/{id}/machine`           | admin     | Link it to a machine of its model, or unlink it (`If-Match`)             |
-| `GET /api/deviations`                         | inspector | The deviation log for `?kind&status&model&machine&resp&category&q`       |
-| `GET /api/deviations/photos`                  | inspector | Its deviations' photos, read from their inspections (same filters)       |
-| `GET /api/deviations/export.csv`              | inspector | The same deviations as a CSV file, the Excel log's columns               |
-| `GET /api/insights`                           | admin     | KPIs for `?kind&from&to&model&check&machine&includeInProgress`           |
-| `GET /api/insights/export.csv`                | admin     | The deviation rows under the same filters, as a CSV file                 |
-| `GET /api/insights/deviations`                | admin     | The same rows as JSON, for the printed report's deviation list           |
-| `POST /api/images/upload-url`                 | inspector | New image id and a 10-minute upload URL for it                           |
-| `GET /api/images/{id}/url`                    | inspector | A read URL for an image, valid 1 to 13 hours                             |
-| `POST /api/images/urls`                       | inspector | The read URLs of up to 500 images in one call                            |
+| Method and route                              | Role        | What                                                                          |
+| --------------------------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `GET /api/me`                                 | inspector   | Name, email and roles of the signed-in user                                   |
+| `GET /api/settings`                           | inspector   | Machine models, location, company name and logo, the pick lists, `ETag`       |
+| `PUT /api/settings`                           | admin       | Save every editable setting (`If-Match`)                                      |
+| `GET /api/users`                              | admin       | The people list (name, email, role, added by/when) and its `ETag`             |
+| `PUT /api/users`                              | admin       | Save the people list (`If-Match`, or `If-None-Match: *` for the first)        |
+| `GET /api/people`                             | inspector   | Everyone's name by email, to show people by name                              |
+| `GET /api/templates`                          | inspector   | All templates and quality checks (`kind`, `parentId`): latest revision        |
+| `POST /api/templates`                         | contributor | A quality check or assembly instruction; admins: a machine template too       |
+| `GET /api/templates/{id}`                     | contributor | The draft, its revision history, publish request and `ETag`                   |
+| `PUT /api/templates/{id}`                     | contributor | Save the draft (`If-Match`); a machine template's name, model, picture: admin |
+| `DELETE /api/templates/{id}`                  | admin       | Delete draft and revisions (`If-Match`), a template's quality checks too      |
+| `POST /api/templates/import`                  | contributor | New draft from a quality check or instruction file; admins: a template file   |
+| `POST /api/templates/{id}/publish`            | admin       | Publish the draft as the next revision (`If-Match`, change note)              |
+| `POST /api/templates/{id}/publish/request`    | contributor | Ask for the draft to be published (`If-Match`, `{ changeNote? }`)             |
+| `DELETE /api/templates/{id}/publish/request`  | contributor | Withdraw the request, or put away one that was sent back                      |
+| `POST /api/templates/{id}/publish/return`     | admin       | Send a waiting request back (`{ comment }`)                                   |
+| `GET /api/publish-requests`                   | contributor | Every request with its document: waiting first, then sent back                |
+| `GET /api/publish-requests/summary`           | contributor | `{ waiting }` for the sidebar: an admin's to answer, one's own sent back      |
+| `GET /api/templates/{id}/revisions/{n}`       | inspector   | A published revision (cached by the browser: it never changes)                |
+| `GET /api/templates/{id}/quality-check-order` | inspector   | The order of a model's quality checks (and its `ETag` once set)               |
+| `PUT /api/templates/{id}/quality-check-order` | admin       | A new order (`If-Match`, or `If-None-Match: *` the first time)                |
+| `GET /api/machines`                           | inspector   | Every machine with its checks' and deviations' progress                       |
+| `POST /api/machines`                          | inspector   | New machine with not-started copies of the templates ticked                   |
+| `POST /api/machines/from-inspections`         | admin       | Machines for the inspections without one, and links them                      |
+| `GET /api/machines/{id}`                      | inspector   | One machine, its checks in order (update available, changes) and `ETag`       |
+| `PUT /api/machines/{id}`                      | admin       | Its Machine ID and serial number (`If-Match`), onto its open checks           |
+| `DELETE /api/machines/{id}`                   | admin       | Delete it and its checks while none is started (`If-Match`; 409 after)        |
+| `POST /api/machines/{id}/checks`              | inspector   | Another check, copied from its template's latest published revision           |
+| `GET /api/inspections`                        | inspector   | All inspections and quality checks done (`kind`), newest number first         |
+| `POST /api/inspections`                       | inspector   | New inspection, or quality check done, from a template's latest revision      |
+| `GET /api/inspections/{id}`                   | inspector   | One inspection and its `ETag`                                                 |
+| `PUT /api/inspections/{id}`                   | inspector   | Save front page, results and extra deviations (`If-Match`)                    |
+| `DELETE /api/inspections/{id}`                | admin       | Delete it, its deviation rows, follow-ups and photos (`If-Match`)             |
+| `POST /api/inspections/{id}/finalise`         | inspector   | Lock it once every row has a status (`If-Match`)                              |
+| `POST /api/inspections/{id}/reopen`           | admin       | Unlock a finalised inspection (`If-Match`)                                    |
+| `GET /api/inspections/{id}/follow-ups`        | inspector   | Its deviations' follow-ups by key (none yet: an empty map)                    |
+| `PUT /api/inspections/{id}/follow-ups/{key}`  | inspector   | Close, edit or reopen one of its deviations                                   |
+| `POST /api/inspections/{id}/start`            | inspector   | Start a machine's check: its number, front page from the machine              |
+| `PUT /api/inspections/{id}/checklist`         | admin       | A machine's check's own checklist (`If-Match`)                                |
+| `POST /api/inspections/{id}/template-update`  | admin       | Merge its template's newer revision into it (`If-Match`, choices)             |
+| `PUT /api/inspections/{id}/machine`           | admin       | Link it to a machine of its model, or unlink it (`If-Match`)                  |
+| `GET /api/deviations`                         | inspector   | The deviation log for `?kind&status&model&machine&resp&category&q`            |
+| `GET /api/deviations/photos`                  | inspector   | Its deviations' photos, read from their inspections (same filters)            |
+| `GET /api/deviations/export.csv`              | inspector   | The same deviations as a CSV file, the Excel log's columns                    |
+| `GET /api/insights`                           | admin       | KPIs for `?kind&from&to&model&check&machine&includeInProgress`                |
+| `GET /api/insights/export.csv`                | admin       | The deviation rows under the same filters, as a CSV file                      |
+| `GET /api/insights/deviations`                | admin       | The same rows as JSON, for the printed report's deviation list                |
+| `POST /api/images/upload-url`                 | inspector   | New image id and a 10-minute upload URL for it                                |
+| `GET /api/images/{id}/url`                    | inspector   | A read URL for an image, valid 1 to 13 hours                                  |
+| `POST /api/images/urls`                       | inspector   | The read URLs of up to 500 images in one call                                 |
 
 ### The switch for Assembly
 
@@ -1468,6 +1515,15 @@ because it usually means the command that produced it failed.
   a deviation just marked closed from a final inspection's Deviations tab (saved first), a
   finalised inspection's followed up through the API and a key that is no deviation refused, and
   the CSV of the closed ones (name, header, row).
+- **Roles, publish requests and Compare.** Unit: the role ladder (`shared/src/roles.test.ts`),
+  the diff of two versions (`shared/src/templateDiff.test.ts`: rows matched by id, moves, word
+  and list differences, pictures), the endpoints (`api/src/functions/publish-requests.test.ts`:
+  who may ask, withdraw, send back and sign off, and what a contributor may write) and the
+  Compare page's models (`app/src/features/compare`). End to end
+  (`e2e/publish-requests.spec.ts`): a contributor edits a draft, has no Publish or Delete (403
+  from the API too) and requests publish; an admin sees the count in the sidebar, reviews the
+  changes side by side and publishes; a request is sent back with a comment and asked again; two
+  revisions are compared; an inspector gets neither the pages nor the API.
 - **Machines** (`e2e/machines.spec.ts`, each test with a machine model of its own, deleting its
   machines, templates and checks): an inspector makes a machine with some checks ticked (all
   ticked to start with, Select none / all, the Machine ID required), finds its page with the
@@ -1561,6 +1617,8 @@ latest version."
 ```text
 templates/{templateId}/draft.json        draft being edited (a quality check is one too)
 templates/{templateId}/rev-{n}.json      published revisions, never changed
+templates/{templateId}/publish-request.json  a contributor's request to publish the draft:
+                                         waiting or sent back (gone once answered or withdrawn)
 inspections/{inspectionId}.json          with its list row in the blob's metadata (quality
                                          checks done too, kind "quality")
 images/{imageId}.jpg                     photos, and flattened copies of marked-up photos
@@ -1599,11 +1657,22 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
 
 - Static Web Apps built-in authentication with Microsoft Entra ID (`/.auth/login/aad`). There are
   no passwords. Other providers (GitHub, X) are switched off.
-- Two roles: **`inspector`** makes machines, adds and starts their checks, fills in inspections and quality checks and follows up their deviations
-  in the deviation log; **`admin`** can also edit templates and the order of quality checks, change
-  a machine's Machine ID and serial number, edit a machine's own checklist and update it to a newer template, link and unlink inspections and
-  machines, delete a machine nobody has started a check on, see insights, change settings, reopen
-  inspections and delete them.
+- Three roles, each including everything the one before it may do (`ROLES` and `hasRole` in
+  `shared/src/roles.ts`):
+  - **`inspector`** makes machines, adds and starts their checks, fills in inspections and
+    quality checks, follows up their deviations in the deviation log, and flags a step or row
+    that is wrong.
+  - **`contributor`** also writes the documents: makes and edits the drafts of assembly
+    instructions, quality checks and final inspection checklists (pictures included), imports a
+    quality check or instruction file, sees the change requests and marks them fixed, and
+    compares versions. A contributor never publishes: **Request publish** asks an admin, see
+    [Contributors, publish requests and Compare](#contributors-publish-requests-and-compare).
+  - **`admin`** also publishes (directly, or by signing off a request) and sends requests back,
+    adds people and gives them any role, deletes templates, documents, change requests, machines
+    and inspections, makes machine templates and machine models and changes a template's name,
+    model and picture, sets the order of quality checks, changes a machine's Machine ID and
+    serial number, edits a machine's own checklist and updates it to a newer template, links and
+    unlinks inspections and machines, reopens inspections, sees insights and changes settings.
 - **Who has which role is decided by the API.** A person's role and the name shown for them come
   from the people list (`config/people.json`), which admins manage in Settings → Users & access.
   The list is matched on the sign-in's email (lowercased). Someone not on the list keeps the role
@@ -1757,7 +1826,7 @@ Add `-- --dry-run` to parse and validate the workbook without writing anything.
 ### 5. Invite users
 
 Anyone with a Microsoft account can _sign in_, but only people the API gives a role get into the
-app (`admin` includes everything an inspector can do).
+app: `inspector`, `contributor` or `admin`, each including everything the one before it can do.
 
 **The first admin** needs a Static Web Apps role invitation once, because the people list starts
 empty:

@@ -6,7 +6,11 @@ import { ButtonLink } from './Button';
 import { EmptyState } from './EmptyState';
 import { PageHeader } from './PageHeader';
 
-const ROLE_NAMES: Record<Role, string> = { admin: 'Admins', inspector: 'Inspectors' };
+const ROLE_NAMES: Record<Role, string> = {
+  admin: 'Admins',
+  contributor: 'Contributors and admins',
+  inspector: 'Inspectors',
+};
 
 /**
  * Route guard for pages meant for one role. This only shapes the UI — the API checks the role

@@ -10,13 +10,13 @@ import { DocumentCard } from '../templates/DocumentCard';
  */
 export function InstructionCard({
   instruction,
-  isAdmin,
+  canWrite,
   href,
   headingLevel,
 }: {
   instruction: TemplateSummary;
-  /** Admins also see which drafts have unpublished changes. */
-  isAdmin: boolean;
+  /** Those who write it also see whether its draft has unpublished changes. */
+  canWrite: boolean;
   href: string;
   /** 3 where the cards sit under a heading of their own (a model's, on the Assembly page). */
   headingLevel?: 2 | 3;
@@ -29,7 +29,7 @@ export function InstructionCard({
       {...(headingLevel && { headingLevel })}
       title={instruction.name || 'Untitled assembly instruction'}
       publishedRevision={instruction.publishedRevision}
-      unpublishedChanges={isAdmin && instruction.hasUnpublishedChanges}
+      unpublishedChanges={canWrite && instruction.hasUnpublishedChanges}
       parts={{
         label: 'Tasks',
         titles: tasks,

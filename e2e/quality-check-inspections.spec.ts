@@ -152,7 +152,7 @@ async function doneInspection(request: APIRequestContext, template: Template) {
   return InspectionSchema.parse(await finalised.json());
 }
 
-test('the sidebar has Assembly, Quality check, Final inspection, Setup and, for admins, Admin', async ({
+test('the sidebar has Assembly, Quality check, Final inspection, Setup, Review for those who write, and Admin for admins', async ({
   page,
   context,
 }) => {
@@ -164,15 +164,16 @@ test('the sidebar has Assembly, Quality check, Final inspection, Setup and, for 
     ['Quality check', ['Quality checks', 'Deviations']],
     ['Final inspection', ['Inspections', 'Deviations']],
     ['Setup', ['Templates']],
-    // Change requests may carry a count of open ones after its name.
-    ['Admin', [/^Change requests/, 'Insights', 'Settings']],
+    // Change requests and publish requests may carry a count after their names.
+    ['Review', [/^Change requests/, /^Publish requests/, 'Compare']],
+    ['Admin', ['Insights', 'Settings']],
   ] as const;
   for (const [label, links] of groups) {
     const list = nav.getByRole('list', { name: label });
     await expect(list.getByRole('link')).toHaveText([...links]);
   }
   // In this order, under Machines, which has no label of its own.
-  await expect(nav.getByRole('list')).toHaveCount(6);
+  await expect(nav.getByRole('list')).toHaveCount(7);
   await expect(nav.getByRole('list').first()).toHaveAccessibleName('Machines');
   await expect(nav.locator('p')).toHaveText(groups.map(([label]) => label));
   await expect(nav.getByRole('link', { name: 'Quality checks' })).toHaveAttribute(

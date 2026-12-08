@@ -54,6 +54,7 @@ vi.mock('@azure/functions', async (importOriginal) => ({
 
 const admin = principal('Boss@Modig.se', ['admin']);
 const inspector = principal('sam.andersson@modig.se', ['inspector']);
+const contributor = principal('elin.berg@modig.se', ['contributor']);
 
 beforeAll(useTestStorage);
 beforeEach(async () => {
@@ -180,10 +181,10 @@ describe('registration', () => {
 
 describe.each<[string, typeof listTemplates, Role]>([
   ['GET /api/templates', listTemplates, 'inspector'],
-  ['POST /api/templates', createTemplate, 'admin'],
-  ['POST /api/templates/import', importTemplate, 'admin'],
-  ['GET /api/templates/{id}', getTemplate, 'admin'],
-  ['PUT /api/templates/{id}', saveTemplate, 'admin'],
+  ['POST /api/templates', createTemplate, 'contributor'],
+  ['POST /api/templates/import', importTemplate, 'contributor'],
+  ['GET /api/templates/{id}', getTemplate, 'contributor'],
+  ['PUT /api/templates/{id}', saveTemplate, 'contributor'],
   ['DELETE /api/templates/{id}', deleteTemplate, 'admin'],
 ])('%s access', (_name, handler, role) => {
   it('401 without a client principal', async () => {
@@ -191,7 +192,8 @@ describe.each<[string, typeof listTemplates, Role]>([
   });
 
   it(`403 without the ${role} role`, async () => {
-    const roles = role === 'admin' ? ['inspector'] : [];
+    // The role just below it.
+    const roles = role === 'admin' ? ['contributor'] : role === 'contributor' ? ['inspector'] : [];
     const req = request({ principal: principal('x@modig.se', roles), params: { id: newId() } });
     expect((await handler(req, context())).status).toBe(403);
   });
@@ -712,11 +714,82 @@ describe('DELETE /api/templates/{id}', () => {
     expect((await remove(newId(), '"0x1"')).status).toBe(404);
   });
 
-  it('403 for an inspector', async () => {
+  it('403 for an inspector and for a contributor', async () => {
     const template = draftTemplate();
     const etag = await storeTemplate(template);
     expect((await remove(template.id, etag, inspector)).status).toBe(403);
+    expect((await remove(template.id, etag, contributor)).status).toBe(403);
     expect(await blobsOf(template.id)).toHaveLength(1);
+  });
+});
+
+describe('what a contributor may write', () => {
+  const quality = (parentId: string) => ({ kind: 'quality', parentId, name: 'Pre start up' });
+  const assembly = { kind: 'assembly', name: 'RMMG build', modelCode: 'RMMG' };
+
+  it('makes quality checks and assembly instructions, not machine templates or models', async () => {
+    const machine = draftTemplate();
+    await storeTemplate(machine);
+    expect((await create(quality(machine.id), contributor)).status).toBe(201);
+    expect((await create(assembly, contributor)).status).toBe(201);
+
+    const template = await create({ name: 'RigiMill HG', modelCode: 'RMHG' }, contributor);
+    expect(template.status).toBe(403);
+    expect(errorOf(template).message).toBe('Only an admin can make a machine template.');
+    const newModel = { code: 'NEW1', name: 'New One' };
+    const withModel = await create({ ...assembly, modelCode: 'NEW1', newModel }, contributor);
+    expect(withModel.status).toBe(403);
+    expect(errorOf(withModel).message).toBe('Only an admin can add a machine model.');
+    expect((await loadSettings())?.machineModels).toEqual(MODELS);
+  });
+
+  it('reads and saves a draft: a machine template’s checklist, not its name, model or picture', async () => {
+    const template = draftTemplate();
+    const etag = await storeTemplate(template);
+    expect((await get(template.id, contributor)).status).toBe(200);
+
+    const sections = [
+      ...template.sections,
+      { id: newId(), title: 'Gantry', items: [{ id: newId(), text: 'Covers - Intact' }] },
+    ];
+    const saved = await put(template.id, { ...editable(template), sections }, etag, contributor);
+    expect(saved.status).toBe(200);
+    expect((await storedDraft(template.id))?.data).toMatchObject({
+      sections,
+      updatedBy: 'elin.berg@modig.se',
+    });
+
+    const next = etagOf(saved);
+    for (const change of [{ name: 'Renamed' }, { modelCode: 'RMHG' }, { coverImageId: newId() }]) {
+      const refused = await put(
+        template.id,
+        { ...editable(template), sections, ...change },
+        next,
+        contributor,
+      );
+      expect(refused.status).toBe(403);
+      expect(errorOf(refused).message).toBe(
+        'Only an admin can change a machine template’s name, model or picture.',
+      );
+    }
+    expect((await storedDraft(template.id))?.data.name).toBe(template.name);
+    // An admin still can.
+    expect(
+      (await put(template.id, { ...editable(template), sections, name: 'Renamed' }, next)).status,
+    ).toBe(200);
+  });
+
+  it('renames its own documents: a quality check and an assembly instruction', async () => {
+    const instruction = draftTemplate({ kind: 'assembly', name: 'RMMG build' });
+    const etag = await storeTemplate(instruction);
+    const saved = await put(
+      instruction.id,
+      { ...editable(instruction), name: 'RMMG build, 24 tools' },
+      etag,
+      contributor,
+    );
+    expect(saved.status).toBe(200);
+    expect((await storedDraft(instruction.id))?.data.name).toBe('RMMG build, 24 tools');
   });
 });
 
