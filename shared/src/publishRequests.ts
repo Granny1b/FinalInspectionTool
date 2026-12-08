@@ -36,11 +36,11 @@ export const PublishRequestSchema = z.object({
 });
 export type PublishRequest = z.infer<typeof PublishRequestSchema>;
 
-/** POST /api/templates/{id}/publish-request (If-Match: the draft asked to be published). */
+/** POST /api/templates/{id}/publish/request (If-Match: the draft asked to be published). */
 export const RequestPublishSchema = z.object({ changeNote: ChangeNoteSchema.optional() });
 export type RequestPublish = z.infer<typeof RequestPublishSchema>;
 
-/** POST /api/templates/{id}/publish-request/return: an admin sends it back. */
+/** POST /api/templates/{id}/publish/return: an admin sends it back. */
 export const ReturnPublishRequestSchema = z.object({
   comment: z.string().trim().min(1, 'Say what needs to change').max(2000),
 });
