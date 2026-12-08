@@ -31,6 +31,17 @@ test.describe('anonymous visitor', () => {
     for (const asset of ['/login-assets/auth.js', '/login-assets/auth.css']) {
       expect((await request.get(asset, { maxRedirects: 0 })).status()).toBe(200);
     }
+    // The tab's icon and a phone's home screen icon: a browser fetches a manifest and its icons
+    // without the session.
+    const manifest = await request.get('/manifest.json', { maxRedirects: 0 });
+    expect(manifest.status()).toBe(200);
+    const { name, icons } = (await manifest.json()) as { name: string; icons: { src: string }[] };
+    expect(name).toBe('Modig Production');
+    for (const icon of ['/favicon.png', '/apple-touch-icon.png', ...icons.map(({ src }) => src)]) {
+      const response = await request.get(icon, { maxRedirects: 0 });
+      expect(response.status(), icon).toBe(200);
+      expect(response.headers()['content-type'], icon).toBe('image/png');
+    }
     // An encoded "../" must not turn an anonymous route into a way past the role check.
     const traversal = await request.get('/login-assets/..%2findex.html', { maxRedirects: 0 });
     expect(traversal.status()).toBe(302);
@@ -39,6 +50,12 @@ test.describe('anonymous visitor', () => {
 
   test('signs in with Microsoft Entra ID', async ({ page, baseURL }) => {
     await page.goto('/login.html');
+    // Saved to a phone's home screen from here, the shortcut has the logo too.
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+      'href',
+      '/apple-touch-icon.png',
+    );
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.json');
     const returnUrl = encodeURIComponent(`${baseURL}/`);
     await expect(page.getByRole('link', { name: 'Sign in with Microsoft' })).toHaveAttribute(
       'href',

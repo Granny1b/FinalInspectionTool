@@ -4646,3 +4646,26 @@ create instructions."
   (real PDFs read back: footer on every page, extract, no cover, draft, inspector) and the
   sidebar and tab tests in `e2e/deviation-log.spec.ts` and
   `e2e/quality-check-inspections.spec.ts`.
+
+## The logo on a phone's home screen (2026-12-08)
+
+The user: "Please also add the Modig logo favicon as well. I want that logo even when you save
+the site as a shortcut on your phone if thats possible."
+
+- **It is possible, with two things a phone looks for**: an `apple-touch-icon` (iOS) and a web
+  manifest with icons (Android). Without them iOS made the shortcut from a screenshot of the page
+  and Android from the 64 px favicon. Both are linked from the app and from the two pages shown
+  before sign-in, since the shortcut may be saved from the sign-in page.
+- **The whole logo on a white tile for the home screen, the swoosh for the tab.** The tab's icon
+  already was the swoosh cut from the logo and stays: at 16 px the wordmark is a grey smear. On a
+  home screen the tile is large enough for "MODIG" to be read, and the user asked for "that
+  logo". White, because iOS paints a transparent icon black and the logo's wordmark is black.
+  A maskable copy with the logo smaller keeps it whole in Android's round and squircle crops.
+- **`"display": "browser"`, not an installed app.** The user asked for the logo on a shortcut.
+  A standalone app window would also change how the Microsoft sign-in redirect and the print
+  tabs behave, untested on the workshop's tablets; it is one word in `manifest.json` if wanted.
+- **Served without a session**, each by its exact route as the favicon: browsers fetch a manifest
+  and its icons without cookies, and a 302 to the sign-in page would leave the shortcut with a
+  generic icon.
+- **The icons are files, not a build step** (`app/public`): four PNGs made once from
+  `modig-logo.png`; their proportions are in the README for when the logo changes.

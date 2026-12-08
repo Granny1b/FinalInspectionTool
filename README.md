@@ -1572,6 +1572,9 @@ because it usually means the command that produced it failed.
   one-time action); orders a model's quality checks with the keyboard, which a new machine then
   offers in that order; and the API refuses an inspector's checklist, update, link, delete and
   one-time action, while an admin deletes a machine nobody started a check on.
+- **Icons.** `app/src/homeScreen.test.ts`: the manifest is named after the app, every icon exists
+  in the size it claims, all three pages link them, and each has its anonymous route;
+  `e2e/auth-shell.spec.ts` fetches the manifest and every icon without a session.
 - **Assembly instruction printing.** Unit (`app/src/features/print/assembly/model.test.ts`): the
   revision, "Uncontrolled when printed" and the print date in the control line, the notice and
   the footer; the cover's fields; a draft's marker; every step's content; an extract keeping the
@@ -1655,6 +1658,18 @@ swoosh cut from it. To change the logo, replace the PNG and keep the file name.
 `modig-logo-dark.png` is the same logo with the black wordmark made white, for the dark theme;
 replace it together with the logo.
 
+**Icons.** A browser tab shows the swoosh (`favicon.png`, 64 px: the wordmark cannot be read at
+16 px). Saved to a phone's home screen (Safari: Share → _Add to Home Screen_; Chrome: ⋮ → _Add to
+Home screen_), the shortcut is the whole logo on a white tile, named "Modig": iOS takes
+`apple-touch-icon.png` (180 px), Android the icons of `manifest.json` (`icon-192.png`,
+`icon-512.png`, and `icon-maskable-512.png` with the logo smaller, inside the circle Android may
+crop to). All four are the logo centred on white, 86 % of the tile wide (72 % for the maskable
+one); remake them when the logo changes. The manifest says `"display": "browser"`: the shortcut
+opens the site in the browser as a bookmark does, so signing in with Microsoft and the print tabs
+work as they do there. The pages before sign-in link the same icons, and the files are served
+without a session (a browser fetches a manifest and its icons without one). A phone keeps the
+icon it saved: after a change, remove the shortcut and add it again.
+
 ## Storage layout
 
 One storage account. Each document is a JSON blob, saved with ETag concurrency (`If-Match`): a
@@ -1732,7 +1747,7 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
   `403` with "You don't have access to Final Inspection yet…". The app bundle (no data) can be
   loaded by any signed-in Microsoft account. The only anonymous paths are `/login.html`,
   `/forbidden.html`, `/login-assets/auth.js`, `/login-assets/auth.css`, `/theme.js`, the two
-  logos and the favicon, each with its own exact route: an anonymous wildcard such as
+  logos, the favicon, the home screen icons and `/manifest.json`, each with its own exact route: an anonymous wildcard such as
   `/login-assets/*` can be escaped with an encoded `../`. Without a session you are redirected to
   `/login.html`.
 - The pre-login pages and the app ask `/api/me`. With a role you go into the app; without one you
