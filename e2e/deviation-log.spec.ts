@@ -124,36 +124,58 @@ async function withDeviation(
   };
 }
 
-test('the sidebar has Deviations under Final inspection and Quality check, for everyone', async ({
+test('the sidebar has one Deviations, for everyone; its tabs are the quality checks’ and the final inspections’ logs', async ({
   page,
   context,
 }) => {
   await signIn(context, INSPECTOR, ['inspector']);
-  await page.goto('/deviations');
-  await expect(page).toHaveURL(/\/deviations\/final$/);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Final inspection deviations' }),
-  ).toBeVisible();
-  const finalLink = navGroup(page, 'Final inspection').getByRole('link', { name: 'Deviations' });
-  const qualityLink = navGroup(page, 'Quality check').getByRole('link', { name: 'Deviations' });
-  await expect(navGroup(page, 'Final inspection').getByRole('link')).toHaveText([
+  // One entry under Checks; the first visit opens the quality checks' log.
+  await page.goto('/');
+  await expect(navGroup(page, 'Checks').getByRole('link')).toHaveText([
+    'Quality checks',
     'Inspections',
     'Deviations',
   ]);
-  await expect(navGroup(page, 'Quality check').getByRole('link')).toHaveText([
-    'Quality checks',
-    'Deviations',
-  ]);
-  await expect(finalLink).toHaveAttribute('aria-current', 'page');
-  await expect(qualityLink).not.toHaveAttribute('aria-current');
-
-  await qualityLink.click();
+  const navLink = mainNav(page).getByRole('link', { name: 'Deviations' });
+  await expect(navLink).toHaveCount(1);
+  await expect(navLink).toHaveAttribute('href', '/deviations');
+  await navLink.click();
   await expect(page).toHaveURL(/\/deviations\/quality$/);
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Quality check deviations' }),
-  ).toBeVisible();
-  await expect(qualityLink).toHaveAttribute('aria-current', 'page');
-  await expect(finalLink).not.toHaveAttribute('aria-current');
+  await expect(page.getByRole('heading', { level: 1, name: 'Deviations' })).toBeVisible();
+  await expect(navLink).toHaveAttribute('aria-current', 'page');
+
+  const tabs = page.getByRole('navigation', { name: 'Deviations of' });
+  await expect(tabs.getByRole('link')).toHaveText(['Quality check', 'Final inspection']);
+  const qualityTab = tabs.getByRole('link', { name: 'Quality check' });
+  const finalTab = tabs.getByRole('link', { name: 'Final inspection' });
+  await expect(qualityTab).toHaveAttribute('aria-current', 'page');
+  await expect(finalTab).not.toHaveAttribute('aria-current');
+  await expect(page.getByRole('main')).toContainText('found in quality checks');
+
+  // A tab has its own address; the sidebar's entry stays the current one.
+  await finalTab.click();
+  await expect(page).toHaveURL(/\/deviations\/final$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Deviations' })).toBeVisible();
+  await expect(finalTab).toHaveAttribute('aria-current', 'page');
+  await expect(qualityTab).not.toHaveAttribute('aria-current');
+  await expect(navLink).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main')).toContainText('found in final inspections');
+
+  // What is typed or picked follows to the other tab.
+  await page.goto('/deviations/final?status=closed&q=decal');
+  await expect(tabs.getByRole('link', { name: 'Quality check' })).toHaveAttribute(
+    'href',
+    '/deviations/quality?status=closed&q=decal',
+  );
+
+  // The entry opens the tab used last, with whatever the address asks for.
+  await page.goto('/deviations?status=closed');
+  await expect(page).toHaveURL(/\/deviations\/final\?status=closed$/);
+  await tabs.getByRole('link', { name: 'Quality check' }).click();
+  await expect(page).toHaveURL(/\/deviations\/quality\?status=closed$/);
+  await page.goto('/');
+  await mainNav(page).getByRole('link', { name: 'Deviations' }).click();
+  await expect(page).toHaveURL(/\/deviations\/quality$/);
 });
 
 test('an inspector closes a quality check’s deviation from its log, sees it on the Deviations tab and reopens it', async ({

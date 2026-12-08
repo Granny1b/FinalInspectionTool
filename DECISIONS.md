@@ -4506,3 +4506,166 @@ down UI element."
   column's label; the box and its arrow say what it is. On a tablet and a phone, where it is the
   only label, it shows as before, and on a desktop when the keyboard reaches it.
 - **Not the quality checks' cards or the extra findings' fields**: those were boxes already.
+
+## Three roles: inspector, contributor, admin; publish requests; Compare (2026-12-08)
+
+The user: "I want inspector to basically be the same… Contributor (the new role)… can create
+instructions, add pictures etc, but when they try to publish its more of a request to publish and
+it gets signed off by an admin. They also get flags for fault and can fix wrong instructions.
+Admin role – can add more people and assign them any role, can delete templates, instructions,
+inspections etc." Then, signing the plan off: "Please add the side by side view as well… Also the
+possibility to side by side check revisions. Make it a new element in the left panel as well."
+
+- **A ladder, not a set of permissions.** `ROLES = ['inspector', 'contributor', 'admin']` in
+  ascending order, and `hasRole(roles, needed)` is "holds a role at or above it"
+  (`shared/src/roles.ts`). Every function already named the role it needs (`endpoint({ role })`),
+  so a new rung in the middle is one word per endpoint and nothing else to keep in step. The
+  people list, the SWA invitation role and `/api/me` take `contributor` as they take the other
+  two.
+- **What a contributor may do** (signed off by the user): write all three kinds of document
+  (assembly instructions, quality checks, final inspection checklists), pictures and guides
+  included; make a quality check or an assembly instruction, and import one; see the change
+  requests and mark them fixed or reopen them; read the publish requests and compare versions.
+- **What stays with admins**, beyond what the user listed (people, every delete): publishing;
+  everything that takes effect without a revision, since nothing would sign it off: making a
+  machine template, its name, model and picture (saved straight into what machines get), a new
+  machine model, the order of quality checks, a machine's own checklist; and reopening an
+  inspection and Insights, as before. The API refuses each with a 403 that says so; the pages
+  show the read-only view or leave the control out.
+- **A contributor's Publish is a request** (`shared/src/publishRequests.ts`,
+  `api/src/functions/publish-requests.ts`). One request per document at most, stored beside its
+  draft (`templates/{id}/publish-request.json`), so it is deleted with the document and needs no
+  index. `pending` until an admin publishes the draft (the request is then deleted and the
+  revision records `requestedBy`) or sends it back (`returned`, with a required comment and who
+  and when). Asking again replaces a returned one.
+- **The request follows the draft; it does not freeze it** (the user's choice). The draft stays
+  editable while it waits, by anyone who writes, and the admin publishes what they see: publish
+  is still guarded by the draft's ETag, so a draft edited while the admin was reading is refused
+  and shown again rather than published unseen. A snapshot per request would have meant a second
+  copy of every document and a merge when the two drifted.
+- **A request needs a complete draft with something new.** It is checked as publishing is
+  (`validateForPublish`, the same problem list in the dialog) and refused when the draft equals
+  the latest revision, so an admin is never asked to sign off something that cannot be
+  published.
+- **Anyone who writes may withdraw a request**, not only the one who asked: drafts are shared,
+  and a colleague who goes on editing should be able to take it out of the admin's queue.
+- **No email.** The app sends none anywhere; the sidebar's count is the notice, as for change
+  requests. For an admin it counts the requests to answer, for a contributor their own that were
+  sent back (what waits _for them_).
+- **A flag marked fixed stays a manual step** (the user's choice): a contributor's fix is not
+  live until an admin publishes it, so the request is marked fixed by a person who knows it is.
+  Deleting a flag stays with admins.
+- **Routes folded into registrations that existed.** Four new routes would have made 40
+  `app.http()` registrations, the number that troubles SWA. The three that act on one document
+  live under publish (`templates/{id}/publish/{step?}`: none publishes, `request` asks or
+  withdraws, `return` sends back) and the two reads share `publish-requests/{view?}`: 37 in all.
+- **Compare is a diff of two documents by identity** (`shared/src/templateDiff.ts`). Sections and
+  rows are matched by their stable ids, so a row that moved and was reworded is one changed row.
+  "Moved" is what is left outside the longest run of rows that kept their order, so moving one
+  row past ten marks one row, not eleven. Removed rows are placed after the row they followed.
+  Text differs word by word (LCS); lists (references, part numbers, bolts, documents) entry by
+  entry; pictures by image id, with "marked up" told apart from "replaced". It is pure and in
+  `shared`, tested without a browser; the page (`app/src/features/compare`) only draws it.
+- **Two columns, older left and newer right, a row to a line**, so the eye compares across. Only
+  what changed is shown until asked, with a count of what is left out: a 90-row checklist with
+  two changes is two lines. Stacked on a phone, each side labelled with its version.
+- **One page for both uses**: `/compare/{id}?from=n&to=n|draft`. Without the query it opens on
+  what would be published, or on the two latest revisions when the draft has nothing new
+  (`comparedVersions`). The address is the state, so a comparison can be linked: Publish
+  requests links to "latest → draft", the editor's history and menu to the document.
+- **Sign-off happens where the changes are shown.** On the Compare page, with the draft on the
+  right and a request waiting, an admin has Publish and Send back; publishing there needs no
+  detour through the editor, and then shows the new revision beside the one before it. The
+  editor has the same banner, for an admin who would rather read the document whole.
+- **The sidebar: "Review"** (contributors and admins): Change requests, Publish requests,
+  Compare. "Admin" keeps Insights and Settings. Change requests moved out of Admin because it is
+  no longer an admin's page.
+- **Tests.** `shared/src/roles.test.ts`, `templateDiff.test.ts`; the endpoints
+  (`api/src/functions/publish-requests.test.ts`, and the role tables of `templates.test.ts` and
+  `change-requests.test.ts`); the page's models (`app/src/features/compare/*.test.ts`); and end
+  to end (`e2e/publish-requests.spec.ts`): a contributor edits, cannot publish or delete, asks;
+  an admin sees the count, compares, publishes; a request sent back and asked again; two
+  revisions side by side; an inspector has neither the pages nor the API.
+
+## One Deviations with two tabs; assembly instructions on paper (2026-12-08)
+
+The user: "Can we place "Deviations" from both quality check and final inspection under one
+single left panel called deviations but it has a tab inside for quality check and final
+inspection?" and "add print function on instructions… the entire instruction or different
+sections from it, like first section or third etc. The printed version should state clearly its
+revision and that its uncontrolled when printed. I want a printer preview as well from where we
+create instructions."
+
+**Deviations**
+
+- **One entry, two tabs, still two logs.** The sidebar has a single Deviations; its page has the
+  tabs Quality check and Final inspection. Each tab keeps its own address (`/deviations/quality`,
+  `/deviations/final`), so every link, the CSV export and the printout work as before, and the
+  two kinds are still never mixed in one list. The tabs are links (`TabLinks`, taken out of the
+  machine template's header, which uses the same component now), not buttons with hidden state.
+- **`/deviations` opens the tab used last** (`localStorage`, per device), Quality check the first
+  time: the sidebar's order. Someone who follows up final inspections lands there every time
+  without the app having to know who does what.
+- **Switching tabs keeps the filters** (status, model, machine, responsible, category, search):
+  they mean the same in both logs. A machine or category the other log has nothing for gives its
+  ordinary "nothing matches" with Clear filters.
+- **The sidebar's two groups became one, "Checks"**: Quality checks, Inspections, Deviations.
+  With Deviations shared, "Quality check" and "Final inspection" would each have held a single
+  link beside a Deviations that belongs to neither. Our call, not asked for; it also makes an
+  admin's menu fit a 900 px high window with less scrolling.
+- **The page is called "Deviations"**; the tab says which. Printouts and CSV files keep "Quality
+  check deviations" and "Final inspection deviations": on paper there are no tabs.
+
+**Printing an assembly instruction**
+
+- **The existing print route**, `/templates/{id}/print`: contributors and admins get the draft
+  (the editor's Print preview), everyone gets a revision with `?revision=n`, inspectors the
+  latest without it. The reading page links to the revision it shows, so an admin printing from
+  there prints what is published, not the draft.
+- **"Sections" are tasks, chosen by number**: `?tasks=1,3`, ticked in a dialog from the toolbar
+  (a model has up to a few dozen tasks; a row of toggles would not fit). All ticked, or none
+  that exist, is the entire instruction and the plain address. An extract keeps the tasks'
+  numbers: renumbering would make "3.2" on paper a different step from "3.2" on the screen.
+- **Revision and "Uncontrolled when printed" in three places**: framed on the cover with what
+  it means in a sentence, framed over the first task (so a single task printed without the
+  cover still says it), and in the footer of every page beside "Page X of Y". The print date is
+  with them: "is Rev 3 still the latest?" can only be answered knowing when the copy was made.
+  The footer is one line: the name is cut at 48 characters to keep it so.
+- **A draft can be printed, and says so everywhere** ("Draft – Rev 4", "DRAFT – NOT PUBLISHED",
+  "Do not build from it."). The user asked for the preview where instructions are written;
+  refusing to print a draft would only send people to screenshots without any marking.
+- **The cover is optional** (`?cover=0`): one task for the bench is one page, not two.
+- **Laid out as a quality check's instructions** (the same CSS and unsplittable blocks: a task's
+  title with its first step, a step's text with its first pictures, then each further pair of
+  pictures). Steps flow on; a task does not start a new page, as thirty short tasks would be
+  thirty mostly empty pages.
+- **Not done:** printing the instruction bound to one machine with its sign-offs; a Word export;
+  a per-task Print link on the reading page (the preview's task list covers it).
+- **Tests.** `app/src/features/print/assembly/model.test.ts`,
+  `app/src/features/deviationLog/lastLog.test.ts`; end to end `e2e/assembly-print.spec.ts`
+  (real PDFs read back: footer on every page, extract, no cover, draft, inspector) and the
+  sidebar and tab tests in `e2e/deviation-log.spec.ts` and
+  `e2e/quality-check-inspections.spec.ts`.
+
+## The logo on a phone's home screen (2026-12-08)
+
+The user: "Please also add the Modig logo favicon as well. I want that logo even when you save
+the site as a shortcut on your phone if thats possible."
+
+- **It is possible, with two things a phone looks for**: an `apple-touch-icon` (iOS) and a web
+  manifest with icons (Android). Without them iOS made the shortcut from a screenshot of the page
+  and Android from the 64 px favicon. Both are linked from the app and from the two pages shown
+  before sign-in, since the shortcut may be saved from the sign-in page.
+- **The whole logo on a white tile for the home screen, the swoosh for the tab.** The tab's icon
+  already was the swoosh cut from the logo and stays: at 16 px the wordmark is a grey smear. On a
+  home screen the tile is large enough for "MODIG" to be read, and the user asked for "that
+  logo". White, because iOS paints a transparent icon black and the logo's wordmark is black.
+  A maskable copy with the logo smaller keeps it whole in Android's round and squircle crops.
+- **`"display": "browser"`, not an installed app.** The user asked for the logo on a shortcut.
+  A standalone app window would also change how the Microsoft sign-in redirect and the print
+  tabs behave, untested on the workshop's tablets; it is one word in `manifest.json` if wanted.
+- **Served without a session**, each by its exact route as the favicon: browsers fetch a manifest
+  and its icons without cookies, and a 302 to the sign-in page would leave the shortcut with a
+  generic icon.
+- **The icons are files, not a build step** (`app/public`): four PNGs made once from
+  `modig-logo.png`; their proportions are in the README for when the logo changes.

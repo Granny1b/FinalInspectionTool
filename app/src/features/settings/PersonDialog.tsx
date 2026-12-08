@@ -213,14 +213,14 @@ type RoleChoiceProps = {
   locked: string | null;
 };
 
-/** The two roles as radio cards, each with what it allows. */
+/** The roles as radio cards, each with what it allows, the least first. */
 function RoleChoice({ value, onChange, locked }: RoleChoiceProps) {
   const name = useId();
   const hintId = useId();
   return (
     <fieldset aria-describedby={locked ? hintId : undefined}>
       <legend className="text-sm font-medium text-ink-800">Role</legend>
-      <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+      <div className="mt-1.5 grid gap-2">
         {ROLES.map((role) => (
           <label
             key={role}

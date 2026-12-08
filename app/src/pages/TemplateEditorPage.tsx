@@ -1,4 +1,4 @@
-import { APP_NAME, finalInspectionTitle, hasRole } from '@modig/shared';
+import { APP_NAME, finalInspectionTitle } from '@modig/shared';
 import { FileClock } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router';
@@ -28,19 +28,21 @@ import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateEditor } from '../features/templates/TemplateEditor';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { errorMessage, isMissing } from '../lib/api';
-import { useCurrentUser } from '../lib/useMe';
+import { useAccess } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
 /**
  * /templates/:id/overview — a machine template's landing page: admins edit its name, model and
- * picture; everyone else sees them. /templates/:id — its final inspection: admins edit the draft;
- * everyone else sees the latest published revision. A quality check's or an instruction's id
- * leads to its own page.
+ * picture; everyone else sees them. /templates/:id — its final inspection: contributors and
+ * admins edit the draft; inspectors see the latest published revision. A quality check's or an
+ * instruction's id leads to its own page.
  */
 export function TemplateEditorPage({ part = 'checklist' }: { part?: 'overview' | 'checklist' }) {
   const { id = '' } = useParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
-  return isAdmin ? (
+  const { isAdmin, canWrite } = useAccess();
+  // The template itself (its name, model and picture) is in effect as it is saved: an admin's.
+  // Its final inspection is a draft that contributors write too.
+  return (part === 'overview' ? isAdmin : canWrite) ? (
     <DraftEditor id={id} kind="final" part={part} />
   ) : (
     <LatestRevision id={id} part={part} />
@@ -48,7 +50,7 @@ export function TemplateEditorPage({ part = 'checklist' }: { part?: 'overview' |
 }
 
 /**
- * The editor of a template's draft (admins), once loaded. `kind` is what the address is for: a
+ * The editor of a template's draft (contributors and admins), once loaded. `kind` is what the address is for: a
  * machine template at /templates/:id, a quality check under its machine template (`parentId`).
  * Anything else is sent to its own address.
  */
@@ -110,7 +112,7 @@ export function DraftEditor({
   );
 }
 
-/** Inspectors work from published revisions only; drafts are the admins' business. */
+/** Inspectors work from published revisions only; drafts are for those who write them. */
 function LatestRevision({ id, part }: { id: string; part: 'overview' | 'checklist' }) {
   const templates = useTemplates();
   const settings = useSettings();

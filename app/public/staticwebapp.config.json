@@ -15,6 +15,11 @@
     { "route": "/modig-logo.png", "allowedRoles": ["anonymous"] },
     { "route": "/modig-logo-dark.png", "allowedRoles": ["anonymous"] },
     { "route": "/favicon.png", "allowedRoles": ["anonymous"] },
+    { "route": "/apple-touch-icon.png", "allowedRoles": ["anonymous"] },
+    { "route": "/icon-192.png", "allowedRoles": ["anonymous"] },
+    { "route": "/icon-512.png", "allowedRoles": ["anonymous"] },
+    { "route": "/icon-maskable-512.png", "allowedRoles": ["anonymous"] },
+    { "route": "/manifest.json", "allowedRoles": ["anonymous"] },
     {
       "route": "/assets/*",
       "allowedRoles": ["authenticated"],

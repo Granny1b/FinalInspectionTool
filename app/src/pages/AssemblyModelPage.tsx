@@ -39,7 +39,7 @@ const QUERY = 'q';
  * instructions as a list, a row each, each opening to be read. Where the Instructions page's
  * machines lead. A machine may have thirty of them, so they are listed by name down one column
  * and searched by name and by task; the search is kept in the address (`?q=`), so coming back
- * from an instruction finds the list as it was left. Admins go on to where they are written, on
+ * from an instruction finds the list as it was left. Those who write them go on to where they are written, on
  * the Assembly tab of the model's machine template.
  */
 export function AssemblyModelPage() {
@@ -50,7 +50,7 @@ export function AssemblyModelPage() {
   // Replaced, not pushed: Back leaves the page rather than undoing the search a letter at a time.
   const setQuery = (next: string) =>
     setParams(next ? { [QUERY]: next } : {}, { replace: true, flushSync: true });
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const templates = useTemplates();
   const settings = useSettings();
   const models = settings.data?.machineModels;
@@ -71,9 +71,9 @@ export function AssemblyModelPage() {
     );
   }
   const back = <BackLink to="/assembly" label="Assembly instructions" />;
-  // Admins write them under the model's machine template, if it has one.
+  // They are written under the model's machine template, if it has one.
   const template = machine?.templateId ?? machineTemplateOf(templates.data, modelCode)?.id;
-  const edit = isAdmin && (
+  const edit = canWrite && (
     <ButtonLink to={template ? templateAssemblyHref(template) : '/templates'} variant="secondary">
       <Pencil size={16} aria-hidden="true" />
       {template ? 'Write or edit in Templates' : 'Set up its machine template to edit'}
@@ -90,12 +90,12 @@ export function AssemblyModelPage() {
             icon={Wrench}
             title={`No assembly instructions for ${name}`}
             hint={
-              isAdmin && template
+              canWrite && template
                 ? 'None is published for this machine yet. They are written, and published, on its template’s Assembly tab.'
                 : 'None is published for this machine yet, or the link is wrong.'
             }
             action={
-              (isAdmin && template && edit) || (
+              (canWrite && template && edit) || (
                 <ButtonLink to="/assembly" variant="secondary">
                   <ArrowLeft size={16} aria-hidden="true" />
                   Back to assembly instructions

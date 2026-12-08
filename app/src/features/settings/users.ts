@@ -8,10 +8,19 @@ import { PersonSchema, type PeopleInput, type Person, type Role } from '@modig/s
 export type PersonInput = PeopleInput['people'][number];
 
 export const ROLE_LABELS: Record<Role, { name: string; summary: string }> = {
-  inspector: { name: 'Inspector', summary: 'Creates inspections and fills them in.' },
+  inspector: {
+    name: 'Inspector',
+    summary: 'Builds and checks machines: fills in inspections, signs steps and flags faults.',
+  },
+  contributor: {
+    name: 'Contributor',
+    summary:
+      'Everything an inspector does, plus writing instructions and checklists, and fixing flagged faults. An admin publishes what they write.',
+  },
   admin: {
     name: 'Admin',
-    summary: 'Everything an inspector does, plus templates, insights and settings.',
+    summary:
+      'Everything a contributor does, plus publishing, deleting, insights, settings and who has access.',
   },
 };
 
@@ -100,9 +109,10 @@ export function checkPerson(
     : { person: null, errors };
 }
 
-/** "an inspector", "an admin". */
+/** "an inspector", "a contributor", "an admin". */
 function withArticle(role: Role): string {
-  return `an ${ROLE_LABELS[role].name.toLowerCase()}`;
+  const name = ROLE_LABELS[role].name.toLowerCase();
+  return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
 }
 
 /**

@@ -31,7 +31,7 @@ import { modelName, useSettings } from '../lib/useSettings';
 export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean }) {
   const { id = '', qcId, revision: param = '' } = useParams();
   const templateId = qcId ?? id;
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const number = parseRevision(param);
   const revision = useTemplateRevision(templateId, number);
   const templates = useTemplates();
@@ -93,12 +93,13 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
         top={
           <BackLink
             to={assemblyHref(templateId)}
-            label={isAdmin ? 'Back to the editor' : 'Back to the instruction'}
+            label={canWrite ? 'Back to the editor' : 'Back to the instruction'}
           />
         }
         title={revision.data.name || 'Untitled assembly instruction'}
         description={`${model} · ${description}`}
         badges={badges}
+        printHref={templatePrintHref(templateId, number)}
       />
     );
   }

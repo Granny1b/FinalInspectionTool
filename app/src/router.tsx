@@ -101,8 +101,15 @@ export const router = createBrowserRouter([
           return { element: <ChecklistEditPage kind="quality" /> };
         },
       },
-      // The deviation log of each kind, for everyone; keyed, so switching starts afresh.
-      { path: 'deviations', element: <Navigate to="/deviations/final" replace /> },
+      // The Deviations page, for everyone: a tab to each kind of check, each with an address of its
+      // own; the menu's entry opens the one that was open last. Keyed, so switching starts afresh.
+      {
+        path: 'deviations',
+        lazy: async () => {
+          const { LastDeviationLog } = await import('./pages/DeviationLogPage');
+          return { element: <LastDeviationLog /> };
+        },
+      },
       {
         path: 'deviations/final',
         lazy: async () => {
@@ -124,7 +131,8 @@ export const router = createBrowserRouter([
           return { element: <TemplatesPage /> };
         },
       },
-      // Admins get the editor, inspectors the latest published revision (decided in the page).
+      // Contributors and admins get the editor, inspectors the latest published revision (decided
+      // in the page).
       // A machine template: its landing page (model, name, picture), then what is kept under it.
       {
         path: 'templates/:id/overview',
@@ -226,10 +234,11 @@ export const router = createBrowserRouter([
           return { element: <TemplateRevisionPage key="assembly" assembly /> };
         },
       },
+      // For those who write the documents: contributors and admins.
       {
-        element: <RequireRole role="admin" />,
+        element: <RequireRole role="contributor" />,
         children: [
-          // Steps of assembly instructions flagged for change: the admins' tickets.
+          // Steps and rows flagged as wrong: the tickets of those who fix the documents.
           {
             path: 'change-requests',
             lazy: async () => {
@@ -237,6 +246,36 @@ export const router = createBrowserRouter([
               return { element: <ChangeRequestsPage /> };
             },
           },
+          // Drafts a contributor asked to have published, for an admin to sign off.
+          {
+            path: 'publish-requests',
+            lazy: async () => {
+              const { PublishRequestsPage } = await import('./pages/PublishRequestsPage');
+              return { element: <PublishRequestsPage /> };
+            },
+          },
+          // Two versions of a document side by side, across the whole window.
+          {
+            path: 'compare',
+            handle: WIDE_PAGE,
+            lazy: async () => {
+              const { ComparePage } = await import('./pages/ComparePage');
+              return { element: <ComparePage /> };
+            },
+          },
+          {
+            path: 'compare/:id',
+            handle: WIDE_PAGE,
+            lazy: async () => {
+              const { ComparePage } = await import('./pages/ComparePage');
+              return { element: <ComparePage /> };
+            },
+          },
+        ],
+      },
+      {
+        element: <RequireRole role="admin" />,
+        children: [
           {
             path: 'insights',
             lazy: async () => {

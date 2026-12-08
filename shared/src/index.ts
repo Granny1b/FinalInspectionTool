@@ -17,3 +17,5 @@ export * from './checklistMerge';
 export * from './machines';
 export * from './machineAssembly';
 export * from './changeRequests';
+export * from './publishRequests';
+export * from './templateDiff';

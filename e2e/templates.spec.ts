@@ -807,7 +807,7 @@ test.describe('an admin', () => {
       // The final inspection's own menu exports it; the template is deleted from its Overview.
       await openEditor(page, published);
       await page.getByRole('button', { name: 'Final inspection actions' }).click();
-      await expect(page.getByRole('menuitem')).toHaveText(['Export JSON']);
+      await expect(page.getByRole('menuitem')).toHaveText(['Export JSON', 'Compare versions']);
       await page.keyboard.press('Escape');
       await openOverview(page, published);
       const menu = page.getByRole('button', { name: 'Template actions' });

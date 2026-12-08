@@ -1,4 +1,4 @@
-import { APP_NAME, compareQualityChecks, hasRole, type QualityCheckExport } from '@modig/shared';
+import { APP_NAME, compareQualityChecks, type QualityCheckExport } from '@modig/shared';
 import { FileUp, Plus, ShieldCheck } from 'lucide-react';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -18,16 +18,16 @@ import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { TemplateFileError } from '../features/templates/transfer';
 import { errorMessage, isConflict } from '../lib/api';
-import { useCurrentUser } from '../lib/useMe';
+import { useAccess } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
 /**
  * /templates/:id/quality-checks — a machine template's Quality checks tab: its quality checks as
- * cards, and for admins New quality check and Import JSON.
+ * cards, and for those who write them New quality check and Import JSON. Admins set their order.
  */
 export function QualityChecksPage() {
   const { id = '' } = useParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const { isAdmin, canWrite } = useAccess();
   const templates = useTemplates();
   const settings = useSettings();
   const location = useLocation();
@@ -118,7 +118,7 @@ export function QualityChecksPage() {
 
       <TabIntro
         actions={
-          isAdmin && (
+          canWrite && (
             <>
               <input
                 ref={fileInputRef}
@@ -193,16 +193,16 @@ export function QualityChecksPage() {
             icon={ShieldCheck}
             title="No quality checks yet"
             hint={
-              isAdmin
+              canWrite
                 ? 'Write the first one, such as Pre start up, or import one exported as JSON.'
                 : 'They will be listed here once they are written.'
             }
-            action={isAdmin ? newButton : undefined}
+            action={canWrite ? newButton : undefined}
           />
         ) : (
           <QualityCheckCards
             checks={checks}
-            isAdmin={isAdmin}
+            canWrite={canWrite}
             onNew={() => setCreating(true)}
             onReorder={
               isAdmin && order.isSuccess && checks.length > 1

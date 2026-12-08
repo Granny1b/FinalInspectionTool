@@ -1,7 +1,7 @@
 /**
  * Change requests: a reader flags a step of an assembly instruction as wrong with a small form;
- * the admins see it under Admin → Change requests (with a count in the sidebar), open the step in
- * the editor and mark the request fixed. A row of a quality check is flagged the same way while
+ * those who write the documents (contributors and admins) see it under Review → Change requests
+ * (with a count in the sidebar), open the step in the editor and mark the request fixed. A row of a quality check is flagged the same way while
  * the check is being done.
  */
 import { InspectionSchema, newId, type Template } from '@modig/shared';
@@ -116,7 +116,7 @@ test('an inspector flags a step as wrong; an admin opens it and marks it fixed',
   await form.getByLabel('What is wrong?').fill(message);
   await form.getByRole('button', { name: 'Send to the admins' }).click();
   await expect(read.getByText('Sent to the admins. Thank you.')).toBeVisible();
-  // The list is the admins': neither the page nor the API is the inspector's.
+  // The list is for those who write: neither the page nor the API is the inspector's.
   expect((await read.request.get('/api/change-requests')).status()).toBe(403);
   await expect(
     read.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Change requests/ }),

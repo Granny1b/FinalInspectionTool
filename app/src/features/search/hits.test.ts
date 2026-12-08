@@ -95,7 +95,7 @@ const data = (overrides: Partial<SearchData> = {}): SearchData => ({
   ],
   instructions: [instruction],
   models: [{ code: 'HHV3', name: 'HHV 3' }],
-  isAdmin: false,
+  canWrite: false,
   onMachine: new Map(),
   ...overrides,
 });
@@ -172,7 +172,7 @@ describe('the search', () => {
 
   it('shows drafts never published to admins only', () => {
     expect(find('unfinished').total).toBe(0);
-    expect(titles('unfinished', { isAdmin: true })).toEqual([['instructions', ['Unfinished']]]);
+    expect(titles('unfinished', { canWrite: true })).toEqual([['instructions', ['Unfinished']]]);
   });
 
   it('needs every word, keeps the groups in their order, and finds nothing for nothing', () => {

@@ -331,6 +331,11 @@ export const TemplateSchema = z.object({
   sections: z.array(SectionSchema),
   /** Optional note written when a revision is published (shown in revision history). */
   changeNote: z.string().max(1000).optional(),
+  /**
+   * Published revisions only: the contributor who asked for it to be published, when an admin
+   * signed it off (`updatedBy` is then the admin). Left out when an admin published their own.
+   */
+  requestedBy: z.string().optional(),
   updatedAt: IsoDateTime,
   updatedBy: z.string(),
 });

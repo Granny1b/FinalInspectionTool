@@ -5,20 +5,25 @@
  * the same routes create, import, save and delete it. So is an assembly instruction
  * (`kind: 'assembly'`, for a machine model, which may have several).
  *
- *   GET    /api/templates         inspector  TemplateSummary[]
- *   POST   /api/templates         admin      CreateTemplateRequest | CreateQualityCheckRequest |
- *                                            CreateAssemblyRequest → 201 TemplateDetail + ETag
- *   POST   /api/templates/import  admin      ImportTemplateRequest | ImportQualityCheckRequest |
- *                                            ImportAssemblyRequest
- *                                            → 201 ImportTemplateResponse + ETag
- *   GET    /api/templates/{id}    admin      TemplateDetail + ETag
- *   PUT    /api/templates/{id}    admin      If-Match, TemplateDraftInput
- *                                            → SaveTemplateResponse + ETag
- *   DELETE /api/templates/{id}    admin      If-Match → 204 (a machine template's
- *                                            quality checks go with it)
+ *   GET    /api/templates         inspector    TemplateSummary[]
+ *   POST   /api/templates         contributor  CreateTemplateRequest | CreateQualityCheckRequest |
+ *                                              CreateAssemblyRequest → 201 TemplateDetail + ETag
+ *   POST   /api/templates/import  contributor  ImportTemplateRequest | ImportQualityCheckRequest |
+ *                                              ImportAssemblyRequest
+ *                                              → 201 ImportTemplateResponse + ETag
+ *   GET    /api/templates/{id}    contributor  TemplateDetail + ETag
+ *   PUT    /api/templates/{id}    contributor  If-Match, TemplateDraftInput
+ *                                              → SaveTemplateResponse + ETag
+ *   DELETE /api/templates/{id}    admin        If-Match → 204 (a machine template's
+ *                                              quality checks go with it)
  *   GET    /api/templates/{id}/quality-check-order  inspector  QualityCheckOrder (+ ETag once set)
  *   PUT    /api/templates/{id}/quality-check-order  admin      If-Match (If-None-Match: * the
  *                                                              first time), QualityCheckOrder
+ *
+ * Contributors write the documents: quality checks, assembly instructions and a machine
+ * template's final inspection, all as drafts that an admin publishes. What is in effect without
+ * being published stays the admins': a machine template itself (making one, its name, model and
+ * picture), a new machine model, the order of quality checks, and deleting.
  */
 import { app, type HttpRequest } from '@azure/functions';
 import {
@@ -27,6 +32,7 @@ import {
   checklistIds,
   CONTAINERS,
   CreateAnyTemplateRequestSchema,
+  hasRole,
   hasUnpublishedChanges,
   ImportAnyTemplateRequestSchema,
   newId,
@@ -50,11 +56,13 @@ import {
   type Template,
   type TemplateDetail,
 } from '@modig/shared';
+import type { User } from '../lib/auth';
 import {
   BadRequestError,
   ConflictError,
   endpoint,
   etagHeader,
+  ForbiddenError,
   idParam,
   json,
   NotFoundError,
@@ -88,8 +96,9 @@ export const listTemplates = endpoint({ role: 'inspector' }, async () =>
   json(200, await loadSummaries()),
 );
 
-export const createTemplate = endpoint({ role: 'admin' }, async (req, _context, user) => {
+export const createTemplate = endpoint({ role: 'contributor' }, async (req, _context, user) => {
   const body = await readJsonBody(req, CreateAnyTemplateRequestSchema);
+  checkMayCreate(body, user);
   let created: { draft: Template; etag: string };
   if (body.kind === 'assembly') {
     const { name, modelCode, newModel } = body;
@@ -136,8 +145,9 @@ export const createTemplate = endpoint({ role: 'admin' }, async (req, _context, 
  * otherwise every section and row gets a new one. Images this installation doesn't have are left
  * out, and the answer says how many.
  */
-export const importTemplate = endpoint({ role: 'admin' }, async (req, _context, user) => {
+export const importTemplate = endpoint({ role: 'contributor' }, async (req, _context, user) => {
   const body = await readJsonBody(req, ImportAnyTemplateRequestSchema);
+  checkMayCreate(body, user);
   if (body.kind === 'assembly') return importAssembly(body, user.email);
   if (body.kind === 'quality') return importQualityCheck(body, user.email);
   const { name, modelCode, newModel, file } = body;
@@ -235,14 +245,14 @@ async function importAssembly(body: ImportAssemblyRequest, by: string) {
   return json(201, imported, etagHeader(etag));
 }
 
-export const getTemplate = endpoint({ role: 'admin' }, async (req) => {
+export const getTemplate = endpoint({ role: 'contributor' }, async (req) => {
   const found = await loadDetail(idParam(req));
   if (!found) throw templateNotFound();
   return json(200, found.detail, etagHeader(found.etag));
 });
 
 /** Autosave of the draft. Only the editable fields come from the client; the rest is ours. */
-export const saveTemplate = endpoint({ role: 'admin' }, async (req, _context, user) => {
+export const saveTemplate = endpoint({ role: 'contributor' }, async (req, _context, user) => {
   const id = idParam(req);
   const ifMatch = requireIfMatch(req);
   const input = await readJsonBody(req, TemplateDraftInputSchema);
@@ -253,6 +263,19 @@ export const saveTemplate = endpoint({ role: 'admin' }, async (req, _context, us
   // Checked here as well as by the write, so a stale editor gets the 412, not a model error.
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
   const { kind, parentId } = current.draft;
+  // A machine template's name, model and picture are in effect as they are saved, without a
+  // publish: an admin's to change. Its checklist is a draft like any other.
+  if (
+    kind === 'final' &&
+    !hasRole(user.roles, 'admin') &&
+    (input.name !== current.draft.name ||
+      input.modelCode !== current.draft.modelCode ||
+      input.coverImageId !== current.draft.coverImageId)
+  ) {
+    throw new ForbiddenError(
+      'Only an admin can change a machine template’s name, model or picture.',
+    );
+  }
   // An unchanged model is not re-checked: a model removed from the settings later must not make
   // its template unsaveable. A quality check keeps its machine's model.
   if (kind === 'final' && input.modelCode !== current.draft.modelCode) {
@@ -293,7 +316,7 @@ export const saveTemplate = endpoint({ role: 'admin' }, async (req, _context, us
 });
 
 /**
- * Deletes the draft and every published revision; If-Match is the draft the admin is looking at,
+ * Deletes the draft and every published revision (admins); If-Match is the draft they look at,
  * so nobody's newer save is deleted unseen. A machine template's quality checks go with
  * it, after it (best effort: the machine's template is already gone). Inspections, their
  * deviation rows and all images stay.
@@ -373,6 +396,22 @@ function orderCondition(req: HttpRequest): { ifMatch: string } | { ifNoneMatch: 
     throw new BadRequestError('If-None-Match must be "*": it is only for saving the first order.');
   }
   return { ifNoneMatch: '*' };
+}
+
+/**
+ * What a contributor may make is a document under a machine template: a quality check or an
+ * assembly instruction for a model the settings already have. A machine template, and a machine
+ * model added along with a document, are in effect at once: an admin's to make.
+ */
+function checkMayCreate(
+  body: { kind?: 'final' | 'quality' | 'assembly' | undefined; newModel?: unknown },
+  user: User,
+): void {
+  if (hasRole(user.roles, 'admin')) return;
+  if (body.kind !== 'quality' && body.kind !== 'assembly') {
+    throw new ForbiddenError('Only an admin can make a machine template.');
+  }
+  if (body.newModel) throw new ForbiddenError('Only an admin can add a machine model.');
 }
 
 /** A quality check's front page with the title that follows from it ("Quality check – Pre start up"). */

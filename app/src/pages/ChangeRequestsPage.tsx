@@ -33,6 +33,7 @@ import {
 } from '../features/templates/queries';
 import { errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { useAccess } from '../lib/useMe';
 import { usePersonName } from '../lib/usePeople';
 import { modelName, useSettings } from '../lib/useSettings';
 
@@ -42,10 +43,10 @@ type Shown = 'open' | 'fixed' | 'all';
 const SHOWN_LABELS: Record<Shown, string> = { open: 'Open', fixed: 'Fixed', all: 'All' };
 
 /**
- * /change-requests (admins): the steps of assembly instructions that readers flagged as wrong,
- * and the rows of quality checks flagged while they were done. Each says which step or row, what
- * is wrong, who said so and when, and opens it in the editor; once the document is changed (and
- * published), it is marked fixed.
+ * /change-requests (contributors and admins): the steps of assembly instructions that readers
+ * flagged as wrong, and the rows of quality checks flagged while they were done. Each says which
+ * step or row, what is wrong, who said so and when, and opens it in the editor; once the document
+ * is changed (and published), it is marked fixed.
  */
 export function ChangeRequestsPage() {
   const requests = useChangeRequests();
@@ -233,6 +234,7 @@ function RequestCard({
 }) {
   const personName = usePersonName();
   const settings = useSettings();
+  const { isAdmin } = useAccess();
   const open = request.status === 'open';
   const quality = request.kind === 'quality';
   const templates = useTemplates();
@@ -347,10 +349,13 @@ function RequestCard({
               Reopen
             </Button>
           )}
-          <ActionMenu
-            label="Change request actions"
-            items={[{ label: 'Delete', icon: Trash2, danger: true, onSelect: onDelete }]}
-          />
+          {/* Deleting one for good is the admins'; marking it fixed keeps it. */}
+          {isAdmin && (
+            <ActionMenu
+              label="Change request actions"
+              items={[{ label: 'Delete', icon: Trash2, danger: true, onSelect: onDelete }]}
+            />
+          )}
         </div>
       </div>
     </li>

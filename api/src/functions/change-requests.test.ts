@@ -39,6 +39,7 @@ vi.mock('@azure/functions', async (importOriginal) => ({
 
 const sam = principal('sam.andersson@modig.se', ['inspector']);
 const admin = principal('boss@modig.se', ['admin']);
+const elin = principal('elin.berg@modig.se', ['contributor']);
 
 beforeAll(useTestStorage);
 beforeEach(async () => {
@@ -275,8 +276,8 @@ describe('flagging a row of a quality check', () => {
   });
 });
 
-describe('the admins’ list', () => {
-  it('is theirs only, open first, with the open count', async () => {
+describe('the list of those who write the instructions', () => {
+  it('is not the inspectors’; open first, with the open count', async () => {
     const { template, steps } = await instruction();
     await flag({ templateId: template.id, itemId: steps[0], message: 'First' });
     const second = ChangeRequestSchema.parse(
@@ -315,6 +316,24 @@ describe('the admins’ list', () => {
     );
     expect(reopened.fixedBy).toBeUndefined();
     expect(reopened.resolution).toBeUndefined();
+
+    // A contributor sees them and marks them fixed, as the one who fixes the instruction; deleting
+    // one is the admins'.
+    expect(
+      ChangeRequestListSchema.parse((await call(listChangeRequests, { who: elin })).jsonBody),
+    ).toHaveLength(2);
+    expect(
+      ChangeRequestSummarySchema.parse((await call(changeRequestSummary, { who: elin })).jsonBody),
+    ).toEqual({ open: 2 });
+    expect(
+      ChangeRequestSchema.parse(
+        (await call(updateChangeRequest, { ...fix, who: elin, body: { status: 'fixed' } }))
+          .jsonBody,
+      ),
+    ).toMatchObject({ status: 'fixed', fixedBy: 'elin.berg@modig.se' });
+    expect((await call(deleteChangeRequest, { ...fix, who: elin, method: 'DELETE' })).status).toBe(
+      403,
+    );
 
     expect((await call(deleteChangeRequest, { ...fix, method: 'DELETE' })).status).toBe(204);
     expect((await call(deleteChangeRequest, { ...fix, method: 'DELETE' })).status).toBe(404);

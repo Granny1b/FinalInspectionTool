@@ -25,10 +25,10 @@ import { useSettings } from '../lib/useSettings';
  * /assembly — the machines that have assembly instructions to read, laid out as the Templates
  * page: a list, or cards with the machines' pictures (the same choice, remembered). A machine
  * opens its instructions (`/assembly/models/:modelCode`). They are written under each model's
- * machine template (Templates → the model → Assembly), where admins go from here.
+ * machine template (Templates → the model → Assembly), where those who write them go from here.
  */
 export function AssemblyPage() {
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const templates = useTemplates();
   const settings = useSettings();
   const models = settings.data?.machineModels;
@@ -38,7 +38,7 @@ export function AssemblyPage() {
     [templates.data, models],
   );
 
-  const toTemplates = isAdmin && (
+  const toTemplates = canWrite && (
     <ButtonLink to="/templates" variant="secondary">
       <LayoutTemplate size={16} aria-hidden="true" />
       Write or edit in Templates
@@ -81,7 +81,7 @@ export function AssemblyPage() {
           icon={Wrench}
           title="No assembly instructions published yet"
           hint={
-            isAdmin
+            canWrite
               ? 'They are written under a machine’s template (the button above): Templates, the machine model, then its Assembly tab. Machines with published instructions are listed here.'
               : 'Machines will be listed here once their instructions are published.'
           }

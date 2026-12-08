@@ -14,6 +14,7 @@ import './functions/machine-assemblies';
 import './functions/machine-checks';
 import './functions/machines';
 import './functions/me';
+import './functions/publish-requests';
 import './functions/settings';
 import './functions/template-revisions';
 import './functions/templates';

@@ -16,10 +16,11 @@ Working now:
   earlier through Static Web Apps roles keep their access. A signed-in user who is neither on the
   list nor invited sees a "You don't have access yet" page. The API checks the role on every
   request.
-- **App shell.** A sidebar with _Machines_ first, then four groups: _Final inspection_
-  (Inspections and Deviations), _Quality check_ (Quality checks, the checks done on machines, and
-  Deviations), _Setup_ (Templates, where both are set up) and, for admins, _Admin_ (Insights and
-  Settings); a drawer on tablets. The app opens on the machines. Settings manages users and access, and admins edit the machine models, the
+- **App shell.** A sidebar with _Machines_ first, then its groups: _Assembly_ (Instructions),
+  _Checks_ (Quality checks, Inspections, and one Deviations for both, with a tab for each),
+  _Setup_ (Templates, where they are set up), for contributors and admins _Review_ (Change
+  requests, Publish requests, Compare) and, for admins, _Admin_ (Insights and Settings); a drawer
+  on tablets. The app opens on the machines. Settings manages users and access, and admins edit the machine models, the
   Responsible and deviation category lists, the default location and the company name and logo
   there (see [Settings](#settings)).
 - **Templates (phase 2).** The template list; a new template for a machine model that has none;
@@ -85,8 +86,8 @@ Added after the six phases:
   row a card with its pictures and large OK / NOK / N/A buttons, then finalise it. Insights counts
   them apart from final inspections, with a report of their own. See
   [Doing a quality check](#doing-a-quality-check).
-- **Deviation log.** _Deviations_ under Final inspection and under Quality check: every deviation
-  of that kind, by machine, open ones first, to be closed with what was done (and reopened),
+- **Deviation log.** One _Deviations_ in the sidebar, with a tab for quality checks and a tab for
+  final inspections: every deviation of that kind, by machine, open ones first, to be closed with what was done (and reopened),
   from the log or from the inspection's Deviations tab; a summary of what is open, closed and
   open for more than 30 days, filters and a CSV export. See [Deviation log](#deviation-log).
 - **Machine ID.** The machine as the ERP (Monitor) knows it, "Magellan#1", on final inspections
@@ -128,10 +129,11 @@ Added after the six phases:
   machine) can flag a step as wrong: a small flag on the step opens a short form for what should
   change. A row of a quality check is flagged the same way while the check is being done (the flag
   on the row's card, or `F`): for a row that is itself wrong, unclear or out of date, not for
-  what is wrong on the machine, which is a NOK. Admins find them under _Admin → Change requests_,
+  what is wrong on the machine, which is a NOK. Contributors and admins find them under _Review → Change requests_,
   with the number open in the sidebar: each names the instruction or quality check, the step or
   row, the machine it was flagged on and, for a row, the check it was flagged in; it opens the
-  step or row in the editor, and is marked fixed (with an optional note), reopened or deleted. A
+  step or row in the editor, and is marked fixed (with an optional note) or reopened; an admin
+  can also delete it. A
   search box finds requests, open and fixed alike, by what was wrong, what was done, the step or
   row, the document, machine, check number, person or date.
 
@@ -326,8 +328,10 @@ assembly instructions, its quality checks and its final inspection. The template
 a name, a machine model and a picture. It needs none of the three documents: a template made a
 minute ago and holding nothing is complete, and each document is added when it is written.
 
-Templates are for admins; inspectors see what is published under each, read-only. There is one
-template per machine model: **New template** offers the models that don't have one yet, and
+Machine templates are made, named and deleted by admins; contributors and admins write the
+documents under each (a contributor's are published by an admin, see
+[Contributors, publish requests and Compare](#contributors-publish-requests-and-compare));
+inspectors see what is published, read-only. There is one template per machine model: **New template** offers the models that don't have one yet, and
 **New machine model…** for a model launched since. Type its name; the code is suggested from it
 as in [Settings](#settings) (the capitals and digits of each word, e.g. RigiMill MG → RMMG, with
 a number added when that code is taken) and can be changed. The model is added to the machine
@@ -432,6 +436,45 @@ check has no undo: deleting a row there deletes its result when it is saved.
 
 Numbers (section 3, row 3.c) follow the position and change as rows move; each row keeps its
 identity, which is what later phases key results and statistics on.
+
+## Contributors, publish requests and Compare
+
+A **contributor** writes the documents an inspector works from, and an admin signs them off. In
+the editor a contributor has everything an admin has (rows, pictures, guides, undo, import,
+export) except two things: there is no Delete, and **Publish** is **Request publish**.
+
+- **Request publish** checks the draft as publishing does (the same problems are listed), takes
+  a note on what changed, and puts the draft in line for an admin. Nothing changes for anyone
+  else: machines and inspectors keep the latest published revision. The editor says _Waiting for
+  sign-off_; the draft can still be edited meanwhile, by anyone who writes, and the admin
+  publishes it as it is when they look. **Withdraw request** takes it back.
+- **Review → Publish requests** lists what waits (oldest first) and what was sent back, with a
+  count in the sidebar: for an admin the requests to answer, for a contributor their own that
+  came back. **Review changes** opens the draft beside the latest revision.
+- An admin answers on the Compare page or in the editor (the request is shown across both):
+  **Publish** publishes the draft as the next revision, with the contributor's note as the
+  change note (it can be reworded); the revision history then says who published it and who
+  requested it. **Send back** needs a comment on what must change; the contributor sees it on
+  the draft and on the list, changes the draft and asks again. A request is answered once: it is
+  gone when the draft is published (by any admin, from anywhere) or when it is withdrawn.
+- What stays with admins because it takes effect at once, without a revision: making or deleting
+  a machine template, its name, model and picture, a new machine model, the order of quality
+  checks, and a machine's own checklist.
+
+**Review → Compare** (`/compare`, contributors and admins) sets two versions of a document side
+by side: choose the document (grouped by machine model), then an older and a newer version. It
+opens on what would be published (the draft beside the latest revision), or on the two latest
+revisions when the draft has nothing new; any two revisions can be chosen, and "Nothing" on the
+left shows everything as new. Rows are matched by their identity, not their position, so a row
+that moved and was reworded is one changed row ("Moved: was 1.2"), not a removed and an added
+one. Removed text is struck through in red on the left, added text underlined in green on the
+right, word by word; added and removed rows and sections fill their own side; pictures show
+which were added, removed, replaced or re-marked. Only what changed is shown, with a count of
+what was left out, until **Show what did not change** is ticked. On a phone the two sides are
+stacked, each labelled with its version. The editor's **Compare** link (revision history) and
+**Compare versions** (its menu) open the same page for that document.
+
+Publish requests are in the app only: no email is sent.
 
 ## Quality checks
 
@@ -552,7 +595,7 @@ the deviation fields and photos, extra deviations, Finalise and Reopen, Delete a
   card gets a red bar. The _Deviations_ tab lists them as for an inspection, with extra deviations.
 - **A row that is itself wrong** (the limit, the reference, an old picture) is flagged for the
   admins with the small flag beside its text, or `F` on its card: a short form for what should
-  change, as on a step of an assembly instruction. It becomes a change request (_Admin → Change
+  change, as on a step of an assembly instruction. It becomes a change request (_Review → Change
   requests_) that names the row, the quality check, the machine and this check; the check itself
   is not changed, and the row keeps whatever status it has. On a finalised check too.
 - **Keys**, as on an inspection's checklist, on a focused card: `1`/`O`, `2`/`N`, `3`/`A`, `0`,
@@ -961,6 +1004,36 @@ while in progress) and "Page X of Y" bottom right, in Chrome and Edge.
 The PDF is named like `QC-2026-0004 Magellan#1 RigiMill MG – Pre start up – Quality check report`
 (`– Draft report`, `– Deviations`, `– Draft deviations`).
 
+### Printing an assembly instruction
+
+`/templates/{id}/print[?revision=n][&tasks=1,3][&cover=0]`, reached with **Print** where an
+instruction is read (the revision shown there) and **Print preview** where it is written (the
+draft). The preview's toolbar chooses what goes on paper:
+
+- **Print: All 12 tasks** opens the list of tasks to tick (Select all, Clear). The entire
+  instruction, or only the first task, or the third and the seventh. A task keeps its number in
+  an extract, so step 3.2 is step 3.2 on every printout.
+- **Cover page**, on to start with: the logo, the instruction's name, a framed
+  **UNCONTROLLED WHEN PRINTED · Rev 3** with what that means ("This copy is Rev 3, printed
+  2026-12-08. It is not updated when the instruction changes: check in the app that Rev 3 is
+  still the latest before working from it."), the machine model, revision, who published it and
+  when, its size, what was printed (the entire instruction, or "Tasks 1, 3 of 12 (an extract)")
+  and the tasks printed as contents.
+
+Then the tasks, each step as the app shows it: what to do and its time, the instructions, who
+does it, bolts, part numbers and assy, documents (a server path written out) and its pictures,
+two to a row with Right or Wrong and the caption. A step is never split over two pages.
+
+**Every page says what the copy is.** The page footer reads
+`HHV-3 24-Tools scheme · Rev 3 · Uncontrolled when printed · Printed 2026-12-08` (with
+`Tasks 1, 3 of 12` for an extract) beside "Page X of Y", and the same line is framed over the
+first task, also when the cover is left out. A draft says "Draft – Rev 4" in all three places,
+"DRAFT – NOT PUBLISHED" on the cover and over the first task, and "Do not build from it." The
+PDF's name is `HHV-3 24-Tools scheme – Rev 3 – Tasks 1, 3 of 12 – Assembly instruction`.
+
+The choices are kept in the address, so a printout can be linked or opened again as it was. The
+instruction bound to one machine (signed off step by step) is not printed from here.
+
 ### Reference images (appendix)
 
 **Include reference images** in the print toolbar (kept in the address as `appendix=1`) adds the
@@ -997,11 +1070,14 @@ logo has a white wordmark (`app/public/modig-logo-dark.png`).
 
 ## Deviation log
 
-For everyone signed in, inspectors and admins. _Deviations_ under Final inspection
-(`/deviations/final`) and under Quality check (`/deviations/quality`; `/deviations` leads to the
-first) list every deviation of that kind, NOK rows and extra deviations, with its follow-up: the
+For everyone signed in. One _Deviations_ in the sidebar (under Checks) opens a page with two
+tabs, **Quality check** (`/deviations/quality`) and **Final inspection** (`/deviations/final`).
+Each lists every deviation of that kind, NOK rows and extra deviations, with its follow-up: the
 overview the Excel deviation log gave, of what is still open and what has been closed, per machine
-and per responsible. The two kinds are never shown together.
+and per responsible. The two kinds are never shown together: a tab is a log of its own, with its
+own address, CSV and printout ("Quality check deviations", "Final inspection deviations").
+`/deviations` opens the tab used last on that device (Quality check the first time); switching
+tabs keeps the filters, so "closed, HHV 3" in one is "closed, HHV 3" in the other.
 
 - **Summary.** Open, Closed (with its share of all) and Open more than 30 days (in red when there
   are any), under every filter but the status. Under them, the open deviations per responsible as
@@ -1251,53 +1327,58 @@ Sweden, the signed-in person's name; an edit keeps an earlier close's date and n
 item id or an extra deviation's id, and anything else is a 404. A `503` after a follow-up means
 it was stored but the log's table could not be updated: sending the same request again is safe.
 
-| Method and route                              | Role      | What                                                                     |
-| --------------------------------------------- | --------- | ------------------------------------------------------------------------ |
-| `GET /api/me`                                 | inspector | Name, email and roles of the signed-in user                              |
-| `GET /api/settings`                           | inspector | Machine models, location, company name and logo, the pick lists, `ETag`  |
-| `PUT /api/settings`                           | admin     | Save every editable setting (`If-Match`)                                 |
-| `GET /api/users`                              | admin     | The people list (name, email, role, added by/when) and its `ETag`        |
-| `PUT /api/users`                              | admin     | Save the people list (`If-Match`, or `If-None-Match: *` for the first)   |
-| `GET /api/people`                             | inspector | Everyone's name by email, to show people by name                         |
-| `GET /api/templates`                          | inspector | All templates and quality checks (`kind`, `parentId`): latest revision   |
-| `POST /api/templates`                         | admin     | New template for a model without one or a new model; or a quality check  |
-| `GET /api/templates/{id}`                     | admin     | The draft, its revision history and its `ETag`                           |
-| `PUT /api/templates/{id}`                     | admin     | Save the draft (`If-Match`)                                              |
-| `DELETE /api/templates/{id}`                  | admin     | Delete draft and revisions (`If-Match`), a template's quality checks too |
-| `POST /api/templates/import`                  | admin     | New draft from a template file (model, name, new model) or quality check |
-| `POST /api/templates/{id}/publish`            | admin     | Publish the draft as the next revision (`If-Match`, change note)         |
-| `GET /api/templates/{id}/revisions/{n}`       | inspector | A published revision (cached by the browser: it never changes)           |
-| `GET /api/templates/{id}/quality-check-order` | inspector | The order of a model's quality checks (and its `ETag` once set)          |
-| `PUT /api/templates/{id}/quality-check-order` | admin     | A new order (`If-Match`, or `If-None-Match: *` the first time)           |
-| `GET /api/machines`                           | inspector | Every machine with its checks' and deviations' progress                  |
-| `POST /api/machines`                          | inspector | New machine with not-started copies of the templates ticked              |
-| `POST /api/machines/from-inspections`         | admin     | Machines for the inspections without one, and links them                 |
-| `GET /api/machines/{id}`                      | inspector | One machine, its checks in order (update available, changes) and `ETag`  |
-| `PUT /api/machines/{id}`                      | admin     | Its Machine ID and serial number (`If-Match`), onto its open checks      |
-| `DELETE /api/machines/{id}`                   | admin     | Delete it and its checks while none is started (`If-Match`; 409 after)   |
-| `POST /api/machines/{id}/checks`              | inspector | Another check, copied from its template's latest published revision      |
-| `GET /api/inspections`                        | inspector | All inspections and quality checks done (`kind`), newest number first    |
-| `POST /api/inspections`                       | inspector | New inspection, or quality check done, from a template's latest revision |
-| `GET /api/inspections/{id}`                   | inspector | One inspection and its `ETag`                                            |
-| `PUT /api/inspections/{id}`                   | inspector | Save front page, results and extra deviations (`If-Match`)               |
-| `DELETE /api/inspections/{id}`                | admin     | Delete it, its deviation rows, follow-ups and photos (`If-Match`)        |
-| `POST /api/inspections/{id}/finalise`         | inspector | Lock it once every row has a status (`If-Match`)                         |
-| `POST /api/inspections/{id}/reopen`           | admin     | Unlock a finalised inspection (`If-Match`)                               |
-| `GET /api/inspections/{id}/follow-ups`        | inspector | Its deviations' follow-ups by key (none yet: an empty map)               |
-| `PUT /api/inspections/{id}/follow-ups/{key}`  | inspector | Close, edit or reopen one of its deviations                              |
-| `POST /api/inspections/{id}/start`            | inspector | Start a machine's check: its number, front page from the machine         |
-| `PUT /api/inspections/{id}/checklist`         | admin     | A machine's check's own checklist (`If-Match`)                           |
-| `POST /api/inspections/{id}/template-update`  | admin     | Merge its template's newer revision into it (`If-Match`, choices)        |
-| `PUT /api/inspections/{id}/machine`           | admin     | Link it to a machine of its model, or unlink it (`If-Match`)             |
-| `GET /api/deviations`                         | inspector | The deviation log for `?kind&status&model&machine&resp&category&q`       |
-| `GET /api/deviations/photos`                  | inspector | Its deviations' photos, read from their inspections (same filters)       |
-| `GET /api/deviations/export.csv`              | inspector | The same deviations as a CSV file, the Excel log's columns               |
-| `GET /api/insights`                           | admin     | KPIs for `?kind&from&to&model&check&machine&includeInProgress`           |
-| `GET /api/insights/export.csv`                | admin     | The deviation rows under the same filters, as a CSV file                 |
-| `GET /api/insights/deviations`                | admin     | The same rows as JSON, for the printed report's deviation list           |
-| `POST /api/images/upload-url`                 | inspector | New image id and a 10-minute upload URL for it                           |
-| `GET /api/images/{id}/url`                    | inspector | A read URL for an image, valid 1 to 13 hours                             |
-| `POST /api/images/urls`                       | inspector | The read URLs of up to 500 images in one call                            |
+| Method and route                              | Role        | What                                                                          |
+| --------------------------------------------- | ----------- | ----------------------------------------------------------------------------- |
+| `GET /api/me`                                 | inspector   | Name, email and roles of the signed-in user                                   |
+| `GET /api/settings`                           | inspector   | Machine models, location, company name and logo, the pick lists, `ETag`       |
+| `PUT /api/settings`                           | admin       | Save every editable setting (`If-Match`)                                      |
+| `GET /api/users`                              | admin       | The people list (name, email, role, added by/when) and its `ETag`             |
+| `PUT /api/users`                              | admin       | Save the people list (`If-Match`, or `If-None-Match: *` for the first)        |
+| `GET /api/people`                             | inspector   | Everyone's name by email, to show people by name                              |
+| `GET /api/templates`                          | inspector   | All templates and quality checks (`kind`, `parentId`): latest revision        |
+| `POST /api/templates`                         | contributor | A quality check or assembly instruction; admins: a machine template too       |
+| `GET /api/templates/{id}`                     | contributor | The draft, its revision history, publish request and `ETag`                   |
+| `PUT /api/templates/{id}`                     | contributor | Save the draft (`If-Match`); a machine template's name, model, picture: admin |
+| `DELETE /api/templates/{id}`                  | admin       | Delete draft and revisions (`If-Match`), a template's quality checks too      |
+| `POST /api/templates/import`                  | contributor | New draft from a quality check or instruction file; admins: a template file   |
+| `POST /api/templates/{id}/publish`            | admin       | Publish the draft as the next revision (`If-Match`, change note)              |
+| `POST /api/templates/{id}/publish/request`    | contributor | Ask for the draft to be published (`If-Match`, `{ changeNote? }`)             |
+| `DELETE /api/templates/{id}/publish/request`  | contributor | Withdraw the request, or put away one that was sent back                      |
+| `POST /api/templates/{id}/publish/return`     | admin       | Send a waiting request back (`{ comment }`)                                   |
+| `GET /api/publish-requests`                   | contributor | Every request with its document: waiting first, then sent back                |
+| `GET /api/publish-requests/summary`           | contributor | `{ waiting }` for the sidebar: an admin's to answer, one's own sent back      |
+| `GET /api/templates/{id}/revisions/{n}`       | inspector   | A published revision (cached by the browser: it never changes)                |
+| `GET /api/templates/{id}/quality-check-order` | inspector   | The order of a model's quality checks (and its `ETag` once set)               |
+| `PUT /api/templates/{id}/quality-check-order` | admin       | A new order (`If-Match`, or `If-None-Match: *` the first time)                |
+| `GET /api/machines`                           | inspector   | Every machine with its checks' and deviations' progress                       |
+| `POST /api/machines`                          | inspector   | New machine with not-started copies of the templates ticked                   |
+| `POST /api/machines/from-inspections`         | admin       | Machines for the inspections without one, and links them                      |
+| `GET /api/machines/{id}`                      | inspector   | One machine, its checks in order (update available, changes) and `ETag`       |
+| `PUT /api/machines/{id}`                      | admin       | Its Machine ID and serial number (`If-Match`), onto its open checks           |
+| `DELETE /api/machines/{id}`                   | admin       | Delete it and its checks while none is started (`If-Match`; 409 after)        |
+| `POST /api/machines/{id}/checks`              | inspector   | Another check, copied from its template's latest published revision           |
+| `GET /api/inspections`                        | inspector   | All inspections and quality checks done (`kind`), newest number first         |
+| `POST /api/inspections`                       | inspector   | New inspection, or quality check done, from a template's latest revision      |
+| `GET /api/inspections/{id}`                   | inspector   | One inspection and its `ETag`                                                 |
+| `PUT /api/inspections/{id}`                   | inspector   | Save front page, results and extra deviations (`If-Match`)                    |
+| `DELETE /api/inspections/{id}`                | admin       | Delete it, its deviation rows, follow-ups and photos (`If-Match`)             |
+| `POST /api/inspections/{id}/finalise`         | inspector   | Lock it once every row has a status (`If-Match`)                              |
+| `POST /api/inspections/{id}/reopen`           | admin       | Unlock a finalised inspection (`If-Match`)                                    |
+| `GET /api/inspections/{id}/follow-ups`        | inspector   | Its deviations' follow-ups by key (none yet: an empty map)                    |
+| `PUT /api/inspections/{id}/follow-ups/{key}`  | inspector   | Close, edit or reopen one of its deviations                                   |
+| `POST /api/inspections/{id}/start`            | inspector   | Start a machine's check: its number, front page from the machine              |
+| `PUT /api/inspections/{id}/checklist`         | admin       | A machine's check's own checklist (`If-Match`)                                |
+| `POST /api/inspections/{id}/template-update`  | admin       | Merge its template's newer revision into it (`If-Match`, choices)             |
+| `PUT /api/inspections/{id}/machine`           | admin       | Link it to a machine of its model, or unlink it (`If-Match`)                  |
+| `GET /api/deviations`                         | inspector   | The deviation log for `?kind&status&model&machine&resp&category&q`            |
+| `GET /api/deviations/photos`                  | inspector   | Its deviations' photos, read from their inspections (same filters)            |
+| `GET /api/deviations/export.csv`              | inspector   | The same deviations as a CSV file, the Excel log's columns                    |
+| `GET /api/insights`                           | admin       | KPIs for `?kind&from&to&model&check&machine&includeInProgress`                |
+| `GET /api/insights/export.csv`                | admin       | The deviation rows under the same filters, as a CSV file                      |
+| `GET /api/insights/deviations`                | admin       | The same rows as JSON, for the printed report's deviation list                |
+| `POST /api/images/upload-url`                 | inspector   | New image id and a 10-minute upload URL for it                                |
+| `GET /api/images/{id}/url`                    | inspector   | A read URL for an image, valid 1 to 13 hours                                  |
+| `POST /api/images/urls`                       | inspector   | The read URLs of up to 500 images in one call                                 |
 
 ### The switch for Assembly
 
@@ -1413,7 +1494,7 @@ because it usually means the command that produced it failed.
   refuses their reads of the draft and every write with 403); and a machine's new final inspection
   is its machine template's only, while the API starts a quality check (QC- number) from
   it. Doing quality checks (`e2e/quality-check-inspections.spec.ts`): the sidebar's Machines and
-  four groups (three for an inspector); an inspector starts one from Quality checks on a new
+  its groups (Assembly, Checks, Setup, Review, Admin; the first three for an inspector); an inspector starts one from Quality checks on a new
   machine (the Machine ID and serial number it needs, Checked by and the date filled in), sees the rows as cards with how and references, opens a row's pictures
   from its button and its picture (Should look like this, More information, Escape), is stopped by
   Finalise while rows lack a status, marks a NOK with comment, severity and responsible and an OK
@@ -1461,13 +1542,24 @@ because it usually means the command that produced it failed.
   (`e2e/insights-report.spec.ts`): previewed from Insights with the deviation list added and
   printed, A4 pages with the footer and the list on pages of its own, a single month stated as the
   month and an empty selection saying so, and admins only. The deviation log
-  (`e2e/deviation-log.spec.ts`): Deviations under both sidebar groups, for an inspector too; a
+  (`e2e/deviation-log.spec.ts`): one Deviations in the sidebar, for an inspector too, its two
+  tabs with their own addresses, the filters following to the other tab and the tab used last
+  opened again; a
   quality check's deviation in the quality checks' log only, closed there with an action (today
   and the inspector's name to start with, the inspection's version unchanged), shown closed in
   the log and on the quality check's Deviations tab, which its ID opens at it, and reopened there;
   a deviation just marked closed from a final inspection's Deviations tab (saved first), a
   finalised inspection's followed up through the API and a key that is no deviation refused, and
   the CSV of the closed ones (name, header, row).
+- **Roles, publish requests and Compare.** Unit: the role ladder (`shared/src/roles.test.ts`),
+  the diff of two versions (`shared/src/templateDiff.test.ts`: rows matched by id, moves, word
+  and list differences, pictures), the endpoints (`api/src/functions/publish-requests.test.ts`:
+  who may ask, withdraw, send back and sign off, and what a contributor may write) and the
+  Compare page's models (`app/src/features/compare`). End to end
+  (`e2e/publish-requests.spec.ts`): a contributor edits a draft, has no Publish or Delete (403
+  from the API too) and requests publish; an admin sees the count in the sidebar, reviews the
+  changes side by side and publishes; a request is sent back with a comment and asked again; two
+  revisions are compared; an inspector gets neither the pages nor the API.
 - **Machines** (`e2e/machines.spec.ts`, each test with a machine model of its own, deleting its
   machines, templates and checks): an inspector makes a machine with some checks ticked (all
   ticked to start with, Select none / all, the Machine ID required), finds its page with the
@@ -1480,6 +1572,20 @@ because it usually means the command that produced it failed.
   one-time action); orders a model's quality checks with the keyboard, which a new machine then
   offers in that order; and the API refuses an inspector's checklist, update, link, delete and
   one-time action, while an admin deletes a machine nobody started a check on.
+- **Icons.** `app/src/homeScreen.test.ts`: the manifest is named after the app, every icon exists
+  in the size it claims, all three pages link them, and each has its anonymous route;
+  `e2e/auth-shell.spec.ts` fetches the manifest and every icon without a session.
+- **Assembly instruction printing.** Unit (`app/src/features/print/assembly/model.test.ts`): the
+  revision, "Uncontrolled when printed" and the print date in the control line, the notice and
+  the footer; the cover's fields; a draft's marker; every step's content; an extract keeping the
+  tasks' numbers, named in the footer and the file name; the task ranges and the `?tasks=`
+  parameter. End to end (`e2e/assembly-print.spec.ts`): Print from the reading page printing the
+  revision shown (a real PDF: A4, the footer with the revision, "Uncontrolled when printed" and
+  "Page X of Y" on every page, the cover, every step with its details and pictures); tasks 1 and
+  3 ticked in the preview (the address, the footer and the cover say so, task 2 is gone, 3.1 is
+  still 3.1); one task without the cover on a single page that still says what the copy is; the
+  editor's Print preview showing the draft marked "DRAFT – NOT PUBLISHED"; a revision's page
+  printing that revision; and an inspector getting the latest revision at the same address.
 - **Quality check printing** (`e2e/quality-check-print.spec.ts`, each test with a throwaway
   machine and quality check): Preview from a quality check showing the entire report (front page
   with Machine ID, Department and "Rev: 1" and no document number, the summary, the checklist rows
@@ -1552,6 +1658,18 @@ swoosh cut from it. To change the logo, replace the PNG and keep the file name.
 `modig-logo-dark.png` is the same logo with the black wordmark made white, for the dark theme;
 replace it together with the logo.
 
+**Icons.** A browser tab shows the swoosh (`favicon.png`, 64 px: the wordmark cannot be read at
+16 px). Saved to a phone's home screen (Safari: Share → _Add to Home Screen_; Chrome: ⋮ → _Add to
+Home screen_), the shortcut is the whole logo on a white tile, named "Modig": iOS takes
+`apple-touch-icon.png` (180 px), Android the icons of `manifest.json` (`icon-192.png`,
+`icon-512.png`, and `icon-maskable-512.png` with the logo smaller, inside the circle Android may
+crop to). All four are the logo centred on white, 86 % of the tile wide (72 % for the maskable
+one); remake them when the logo changes. The manifest says `"display": "browser"`: the shortcut
+opens the site in the browser as a bookmark does, so signing in with Microsoft and the print tabs
+work as they do there. The pages before sign-in link the same icons, and the files are served
+without a session (a browser fetches a manifest and its icons without one). A phone keeps the
+icon it saved: after a change, remove the shortcut and add it again.
+
 ## Storage layout
 
 One storage account. Each document is a JSON blob, saved with ETag concurrency (`If-Match`): a
@@ -1561,6 +1679,8 @@ latest version."
 ```text
 templates/{templateId}/draft.json        draft being edited (a quality check is one too)
 templates/{templateId}/rev-{n}.json      published revisions, never changed
+templates/{templateId}/publish-request.json  a contributor's request to publish the draft:
+                                         waiting or sent back (gone once answered or withdrawn)
 inspections/{inspectionId}.json          with its list row in the blob's metadata (quality
                                          checks done too, kind "quality")
 images/{imageId}.jpg                     photos, and flattened copies of marked-up photos
@@ -1599,11 +1719,22 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
 
 - Static Web Apps built-in authentication with Microsoft Entra ID (`/.auth/login/aad`). There are
   no passwords. Other providers (GitHub, X) are switched off.
-- Two roles: **`inspector`** makes machines, adds and starts their checks, fills in inspections and quality checks and follows up their deviations
-  in the deviation log; **`admin`** can also edit templates and the order of quality checks, change
-  a machine's Machine ID and serial number, edit a machine's own checklist and update it to a newer template, link and unlink inspections and
-  machines, delete a machine nobody has started a check on, see insights, change settings, reopen
-  inspections and delete them.
+- Three roles, each including everything the one before it may do (`ROLES` and `hasRole` in
+  `shared/src/roles.ts`):
+  - **`inspector`** makes machines, adds and starts their checks, fills in inspections and
+    quality checks, follows up their deviations in the deviation log, and flags a step or row
+    that is wrong.
+  - **`contributor`** also writes the documents: makes and edits the drafts of assembly
+    instructions, quality checks and final inspection checklists (pictures included), imports a
+    quality check or instruction file, sees the change requests and marks them fixed, and
+    compares versions. A contributor never publishes: **Request publish** asks an admin, see
+    [Contributors, publish requests and Compare](#contributors-publish-requests-and-compare).
+  - **`admin`** also publishes (directly, or by signing off a request) and sends requests back,
+    adds people and gives them any role, deletes templates, documents, change requests, machines
+    and inspections, makes machine templates and machine models and changes a template's name,
+    model and picture, sets the order of quality checks, changes a machine's Machine ID and
+    serial number, edits a machine's own checklist and updates it to a newer template, links and
+    unlinks inspections and machines, reopens inspections, sees insights and changes settings.
 - **Who has which role is decided by the API.** A person's role and the name shown for them come
   from the people list (`config/people.json`), which admins manage in Settings → Users & access.
   The list is matched on the sign-in's email (lowercased). Someone not on the list keeps the role
@@ -1616,7 +1747,7 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
   `403` with "You don't have access to Final Inspection yet…". The app bundle (no data) can be
   loaded by any signed-in Microsoft account. The only anonymous paths are `/login.html`,
   `/forbidden.html`, `/login-assets/auth.js`, `/login-assets/auth.css`, `/theme.js`, the two
-  logos and the favicon, each with its own exact route: an anonymous wildcard such as
+  logos, the favicon, the home screen icons and `/manifest.json`, each with its own exact route: an anonymous wildcard such as
   `/login-assets/*` can be escaped with an encoded `../`. Without a session you are redirected to
   `/login.html`.
 - The pre-login pages and the app ask `/api/me`. With a role you go into the app; without one you
@@ -1757,7 +1888,7 @@ Add `-- --dry-run` to parse and validate the workbook without writing anything.
 ### 5. Invite users
 
 Anyone with a Microsoft account can _sign in_, but only people the API gives a role get into the
-app (`admin` includes everything an inspector can do).
+app: `inspector`, `contributor` or `admin`, each including everything the one before it can do.
 
 **The first admin** needs a Static Web Apps role invitation once, because the people list starts
 empty:
@@ -1905,6 +2036,10 @@ machine (who, when, status, actual time) is not part of it yet.
   shown with **Copy path**, since a browser may not open it from a web page. The search box looks
   in everything of a step (text, part numbers, bolts, assy, documents); the department chips show
   one department's steps.
+- **Printing** (everyone): **Print** on an instruction (and on any of its revisions) opens the
+  print preview of that revision; **Print preview** in the editor shows the draft as it would
+  print, marked "DRAFT – NOT PUBLISHED". See
+  [Printing an assembly instruction](#printing-an-assembly-instruction).
 - **Writing** (admins): the same page is the editor. Tasks fold to their headers (an instruction
   of more than 40 steps opens folded). `Enter` in a task's title starts its steps and `Enter` in a
   step adds the next. A step's **Details** hold its department (picked from the Responsible list in Settings), time (minutes; "1,5 h" is read

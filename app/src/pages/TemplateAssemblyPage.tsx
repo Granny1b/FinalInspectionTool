@@ -29,12 +29,12 @@ import { modelName, useSettings } from '../lib/useSettings';
 
 /**
  * /templates/:id/assembly — a machine template's Assembly tab: the model's assembly instructions.
- * Admins write them here (New instruction, Import JSON, one file or many) and open one to edit
+ * Contributors and admins write them here (New instruction, Import JSON, one file or many) and open one to edit
  * it; everyone else sees the published ones, which open to be read.
  */
 export function TemplateAssemblyPage() {
   const { id = '' } = useParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const templates = useTemplates();
   const settings = useSettings();
   const location = useLocation();
@@ -47,7 +47,7 @@ export function TemplateAssemblyPage() {
   const modelCode = template?.modelCode;
   const instructions = modelCode
     ? assemblyInstructionsOf(templates.data ?? [], modelCode).filter(
-        (instruction) => isAdmin || instruction.publishedRevision !== null,
+        (instruction) => canWrite || instruction.publishedRevision !== null,
       )
     : [];
 
@@ -96,7 +96,7 @@ export function TemplateAssemblyPage() {
       />
       <TabIntro
         actions={
-          isAdmin && (
+          canWrite && (
             <>
               <input
                 ref={fileInputRef}
@@ -140,11 +140,11 @@ export function TemplateAssemblyPage() {
             icon={Wrench}
             title="No assembly instructions yet"
             hint={
-              isAdmin
+              canWrite
                 ? 'Write the first one, or import instructions from JSON files: several can be chosen at once.'
                 : 'They will be listed here once they are published.'
             }
-            action={isAdmin ? newButton : undefined}
+            action={canWrite ? newButton : undefined}
           />
         ) : (
           <DocumentCards>
@@ -152,14 +152,14 @@ export function TemplateAssemblyPage() {
               <InstructionCard
                 key={instruction.id}
                 instruction={instruction}
-                isAdmin={isAdmin}
-                // Admins open it to edit; everyone else to read.
+                canWrite={canWrite}
+                // Those who write open it to edit; everyone else to read.
                 href={
-                  isAdmin ? assemblyEditorHref(id, instruction.id) : assemblyHref(instruction.id)
+                  canWrite ? assemblyEditorHref(id, instruction.id) : assemblyHref(instruction.id)
                 }
               />
             ))}
-            {isAdmin && (
+            {canWrite && (
               <NewDocumentCard
                 label="New instruction"
                 hint="Another assembly instruction for this model, such as an option or a sub-assembly."

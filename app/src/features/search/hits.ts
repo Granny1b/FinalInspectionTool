@@ -57,8 +57,8 @@ export type SearchData = {
   /** The latest published revision of each assembly instruction that has one. */
   instructions: readonly Template[];
   models: readonly MachineModel[] | undefined;
-  /** Admins also find drafts never published; everyone else only what is published. */
-  isAdmin: boolean;
+  /** Those who write the documents also find drafts never published; inspectors only what is published. */
+  canWrite: boolean;
   /**
    * The machine an instruction was last worked on here (from "Continue"), by the instruction's
    * id: its hits then lead there, where the steps are signed.
@@ -179,7 +179,7 @@ export function buildHits(data: SearchData): Hit[] {
   for (const template of data.templates) {
     const published = template.publishedRevision !== null;
     // A machine template is found whether or not it has a final inspection: it is a container.
-    if (!published && !data.isAdmin && template.kind !== 'final') continue;
+    if (!published && !data.canWrite && template.kind !== 'final') continue;
     const model = modelName(template.modelCode);
     const revision = published ? `Rev ${template.publishedRevision}` : 'Not published';
     if (template.kind === 'assembly') {

@@ -22,13 +22,13 @@ import { modelName, useSettings } from '../lib/useSettings';
 import { DraftEditor } from './TemplateEditorPage';
 
 /**
- * /templates/:id/quality-checks/:qcId — a quality check kept under machine template :id. Admins
- * edit its draft; inspectors see its latest published revision.
+ * /templates/:id/quality-checks/:qcId — a quality check kept under machine template :id.
+ * Contributors and admins edit its draft; inspectors see its latest published revision.
  */
 export function QualityCheckPage() {
   const { id = '', qcId = '' } = useParams();
-  const isAdmin = hasRole(useCurrentUser().roles, 'admin');
-  return isAdmin ? (
+  const canWrite = hasRole(useCurrentUser().roles, 'contributor');
+  return canWrite ? (
     <DraftEditor id={qcId} kind="quality" parentId={id} />
   ) : (
     <LatestQualityCheck parentId={id} id={qcId} />
@@ -83,7 +83,7 @@ function LatestQualityCheck({ parentId, id }: { parentId: string; id: string }) 
         <EmptyState
           icon={FileClock}
           title="Not published yet"
-          hint="An admin is still preparing this quality check. It is shown here once a revision is published."
+          hint="This quality check is still being written. It is shown here once a revision is published."
         />
       </>
     );
