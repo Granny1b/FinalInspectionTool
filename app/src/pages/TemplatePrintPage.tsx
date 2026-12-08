@@ -3,6 +3,14 @@ import { FileClock } from 'lucide-react';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { EmptyState } from '../components/EmptyState';
+import { localDate } from '../features/inspections/dates';
+import {
+  assemblyPrint,
+  assemblyTaskChoices,
+  parseTasks,
+  selectedTasks,
+} from '../features/print/assembly/model';
+import { TaskPicker } from '../features/print/assembly/TaskPicker';
 import { parseAppendix } from '../features/print/links';
 import { templatePrint } from '../features/print/model';
 import { qualityInstructionsPrint } from '../features/print/quality/instructions';
@@ -11,6 +19,8 @@ import { PrintView } from '../features/print/PrintView';
 import { usePrintImages } from '../features/print/usePrintImages';
 import { underItsTemplate } from '../features/templates/finalInspection';
 import {
+  assemblyEditHref,
+  assemblyHref,
   parseRevision,
   qualityCheckHref,
   templateHref,
@@ -27,11 +37,13 @@ import { modelName, useSettings } from '../lib/useSettings';
 type Back = { to: string; label: string };
 
 /**
- * /templates/:id/print[?revision=n][&appendix=1] — a final inspection's checklist as it prints
- * for a new inspection, blank, with an empty front page; for a quality check, its instructions (a manual
- * for the operator, pictures included). Contributors and admins see the draft (marked as such), inspectors the
- * latest published revision; `?revision=n` shows that revision to both. `appendix=1` adds a
- * checklist's reference images.
+ * /templates/:id/print[?revision=n][&appendix=1][&tasks=1,3][&cover=0] — a final inspection's
+ * checklist as it prints for a new inspection, blank, with an empty front page; for a quality
+ * check, its instructions (a manual for the operator, pictures included); for an assembly
+ * instruction, the instruction itself, all of it or only the tasks in `tasks`, with or without its
+ * cover. Contributors and admins see the draft (marked as such), inspectors the latest published
+ * revision; `?revision=n` shows that revision to both. `appendix=1` adds a checklist's reference
+ * images.
  */
 export function TemplatePrintPage() {
   const { id = '' } = useParams();
@@ -74,7 +86,9 @@ function LatestPrint({ id }: { id: string }) {
         <EmptyState
           icon={FileClock}
           title="Not published yet"
-          hint="There is nothing to print until an admin publishes a revision of this checklist."
+          hint={`There is nothing to print until an admin publishes a revision of this ${
+            summary.kind === 'assembly' ? 'assembly instruction' : 'checklist'
+          }.`}
         />
       </PrintMessage>
     );
@@ -114,12 +128,107 @@ type PrintProps = {
   revision?: number;
 };
 
-/** A final inspection's checklist, or a quality check's instructions. */
+/** A final inspection's checklist, a quality check's instructions or an assembly instruction. */
 function TemplatePrint(props: PrintProps) {
+  if (props.template.kind === 'assembly') return <AssemblyTemplatePrint {...props} />;
   return props.template.kind === 'quality' ? (
     <QualityTemplatePrint {...props} />
   ) : (
     <FinalTemplatePrint {...props} />
+  );
+}
+
+/**
+ * An assembly instruction: its tasks and steps with instructions, bolts, parts, documents and
+ * pictures, nothing to fill in. All of it, or the tasks ticked in the toolbar (`?tasks=1,3`),
+ * with its cover unless that is switched off (`?cover=0`). Every page says which revision it is
+ * and that it is uncontrolled when printed. Its way back is to where it came from: the editor for
+ * the draft, the instruction for its latest revision, an older revision's own page.
+ */
+function AssemblyTemplatePrint({ template, draft, revision }: PrintProps) {
+  const settings = useSettings();
+  const people = usePeopleDirectory();
+  const templates = useTemplates();
+  const directory = people.data;
+  const [params, setParams] = useSearchParams();
+  const choices = useMemo(() => assemblyTaskChoices(template.sections), [template.sections]);
+  const tasksParam = params.get('tasks');
+  const tasks = useMemo(
+    () => selectedTasks(parseTasks(tasksParam), choices.length),
+    [tasksParam, choices.length],
+  );
+  const cover = params.get('cover') !== '0';
+  // The day the preview was opened: what the pages say they were printed on.
+  const printedOn = useMemo(() => localDate(), []);
+  const model = useMemo(
+    () =>
+      settings.data
+        ? assemblyPrint(template, {
+            draft,
+            printedOn,
+            tasks,
+            cover,
+            companyName: settings.data.companyName,
+            modelLabel: modelName(settings.data.machineModels, template.modelCode),
+            personName: (email) => personName(directory, email),
+          })
+        : null,
+    [template, draft, printedOn, tasks, cover, settings.data, directory],
+  );
+  const images = usePrintImages(model, settings.data?.logoImageId, { appendix: false });
+  if (settings.isError) return <PrintLoadError query={settings} />;
+  if (!model || images.loading) return <PrintLoading />;
+
+  const summary = templates.data?.find((entry) => entry.id === template.id);
+  const read = assemblyHref(template.id);
+  const back: Back = draft
+    ? {
+        to: assemblyEditHref(templates.data ?? [], template) ?? read,
+        label: 'Back to the editor',
+      }
+    : revision === undefined || revision === summary?.publishedRevision
+      ? { to: read, label: 'Back to the instruction' }
+      : { to: `${read}/revisions/${revision}`, label: `Back to revision ${revision}` };
+
+  /** Changes the address in place, keeping `revision`. */
+  const setParam = (name: string, value: string | null) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === null) next.delete(name);
+        else next.set(name, value);
+        return next;
+      },
+      { replace: true },
+    );
+  return (
+    <PrintView
+      model={model}
+      images={images}
+      subject={model.subject}
+      revision={model.revisionLabel}
+      back={back}
+      choices={
+        <>
+          {choices.length > 0 && (
+            <TaskPicker
+              tasks={choices}
+              value={tasks}
+              onChange={(numbers) => setParam('tasks', numbers ? numbers.join(',') : null)}
+            />
+          )}
+          <label className="flex items-center gap-2 text-sm whitespace-nowrap text-ink-800 pointer-coarse:min-h-10">
+            <input
+              type="checkbox"
+              className="size-4 accent-brand-600"
+              checked={cover}
+              onChange={(event) => setParam('cover', event.target.checked ? null : '0')}
+            />
+            Cover page
+          </label>
+        </>
+      }
+    />
   );
 }
 

@@ -1,4 +1,5 @@
 import { useId, type Ref } from 'react';
+import { AssemblyPrintDocument } from './assembly/AssemblyPrintDocument';
 import { ChecklistTable } from './ChecklistTable';
 import { DeviationCards } from './DeviationCards';
 import { DeviationTable } from './DeviationTable';
@@ -28,8 +29,8 @@ type Props<Model extends Printout = Printout> = {
 
 /**
  * The printed document, for the print route and the preview dialog alike: a final inspection's
- * (or template's) checklist, a quality check's report, a quality check's instructions, or the
- * deviation log.
+ * (or template's) checklist, a quality check's report, a quality check's instructions, an
+ * assembly instruction, or the deviation log.
  */
 export function PrintDocument({ model, appendix, ...props }: Props) {
   switch (model.document) {
@@ -39,6 +40,8 @@ export function PrintDocument({ model, appendix, ...props }: Props) {
     case 'instructions':
       // The pictures are in the instructions, by their rows.
       return <InstructionsDocument model={model} {...props} />;
+    case 'assembly':
+      return <AssemblyPrintDocument model={model} {...props} />;
     case 'deviation-log':
       return <DeviationLogDocument model={model} {...props} />;
     default:

@@ -101,8 +101,15 @@ export const router = createBrowserRouter([
           return { element: <ChecklistEditPage kind="quality" /> };
         },
       },
-      // The deviation log of each kind, for everyone; keyed, so switching starts afresh.
-      { path: 'deviations', element: <Navigate to="/deviations/final" replace /> },
+      // The Deviations page, for everyone: a tab to each kind of check, each with an address of its
+      // own; the menu's entry opens the one that was open last. Keyed, so switching starts afresh.
+      {
+        path: 'deviations',
+        lazy: async () => {
+          const { LastDeviationLog } = await import('./pages/DeviationLogPage');
+          return { element: <LastDeviationLog /> };
+        },
+      },
       {
         path: 'deviations/final',
         lazy: async () => {

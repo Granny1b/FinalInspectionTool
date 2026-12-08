@@ -16,10 +16,11 @@ Working now:
   earlier through Static Web Apps roles keep their access. A signed-in user who is neither on the
   list nor invited sees a "You don't have access yet" page. The API checks the role on every
   request.
-- **App shell.** A sidebar with _Machines_ first, then four groups: _Final inspection_
-  (Inspections and Deviations), _Quality check_ (Quality checks, the checks done on machines, and
-  Deviations), _Setup_ (Templates, where both are set up) and, for admins, _Admin_ (Insights and
-  Settings); a drawer on tablets. The app opens on the machines. Settings manages users and access, and admins edit the machine models, the
+- **App shell.** A sidebar with _Machines_ first, then its groups: _Assembly_ (Instructions),
+  _Checks_ (Quality checks, Inspections, and one Deviations for both, with a tab for each),
+  _Setup_ (Templates, where they are set up), for contributors and admins _Review_ (Change
+  requests, Publish requests, Compare) and, for admins, _Admin_ (Insights and Settings); a drawer
+  on tablets. The app opens on the machines. Settings manages users and access, and admins edit the machine models, the
   Responsible and deviation category lists, the default location and the company name and logo
   there (see [Settings](#settings)).
 - **Templates (phase 2).** The template list; a new template for a machine model that has none;
@@ -85,8 +86,8 @@ Added after the six phases:
   row a card with its pictures and large OK / NOK / N/A buttons, then finalise it. Insights counts
   them apart from final inspections, with a report of their own. See
   [Doing a quality check](#doing-a-quality-check).
-- **Deviation log.** _Deviations_ under Final inspection and under Quality check: every deviation
-  of that kind, by machine, open ones first, to be closed with what was done (and reopened),
+- **Deviation log.** One _Deviations_ in the sidebar, with a tab for quality checks and a tab for
+  final inspections: every deviation of that kind, by machine, open ones first, to be closed with what was done (and reopened),
   from the log or from the inspection's Deviations tab; a summary of what is open, closed and
   open for more than 30 days, filters and a CSV export. See [Deviation log](#deviation-log).
 - **Machine ID.** The machine as the ERP (Monitor) knows it, "Magellan#1", on final inspections
@@ -1003,6 +1004,36 @@ while in progress) and "Page X of Y" bottom right, in Chrome and Edge.
 The PDF is named like `QC-2026-0004 Magellan#1 RigiMill MG – Pre start up – Quality check report`
 (`– Draft report`, `– Deviations`, `– Draft deviations`).
 
+### Printing an assembly instruction
+
+`/templates/{id}/print[?revision=n][&tasks=1,3][&cover=0]`, reached with **Print** where an
+instruction is read (the revision shown there) and **Print preview** where it is written (the
+draft). The preview's toolbar chooses what goes on paper:
+
+- **Print: All 12 tasks** opens the list of tasks to tick (Select all, Clear). The entire
+  instruction, or only the first task, or the third and the seventh. A task keeps its number in
+  an extract, so step 3.2 is step 3.2 on every printout.
+- **Cover page**, on to start with: the logo, the instruction's name, a framed
+  **UNCONTROLLED WHEN PRINTED · Rev 3** with what that means ("This copy is Rev 3, printed
+  2026-12-08. It is not updated when the instruction changes: check in the app that Rev 3 is
+  still the latest before working from it."), the machine model, revision, who published it and
+  when, its size, what was printed (the entire instruction, or "Tasks 1, 3 of 12 (an extract)")
+  and the tasks printed as contents.
+
+Then the tasks, each step as the app shows it: what to do and its time, the instructions, who
+does it, bolts, part numbers and assy, documents (a server path written out) and its pictures,
+two to a row with Right or Wrong and the caption. A step is never split over two pages.
+
+**Every page says what the copy is.** The page footer reads
+`HHV-3 24-Tools scheme · Rev 3 · Uncontrolled when printed · Printed 2026-12-08` (with
+`Tasks 1, 3 of 12` for an extract) beside "Page X of Y", and the same line is framed over the
+first task, also when the cover is left out. A draft says "Draft – Rev 4" in all three places,
+"DRAFT – NOT PUBLISHED" on the cover and over the first task, and "Do not build from it." The
+PDF's name is `HHV-3 24-Tools scheme – Rev 3 – Tasks 1, 3 of 12 – Assembly instruction`.
+
+The choices are kept in the address, so a printout can be linked or opened again as it was. The
+instruction bound to one machine (signed off step by step) is not printed from here.
+
 ### Reference images (appendix)
 
 **Include reference images** in the print toolbar (kept in the address as `appendix=1`) adds the
@@ -1039,11 +1070,14 @@ logo has a white wordmark (`app/public/modig-logo-dark.png`).
 
 ## Deviation log
 
-For everyone signed in, inspectors and admins. _Deviations_ under Final inspection
-(`/deviations/final`) and under Quality check (`/deviations/quality`; `/deviations` leads to the
-first) list every deviation of that kind, NOK rows and extra deviations, with its follow-up: the
+For everyone signed in. One _Deviations_ in the sidebar (under Checks) opens a page with two
+tabs, **Quality check** (`/deviations/quality`) and **Final inspection** (`/deviations/final`).
+Each lists every deviation of that kind, NOK rows and extra deviations, with its follow-up: the
 overview the Excel deviation log gave, of what is still open and what has been closed, per machine
-and per responsible. The two kinds are never shown together.
+and per responsible. The two kinds are never shown together: a tab is a log of its own, with its
+own address, CSV and printout ("Quality check deviations", "Final inspection deviations").
+`/deviations` opens the tab used last on that device (Quality check the first time); switching
+tabs keeps the filters, so "closed, HHV 3" in one is "closed, HHV 3" in the other.
 
 - **Summary.** Open, Closed (with its share of all) and Open more than 30 days (in red when there
   are any), under every filter but the status. Under them, the open deviations per responsible as
@@ -1460,7 +1494,7 @@ because it usually means the command that produced it failed.
   refuses their reads of the draft and every write with 403); and a machine's new final inspection
   is its machine template's only, while the API starts a quality check (QC- number) from
   it. Doing quality checks (`e2e/quality-check-inspections.spec.ts`): the sidebar's Machines and
-  four groups (three for an inspector); an inspector starts one from Quality checks on a new
+  its groups (Assembly, Checks, Setup, Review, Admin; the first three for an inspector); an inspector starts one from Quality checks on a new
   machine (the Machine ID and serial number it needs, Checked by and the date filled in), sees the rows as cards with how and references, opens a row's pictures
   from its button and its picture (Should look like this, More information, Escape), is stopped by
   Finalise while rows lack a status, marks a NOK with comment, severity and responsible and an OK
@@ -1508,7 +1542,9 @@ because it usually means the command that produced it failed.
   (`e2e/insights-report.spec.ts`): previewed from Insights with the deviation list added and
   printed, A4 pages with the footer and the list on pages of its own, a single month stated as the
   month and an empty selection saying so, and admins only. The deviation log
-  (`e2e/deviation-log.spec.ts`): Deviations under both sidebar groups, for an inspector too; a
+  (`e2e/deviation-log.spec.ts`): one Deviations in the sidebar, for an inspector too, its two
+  tabs with their own addresses, the filters following to the other tab and the tab used last
+  opened again; a
   quality check's deviation in the quality checks' log only, closed there with an action (today
   and the inspector's name to start with, the inspection's version unchanged), shown closed in
   the log and on the quality check's Deviations tab, which its ID opens at it, and reopened there;
@@ -1536,6 +1572,17 @@ because it usually means the command that produced it failed.
   one-time action); orders a model's quality checks with the keyboard, which a new machine then
   offers in that order; and the API refuses an inspector's checklist, update, link, delete and
   one-time action, while an admin deletes a machine nobody started a check on.
+- **Assembly instruction printing.** Unit (`app/src/features/print/assembly/model.test.ts`): the
+  revision, "Uncontrolled when printed" and the print date in the control line, the notice and
+  the footer; the cover's fields; a draft's marker; every step's content; an extract keeping the
+  tasks' numbers, named in the footer and the file name; the task ranges and the `?tasks=`
+  parameter. End to end (`e2e/assembly-print.spec.ts`): Print from the reading page printing the
+  revision shown (a real PDF: A4, the footer with the revision, "Uncontrolled when printed" and
+  "Page X of Y" on every page, the cover, every step with its details and pictures); tasks 1 and
+  3 ticked in the preview (the address, the footer and the cover say so, task 2 is gone, 3.1 is
+  still 3.1); one task without the cover on a single page that still says what the copy is; the
+  editor's Print preview showing the draft marked "DRAFT – NOT PUBLISHED"; a revision's page
+  printing that revision; and an inspector getting the latest revision at the same address.
 - **Quality check printing** (`e2e/quality-check-print.spec.ts`, each test with a throwaway
   machine and quality check): Preview from a quality check showing the entire report (front page
   with Machine ID, Department and "Rev: 1" and no document number, the summary, the checklist rows
@@ -1974,6 +2021,10 @@ machine (who, when, status, actual time) is not part of it yet.
   shown with **Copy path**, since a browser may not open it from a web page. The search box looks
   in everything of a step (text, part numbers, bolts, assy, documents); the department chips show
   one department's steps.
+- **Printing** (everyone): **Print** on an instruction (and on any of its revisions) opens the
+  print preview of that revision; **Print preview** in the editor shows the draft as it would
+  print, marked "DRAFT – NOT PUBLISHED". See
+  [Printing an assembly instruction](#printing-an-assembly-instruction).
 - **Writing** (admins): the same page is the editor. Tasks fold to their headers (an instruction
   of more than 40 steps opens folded). `Enter` in a task's title starts its steps and `Enter` in a
   step adds the next. A step's **Details** hold its department (picked from the Responsible list in Settings), time (minutes; "1,5 h" is read

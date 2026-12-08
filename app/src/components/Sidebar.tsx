@@ -38,29 +38,24 @@ type NavGroupItems = { label: string; items: NavItem[] };
 /** First, without a group label: the machines being built, where their checks are started. */
 const MACHINES_NAV: NavItem[] = [{ to: '/machines', label: 'Machines', icon: Factory }];
 
-/**
- * What everyone sees, a group to a kind of work, in the order a machine goes through them: it is
- * assembled, checked along the build, and inspected before delivery. The checks each have the log
- * of their deviations. Then the templates the checks are made from.
- */
 /** The group the settings can hide. */
 const ASSEMBLY = 'Assembly';
 
+/**
+ * What everyone sees, in the order a machine goes through it: it is assembled, then checked
+ * (along the build and before delivery), and what the checks found is followed up in one
+ * deviation log, a tab to each kind of check. Then the templates the checks are made from.
+ */
 const NAV_GROUPS: NavGroupItems[] = [
   // How the machines are built: the assembly instructions, read by everyone.
   { label: ASSEMBLY, items: [{ to: '/assembly', label: 'Instructions', icon: Wrench }] },
   {
-    label: 'Quality check',
+    label: 'Checks',
     items: [
       { to: '/quality-checks', label: 'Quality checks', icon: ShieldCheck },
-      { to: '/deviations/quality', label: 'Deviations', icon: ListChecks },
-    ],
-  },
-  {
-    label: 'Final inspection',
-    items: [
       { to: '/inspections', label: 'Inspections', icon: ClipboardCheck },
-      { to: '/deviations/final', label: 'Deviations', icon: ListChecks },
+      // Both kinds' deviations: /deviations/quality and /deviations/final are its tabs.
+      { to: '/deviations', label: 'Deviations', icon: ListChecks },
     ],
   },
   { label: 'Setup', items: [{ to: '/templates', label: 'Templates', icon: LayoutTemplate }] },

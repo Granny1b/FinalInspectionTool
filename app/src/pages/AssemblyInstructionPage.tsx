@@ -7,6 +7,7 @@ import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { LoadError, PageLoading } from '../components/PageStates';
 import { machineName } from '../features/assembly/machines';
+import { templatePrintHref } from '../features/print/links';
 import { Badge } from '../features/templates/Badge';
 import { PublishedTemplateView } from '../features/templates/PublishedTemplateView';
 import {
@@ -106,6 +107,8 @@ export function AssemblyInstructionPage() {
           {edit}
         </>
       }
+      // The revision shown here, also for a contributor (whose own preview is the draft's).
+      printHref={templatePrintHref(summary.id, latest)}
     />
   );
 }

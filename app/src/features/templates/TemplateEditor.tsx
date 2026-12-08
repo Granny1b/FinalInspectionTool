@@ -657,30 +657,24 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
             />
             <div className="flex items-center gap-2">
               {historyButtons}
-              {/* The draft as it prints (a quality check's as its instructions); leaving the editor
-                  saves first, like any link. On a phone just the printer, so the header keeps to
-                  one row of buttons. Spaced as the inspection's header buttons. */}
-              {assembly ? (
-                // An assembly instruction is read on a screen: the latest revision as everyone
-                // sees it, once there is one.
-                latestRevision !== null && (
-                  <ButtonLink variant="secondary" to={assemblyHref(id)} className="max-sm:px-2.5">
-                    <BookOpen size={16} aria-hidden="true" />
-                    <span className="max-sm:sr-only">Read view</span>
-                  </ButtonLink>
-                )
-              ) : (
-                <ButtonLink
-                  variant="secondary"
-                  to={templatePrintHref(id)}
-                  className="max-sm:px-2.5"
-                >
-                  <Printer size={16} aria-hidden="true" />
-                  <span className="max-sm:sr-only">
-                    {quality ? 'Print instructions' : 'Print preview'}
-                  </span>
+              {/* An assembly instruction is read on a screen: the latest revision as everyone
+                  sees it, once there is one. */}
+              {assembly && latestRevision !== null && (
+                <ButtonLink variant="secondary" to={assemblyHref(id)} className="max-sm:px-2.5">
+                  <BookOpen size={16} aria-hidden="true" />
+                  <span className="max-sm:sr-only">Read view</span>
                 </ButtonLink>
               )}
+              {/* The draft as it prints (a quality check's as its instructions, an assembly
+                  instruction with the tasks to print chosen there); leaving the editor saves
+                  first, like any link. On a phone just the printer, so the header keeps to one
+                  row of buttons. Spaced as the inspection's header buttons. */}
+              <ButtonLink variant="secondary" to={templatePrintHref(id)} className="max-sm:px-2.5">
+                <Printer size={16} aria-hidden="true" />
+                <span className="max-sm:sr-only">
+                  {quality ? 'Print instructions' : 'Print preview'}
+                </span>
+              </ButtonLink>
               {/* Nothing to publish when the draft equals the latest revision (the badges say so).
                   A contributor asks for it; once asked, the request follows the draft. */}
               {isAdmin ? (

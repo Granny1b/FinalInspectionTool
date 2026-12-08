@@ -99,6 +99,7 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
         title={revision.data.name || 'Untitled assembly instruction'}
         description={`${model} · ${description}`}
         badges={badges}
+        printHref={templatePrintHref(templateId, number)}
       />
     );
   }

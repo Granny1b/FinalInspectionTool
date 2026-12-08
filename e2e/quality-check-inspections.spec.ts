@@ -152,7 +152,7 @@ async function doneInspection(request: APIRequestContext, template: Template) {
   return InspectionSchema.parse(await finalised.json());
 }
 
-test('the sidebar has Assembly, Quality check, Final inspection, Setup, Review for those who write, and Admin for admins', async ({
+test('the sidebar has Assembly, Checks, Setup, Review for those who write, and Admin for admins', async ({
   page,
   context,
 }) => {
@@ -161,8 +161,7 @@ test('the sidebar has Assembly, Quality check, Final inspection, Setup, Review f
   const nav = mainNav(page);
   const groups = [
     ['Assembly', ['Instructions']],
-    ['Quality check', ['Quality checks', 'Deviations']],
-    ['Final inspection', ['Inspections', 'Deviations']],
+    ['Checks', ['Quality checks', 'Inspections', 'Deviations']],
     ['Setup', ['Templates']],
     // Change requests and publish requests may carry a count after their names.
     ['Review', [/^Change requests/, /^Publish requests/, 'Compare']],
@@ -173,29 +172,23 @@ test('the sidebar has Assembly, Quality check, Final inspection, Setup, Review f
     await expect(list.getByRole('link')).toHaveText([...links]);
   }
   // In this order, under Machines, which has no label of its own.
-  await expect(nav.getByRole('list')).toHaveCount(7);
+  await expect(nav.getByRole('list')).toHaveCount(6);
   await expect(nav.getByRole('list').first()).toHaveAccessibleName('Machines');
   await expect(nav.locator('p')).toHaveText(groups.map(([label]) => label));
   await expect(nav.getByRole('link', { name: 'Quality checks' })).toHaveAttribute(
     'aria-current',
     'page',
   );
-  await expect(
-    nav.getByRole('list', { name: 'Final inspection' }).getByRole('link', { name: 'Deviations' }),
-  ).toHaveAttribute('href', '/deviations/final');
-  await expect(
-    nav.getByRole('list', { name: 'Quality check' }).getByRole('link', { name: 'Deviations' }),
-  ).toHaveAttribute('href', '/deviations/quality');
+  // One Deviations for both kinds: its page has a tab for each.
+  await expect(nav.getByRole('link', { name: 'Deviations' })).toHaveAttribute(
+    'href',
+    '/deviations',
+  );
 
   await context.clearCookies();
   await signIn(context, INSPECTOR, ['inspector']);
   await page.reload();
-  await expect(mainNav(page).locator('p')).toHaveText([
-    'Assembly',
-    'Quality check',
-    'Final inspection',
-    'Setup',
-  ]);
+  await expect(mainNav(page).locator('p')).toHaveText(['Assembly', 'Checks', 'Setup']);
 });
 
 test('an inspector starts a quality check, marks its rows on the cards and finalises it', async ({

@@ -15,14 +15,16 @@ import {
   Printer,
   SearchX,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
 import { ActionMenu } from '../components/ActionMenu';
 import { Button } from '../components/Button';
 import { Callout } from '../components/Callout';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { LoadError, PageLoading } from '../components/PageStates';
+import { TabLink, TabLinks } from '../components/TabLinks';
+import { loadLastLog, LOG_TABS, saveLastLog } from '../features/deviationLog/lastLog';
 import { LogFilters } from '../features/deviationLog/LogFilters';
 import { LogGroupCard } from '../features/deviationLog/LogGroupCard';
 import { LogSummary } from '../features/deviationLog/LogSummary';
@@ -31,6 +33,7 @@ import {
   filterToParams,
   isFiltered,
   listChoices,
+  LOG_PATHS,
   logView,
   queryOf,
   type LogFilter,
@@ -51,17 +54,15 @@ import { modelName, useSettings } from '../lib/useSettings';
 
 const BY_NAME = new Intl.Collator('sv', { numeric: true });
 
-/** What each log says. */
+/** What each log says, under the page's one title. */
 const WORDS = {
   final: {
-    title: 'Final inspection deviations',
     description:
       'Every deviation found in final inspections, by machine: what is still open and what has been closed.',
     empty:
       'Deviations found in final inspections show up here, by machine, to be followed up until they are closed.',
   },
   quality: {
-    title: 'Quality check deviations',
     description:
       'Every deviation found in quality checks along the build, by machine: what is still open and what has been closed.',
     empty:
@@ -69,14 +70,24 @@ const WORDS = {
   },
 } as const;
 
+/**
+ * `/deviations`, the menu's entry: the tab this viewer had open last (the quality checks' the
+ * first time), keeping any filters in the address.
+ */
+export function LastDeviationLog() {
+  const { search } = useLocation();
+  return <Navigate to={`${LOG_PATHS[loadLastLog()]}${search}`} replace />;
+}
+
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
 /**
- * `/deviations/final` and `/deviations/quality`: the deviation log of one kind (brief: the Excel
- * log's overview of what is open and closed). The summary on top, the filters in the address, then
- * each machine with its deviations; each is closed (with what was done), edited or reopened here,
- * as on its inspection's Deviations tab.
+ * `/deviations/quality` and `/deviations/final`: the Deviations page, a tab to each kind of
+ * check, each the deviation log of that kind (brief: the Excel log's overview of what is open and
+ * closed). The summary on top, the filters in the address, then each machine with its deviations;
+ * each is closed (with what was done), edited or reopened here, as on its inspection's Deviations
+ * tab. The other tab opens under the same filters, so one machine's deviations are a click apart.
  */
 export function DeviationLogPage({ kind }: { kind: InspectionKind }) {
   const words = WORDS[kind];
@@ -111,6 +122,8 @@ export function DeviationLogPage({ kind }: { kind: InspectionKind }) {
   const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  // The menu's Deviations opens the log that was open last.
+  useEffect(() => saveLastLog(kind), [kind]);
 
   function followUp(entry: DeviationLogEntry, request: FollowUpRequest) {
     setFailure(null);
@@ -154,48 +167,63 @@ export function DeviationLogPage({ kind }: { kind: InspectionKind }) {
     }
   }
 
+  const tabSearch = filterToParams(filter).toString();
   const header = (
-    <PageHeader
-      title={words.title}
-      description={words.description}
-      actions={
-        entries?.length ? (
-          // What the filters show, for the machine (on paper or as a PDF) or as a file.
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" onClick={() => setPreviewing(true)}>
-              <Eye size={16} aria-hidden="true" />
-              Preview
-            </Button>
-            <ActionMenu
-              label="Print / Save PDF"
-              trigger={
-                <>
-                  <Printer size={16} aria-hidden="true" />
-                  Print / Save PDF
-                  <ChevronDown size={14} aria-hidden="true" className="-mr-1 text-ink-500" />
-                </>
-              }
-              items={[
-                {
-                  label: LOG_PRINT_LAYOUT_LABELS.list,
-                  icon: ListChecks,
-                  onSelect: () => openPrint('list'),
-                },
-                {
-                  label: LOG_PRINT_LAYOUT_LABELS.cards,
-                  icon: Images,
-                  onSelect: () => openPrint('cards'),
-                },
-              ]}
-            />
-            <Button variant="secondary" onClick={() => void exportCsv()} disabled={exporting}>
-              <Download size={16} aria-hidden="true" />
-              {exporting ? 'Exporting…' : 'Export CSV'}
-            </Button>
-          </div>
-        ) : undefined
-      }
-    />
+    <>
+      <PageHeader
+        title="Deviations"
+        description={words.description}
+        actions={
+          entries?.length ? (
+            // What the filters show, for the machine (on paper or as a PDF) or as a file.
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" onClick={() => setPreviewing(true)}>
+                <Eye size={16} aria-hidden="true" />
+                Preview
+              </Button>
+              <ActionMenu
+                label="Print / Save PDF"
+                trigger={
+                  <>
+                    <Printer size={16} aria-hidden="true" />
+                    Print / Save PDF
+                    <ChevronDown size={14} aria-hidden="true" className="-mr-1 text-ink-500" />
+                  </>
+                }
+                items={[
+                  {
+                    label: LOG_PRINT_LAYOUT_LABELS.list,
+                    icon: ListChecks,
+                    onSelect: () => openPrint('list'),
+                  },
+                  {
+                    label: LOG_PRINT_LAYOUT_LABELS.cards,
+                    icon: Images,
+                    onSelect: () => openPrint('cards'),
+                  },
+                ]}
+              />
+              <Button variant="secondary" onClick={() => void exportCsv()} disabled={exporting}>
+                <Download size={16} aria-hidden="true" />
+                {exporting ? 'Exporting…' : 'Export CSV'}
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
+      {/* Under the header, which has its own space below: pulled up to sit with it. */}
+      <TabLinks label="Deviations of" className="-mt-3 mb-6">
+        {LOG_TABS.map((tab) => (
+          <TabLink
+            key={tab.kind}
+            to={tabSearch ? `${LOG_PATHS[tab.kind]}?${tabSearch}` : LOG_PATHS[tab.kind]}
+            current={tab.kind === kind}
+          >
+            {tab.label}
+          </TabLink>
+        ))}
+      </TabLinks>
+    </>
   );
 
   if (log.isPending) {

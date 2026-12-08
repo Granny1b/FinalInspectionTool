@@ -1,0 +1,32 @@
+/* An assembly instruction on paper. Its steps are laid out as a quality check's instructions    */
+/* (quality-print.css: .paper-qi-*); here is what only it has: what the copy is.                */
+
+/* The cover's statement: a printout is a copy nobody updates. */
+.paper-as-uncontrolled {
+  margin-top: 6mm;
+  padding: 3mm 4mm;
+  border: 0.6mm solid var(--paper-ink);
+  font-size: 9.5pt;
+  line-height: 1.4;
+}
+
+.paper-as-uncontrolled-title {
+  margin-bottom: 1mm;
+  font-size: 12pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* The revision beside it, as plainly but without the letter-spacing of the capitals. */
+.paper-as-uncontrolled-title span {
+  letter-spacing: 0;
+}
+
+/* The same in one line over the first task: there when the cover is not. */
+.paper-as-control {
+  margin: 0 0 4mm;
+  padding: 1.4mm 2mm;
+  border: 0.3mm solid var(--paper-ink);
+  font-size: 8.5pt;
+  font-weight: 600;
+}
