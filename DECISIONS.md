@@ -4776,3 +4776,31 @@ it").
   that finding come from" has an answer from both places. On the way, the opened machine's
   deviation cards were corrected to lead with an extra finding's own description (they led with
   its comment).
+
+## Zooming a picture in the viewer (2026-12-09)
+
+Asked for after an instruction's pictures (slides with several photos and numbered arrows on
+each) were hard to read fitted in the window.
+
+- **In the one viewer, so everywhere.** Photos, guide images and assembly pictures all open in
+  `PhotoViewer`; the zoom is there and nowhere else. The numbers (`zoom.ts`: clamping, zooming
+  about a point, the stops) are pure and unit-tested; `usePictureZoom` only feeds them the wheel,
+  the pointers and the keys.
+- **A CSS transform on the image, no library.** The picture is one `<img>`; scaling and moving
+  it is `translate3d() scale()`. A zoom library would be more code than this and a dependency.
+- **100% means fitted**, not one picture pixel per screen pixel: "how much larger than I saw it"
+  is what the person asking wants to know, and it is the same on every screen. The limit is
+  800%; pictures are at most 1600 px on the long edge, so past that there is nothing more to see.
+- **What stays under the cursor or between the fingers stays there** while zooming, and the
+  picture can never be dragged further than its own edge, so it cannot be lost off the stage.
+- **The arrow keys move a zoomed picture and step to the neighbours only while it is fitted.**
+  The alternative (always stepping) leaves the keyboard no way to move the picture. `0`, a
+  double-click or the percentage fits it again, and the next picture always starts fitted.
+- **The buttons sit on the stage, not in the footer**, which on a phone already wraps to three
+  lines. With a coarse pointer the + and − are not shown at all (fingers pinch and double-tap)
+  and the percentage only while zoomed, as the way back; fitted, nothing covers the picture.
+- **The buttons are siblings of the stage, not inside it.** The stage captures the pointer for
+  dragging, and a captured pointer takes the click from whatever is inside it.
+- **Double-tap is detected by hand** (two taps within 320 ms and 32 px, neither a drag or a
+  pinch) for mouse and fingers alike, rather than `dblclick`, which touch browsers deliver
+  inconsistently once `touch-action: none` is set.
