@@ -12,7 +12,7 @@ import {
   ModelCodeSchema,
   parseInsightsQuery,
   type InsightsQuery,
-  type InspectionKind,
+  type ChecklistKind,
 } from '@modig/shared';
 import { formatCalendarDate, localDate } from '../inspections/dates';
 import { formatMonthLong } from './format';
@@ -43,7 +43,7 @@ const DEFAULT_PERIOD: Period = 'last12';
 
 export type InsightsFilter = {
   /** 'quality' for quality checks; left out (or 'final') for final inspections. */
-  kind?: InspectionKind;
+  kind?: ChecklistKind;
   period: Period;
   /** The custom range's ends, "YYYY-MM-DD" or ''; kept while another period is picked. */
   from: string;
@@ -67,7 +67,7 @@ export type InsightsFilter = {
 };
 
 /** The kind a filter is about: final inspections unless it says quality checks. */
-export function filterKind(filter: Pick<InsightsFilter, 'kind'>): InspectionKind {
+export function filterKind(filter: Pick<InsightsFilter, 'kind'>): ChecklistKind {
   return filter.kind ?? 'final';
 }
 
@@ -131,7 +131,7 @@ export function filterToParams(filter: InsightsFilter): URLSearchParams {
  * The filter for the other kind: the period, model, machine and in-progress choice stay (they
  * mean the same for both); which quality check goes, as it means nothing to the other.
  */
-export function withKind(filter: InsightsFilter, kind: InspectionKind): InsightsFilter {
+export function withKind(filter: InsightsFilter, kind: ChecklistKind): InsightsFilter {
   const { kind: _kind, check: _check, ...rest } = filter;
   return kind === 'quality' ? { ...rest, kind } : rest;
 }

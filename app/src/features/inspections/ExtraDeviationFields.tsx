@@ -26,11 +26,29 @@ type Props = {
    * it is added in from the checklist): the card's own keeps the id the page's links go to.
    */
   descriptionId?: string;
+  /**
+   * A spot check's finding: what the other kinds call its description is its title, and the
+   * comment its description, which may run over several lines.
+   */
+  spot?: boolean;
 };
 
+/** What the two text fields are called, and what they ask for. */
+const WORDS = {
+  extra: {
+    text: { label: 'Description', placeholder: 'What was found' },
+    comment: { label: 'Comment', placeholder: 'Details, measurements, what was agreed' },
+  },
+  spot: {
+    text: { label: 'Title', placeholder: 'What was found, in a line' },
+    comment: { label: 'Description', placeholder: 'Where it is, how it shows, what it needs' },
+  },
+} as const;
+
 /**
- * An extra finding's fields, edited in its card or in the dialog it is added in: description, comment, then severity,
- * responsible and category. That is also the Tab order.
+ * An extra finding's fields, edited in its card or in the dialog it is added in: description,
+ * comment, then severity, responsible and category (a spot check's finding: title, description).
+ * That is also the Tab order.
  */
 export function ExtraDeviationFields({
   deviation,
@@ -39,7 +57,9 @@ export function ExtraDeviationFields({
   categories,
   onUpdate,
   descriptionId,
+  spot = false,
 }: Props) {
+  const words = WORDS[spot ? 'spot' : 'extra'];
   const issueId = useId();
   const commentId = useId();
   const severityId = useId();
@@ -52,11 +72,11 @@ export function ExtraDeviationFields({
   return (
     // Its own container: the three selects share a line once the text column is wide enough.
     <div className="@container grid gap-3">
-      <Labelled htmlFor={descriptionField} label="Description">
+      <Labelled htmlFor={descriptionField} label={words.text.label}>
         <GrowingText
           id={descriptionField}
-          name={`Description, ${number}`}
-          placeholder="What was found"
+          name={`${words.text.label}, ${number}`}
+          placeholder={words.text.placeholder}
           maxLength={1000}
           value={deviation.text}
           invalid={Boolean(issue)}
@@ -69,11 +89,12 @@ export function ExtraDeviationFields({
           </p>
         )}
       </Labelled>
-      <Labelled htmlFor={commentId} label="Comment">
+      <Labelled htmlFor={commentId} label={words.comment.label}>
         <GrowingText
           id={commentId}
-          name={`Comment, ${number}`}
-          placeholder="Details, measurements, what was agreed"
+          name={`${words.comment.label}, ${number}`}
+          placeholder={words.comment.placeholder}
+          lines={spot ? 3 : 1}
           maxLength={2000}
           value={deviation.comment}
           onChange={(comment) => onUpdate(id, { comment })}
@@ -164,12 +185,18 @@ type GrowingTextProps = {
   value: string;
   invalid?: boolean;
   describedBy?: string;
+  /**
+   * 1 (default): one line, as on paper; line breaks become spaces. More: a text of several
+   * lines, that many high from the start, where Enter starts a new one.
+   */
+  lines?: number;
   onChange: (value: string) => void;
 };
 
 /**
  * One line of text that wraps and grows instead of hiding a long description (an invisible copy
- * of the text sizes the field, as in the checklist's comment field). Line breaks become spaces.
+ * of the text sizes the field, as in the checklist's comment field). Line breaks become spaces,
+ * unless it is a text of several lines.
  */
 function GrowingText({
   id,
@@ -179,8 +206,10 @@ function GrowingText({
   value,
   invalid,
   describedBy,
+  lines = 1,
   onChange,
 }: GrowingTextProps) {
+  const multiline = lines > 1;
   return (
     <div
       data-value={value}
@@ -191,14 +220,16 @@ function GrowingText({
         aria-label={name}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        rows={1}
+        rows={lines}
         maxLength={maxLength}
         placeholder={placeholder}
         value={value}
-        onChange={(event) => onChange(singleLine(event.target.value))}
+        onChange={(event) =>
+          onChange(multiline ? event.target.value : singleLine(event.target.value))
+        }
         // One line, as on paper: Enter never inserts a line break.
         onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
-          if (event.key === 'Enter') event.preventDefault();
+          if (event.key === 'Enter' && !multiline) event.preventDefault();
         }}
         className={clsx(INPUT, 'col-start-1 row-start-1 resize-none overflow-hidden py-2')}
       />

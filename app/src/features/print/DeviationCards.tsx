@@ -28,6 +28,8 @@ type Props = {
   imageUrls: ReadonlyMap<string, string>;
   /** Each page's heading. */
   title?: string;
+  /** What it says when there is none. */
+  empty?: string;
   signOff?: SignOff;
   /** Above the first page's heading (and above "No deviations recorded."): a short header. */
   lead?: ReactNode;
@@ -54,6 +56,7 @@ export function DeviationCards({
   subject,
   imageUrls,
   title = 'Deviation Summary',
+  empty = 'No deviations recorded.',
   signOff = 'closed',
   lead,
   closing,
@@ -85,7 +88,7 @@ export function DeviationCards({
         <div className="paper-sheet">
           {leadBlock}
           <Heading titleId={titleId} title={title} subject={subject} />
-          <p className="paper-empty">No deviations recorded.</p>
+          <p className="paper-empty">{empty}</p>
         </div>
       ) : pages === null ? (
         // Laid out once, hidden, to be measured: each card at its natural height.
@@ -179,6 +182,8 @@ function DeviationCard({
   imageUrls: ReadonlyMap<string, string>;
 }) {
   const titleId = useId();
+  // Where it was found: its row's section, "Extra finding", or what the card itself says.
+  const place = card.place ?? (card.ref ? card.sectionTitle : extraFindingPlace(card.sectionTitle));
   return (
     <article
       className="paper-card"
@@ -204,9 +209,7 @@ function DeviationCard({
           {card.closed && <span className="paper-card-status">Closed</span>}
         </h3>
         {card.context && <p className="paper-card-context">{card.context}</p>}
-        <p className="paper-card-section">
-          {card.ref ? card.sectionTitle : extraFindingPlace(card.sectionTitle)}
-        </p>
+        {place && <p className="paper-card-section">{place}</p>}
         <p className="paper-card-text">{card.text}</p>
         {card.comment && <p className="paper-card-comment">{card.comment}</p>}
         <p className="paper-card-resp">

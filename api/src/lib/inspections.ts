@@ -2,7 +2,8 @@
  * Inspection storage (brief §3, §4): one JSON blob per inspection, `inspections/{id}.json`, and
  * the yearly FI-YYYY-NNNN counter in `config/inspection-counter.json`. A quality check done on a
  * machine is an inspection of kind `quality`, stored the same way, with its own QC-YYYY-NNNN
- * series counted in `config/quality-check-counter.json`.
+ * series counted in `config/quality-check-counter.json`; a spot check one of kind `spot`, with
+ * the SC-YYYY-NNNN series of `config/spot-check-counter.json`.
  *
  * Every write also stores the inspection's list summary in the blob's metadata, so the list is
  * one blob listing instead of one read per inspection.
@@ -12,6 +13,7 @@ import type { InvocationContext } from '@azure/functions';
 import { isRestError } from '@azure/storage-blob';
 import {
   blobNames,
+  compareNumbersDescending,
   CONTAINERS,
   formatInspectionNumber,
   ID_PATTERN,
@@ -21,6 +23,7 @@ import {
   inspectionProgress,
   isStarted,
   parseInspectionNumber,
+  SPOT_SUMMARY_PHOTOS,
   templateImageIds,
   type Inspection,
   type InspectionCounter,
@@ -244,7 +247,22 @@ export function inspectionSummary(inspection: Inspection): InspectionSummary {
     templateRevision: inspection.templateRevision,
     templateName: inspection.templateSnapshot.name,
     ...(inspection.machineRef && { machineRef: inspection.machineRef }),
+    ...(inspection.kind === 'spot' && { spot: spotSummary(inspection) }),
     updatedAt: inspection.updatedAt,
+  };
+}
+
+/** What a list shows of a spot check: what was looked at, and how much it found. */
+function spotSummary(inspection: Inspection): NonNullable<InspectionSummary['spot']> {
+  const photos = inspection.extraDeviations.flatMap((finding) => finding.photos ?? []);
+  return {
+    about: inspection.front.about?.trim() ?? '',
+    findings: inspection.extraDeviations.length,
+    photos: photos
+      .slice(0, SPOT_SUMMARY_PHOTOS)
+      .map((photo) => photo.renderedImageId ?? photo.imageId),
+    createdAt: inspection.createdAt,
+    createdBy: inspection.createdBy,
   };
 }
 
@@ -315,21 +333,6 @@ export async function loadStartedSummaries(): Promise<InspectionSummary[]> {
   return (await loadSummaries()).filter(isStarted);
 }
 
-/**
- * "FI-2027-0001" before "FI-2026-0100" before "FI-2026-0099"; the two series by the same rule,
- * final inspections first on a tie ("FI-2026-0003" before "QC-2026-0003").
- */
-function compareNumbersDescending(a: string, b: string): number {
-  const [yearA, seqA] = numberParts(a);
-  const [yearB, seqB] = numberParts(b);
-  return yearB - yearA || seqB - seqA || a.localeCompare(b);
-}
-
-function numberParts(number: string): [year: number, sequence: number] {
-  const parsed = parseInspectionNumber(number);
-  return parsed ? [parsed.year, parsed.sequence] : [0, 0];
-}
-
 // ---------------------------------------------------------------------------------------------
 // Numbering (brief §4: "FI-2026-0042", counter kept in a small blob; quality checks
 // "QC-2026-0007", in a counter of their own)
@@ -339,6 +342,7 @@ function numberParts(number: string): [year: number, sequence: number] {
 const COUNTERS: Record<InspectionKind, string> = {
   final: blobNames.inspectionCounter,
   quality: blobNames.qualityCheckCounter,
+  spot: blobNames.spotCheckCounter,
 };
 
 /** Retries after losing a race for the counter; the first try is not counted. */

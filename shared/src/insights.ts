@@ -6,12 +6,13 @@
 import { z } from 'zod';
 import { isStarted, type InspectionSummary } from './inspections';
 import {
+  ChecklistKindSchema,
   DeviationRowSchema,
   IdSchema,
   ModelCodeSchema,
   SEVERITIES,
+  type ChecklistKind,
   type DeviationRow,
-  type InspectionKind,
   type Severity,
 } from './schemas';
 
@@ -31,7 +32,7 @@ const InsightsParamsSchema = z
      * Final inspections (the default) or quality checks: the two are counted apart, never
      * together.
      */
-    kind: z.enum(['final', 'quality']).optional(),
+    kind: ChecklistKindSchema.optional(),
     /** First inspection date counted, inclusive. */
     from: FilterDate.optional(),
     /** Last inspection date counted, inclusive. */
@@ -53,8 +54,8 @@ const InsightsParamsSchema = z
   });
 
 export type InsightsQuery = {
-  /** 'quality' for quality checks; left out for final inspections. */
-  kind?: InspectionKind;
+  /** 'quality' for quality checks; left out for final inspections. Never spot checks. */
+  kind?: ChecklistKind;
   from?: string;
   to?: string;
   model?: string;
@@ -82,7 +83,7 @@ const QUERY_KEYS = [
 ] as const;
 
 /** The kind the filters are about: final inspections unless they say quality checks. */
-export function queryKind(query: Pick<InsightsQuery, 'kind'>): InspectionKind {
+export function queryKind(query: Pick<InsightsQuery, 'kind'>): ChecklistKind {
   return query.kind ?? 'final';
 }
 

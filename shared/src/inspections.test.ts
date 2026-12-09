@@ -5,13 +5,20 @@ import {
   EXTRA_DEVIATION_REF,
   InspectionDraftInputSchema,
   deriveDeviations,
+  compareNumbersDescending,
   formatInspectionNumber,
+  hasChecklist,
   inspectionProgress,
+  InspectionSummarySchema,
   parseInspectionNumber,
   snapshotTemplate,
+  SPOT_CHECK_TEMPLATE,
+  spotCheckSnapshot,
   StartQualityCheckRequestSchema,
+  StartSpotCheckRequestSchema,
   validateForFinalise,
 } from './inspections';
+import { INSPECTION_NUMBER_PATTERN, InspectionSchema } from './schemas';
 import type { Inspection, Template } from './schemas';
 
 const template: Template = {
@@ -93,6 +100,141 @@ describe('formatInspectionNumber', () => {
       sequence: 12345,
     });
     expect(parseInspectionNumber('XX-2026-0001')).toBeNull();
+  });
+
+  it('numbers spot checks in a third series, SC-', () => {
+    expect(formatInspectionNumber(2026, 7, 'spot')).toBe('SC-2026-0007');
+    expect(parseInspectionNumber('SC-2026-0007')).toEqual({
+      kind: 'spot',
+      year: 2026,
+      sequence: 7,
+    });
+    expect(INSPECTION_NUMBER_PATTERN.test('SC-2026-0007')).toBe(true);
+    expect(INSPECTION_NUMBER_PATTERN.test('SC-2026-7')).toBe(false);
+  });
+
+  it('orders numbers the newest first: by year, then by sequence as a number', () => {
+    const numbers = ['SC-2026-0009', 'SC-2027-0001', 'SC-2026-12345', 'SC-2026-0010', ''];
+    expect([...numbers].sort(compareNumbersDescending)).toEqual([
+      'SC-2027-0001',
+      'SC-2026-12345',
+      'SC-2026-0010',
+      'SC-2026-0009',
+      '',
+    ]);
+  });
+});
+
+/** A spot check on a machine: no checklist, only what was found. */
+function spotCheck(overrides: Partial<Inspection> = {}): Inspection {
+  return inspection({
+    kind: 'spot',
+    number: 'SC-2026-0001',
+    ...SPOT_CHECK_TEMPLATE,
+    templateSnapshot: spotCheckSnapshot(),
+    machineRef: 'machine1',
+    ...overrides,
+  });
+}
+
+describe('a spot check', () => {
+  it('is an inspection without a checklist, and says so', () => {
+    const check = InspectionSchema.parse(
+      spotCheck({ front: { ...inspection().front, location: '', about: 'Cable routing' } }),
+    );
+    expect(check.templateSnapshot).toEqual({ name: 'Spot check', sections: [] });
+    expect(check.front.about).toBe('Cable routing');
+    expect(hasChecklist(check)).toBe(false);
+    expect(hasChecklist(inspection())).toBe(true);
+    expect(hasChecklist(inspection({ kind: 'quality' }))).toBe(true);
+    expect(inspectionProgress(check)).toMatchObject({ filled: 0, total: 0 });
+  });
+
+  it('is started with its machine, and what was looked at in a line', () => {
+    expect(
+      StartSpotCheckRequestSchema.parse({ kind: 'spot', machineId: 'machine1', about: ' Doors ' }),
+    ).toEqual({ kind: 'spot', machineId: 'machine1', about: 'Doors' });
+    expect(StartSpotCheckRequestSchema.safeParse({ kind: 'spot' }).success).toBe(false);
+    expect(
+      StartSpotCheckRequestSchema.safeParse({ kind: 'final', machineId: 'machine1' }).success,
+    ).toBe(false);
+    expect(
+      StartSpotCheckRequestSchema.safeParse({
+        kind: 'spot',
+        machineId: 'machine1',
+        about: 'x'.repeat(201),
+      }).success,
+    ).toBe(false);
+  });
+
+  it('numbers its findings as deviations, each with its title and description', () => {
+    const check = spotCheck({
+      extraDeviations: [
+        { id: 'x1', description: 'Hose chafes', comment: 'Behind the cabinet', severity: 'major' },
+        { id: 'x2', description: 'Screw missing', severity: 'minor' },
+      ],
+    });
+    expect(
+      deriveDeviations(check).map(({ number, key, text, comment }) => [number, key, text, comment]),
+    ).toEqual([
+      ['D-01', 'x1', 'Hose chafes', 'Behind the cabinet'],
+      ['D-02', 'x2', 'Screw missing', ''],
+    ]);
+  });
+
+  it('can be finalised with nothing found; a finding needs its title, the front page nothing', () => {
+    const blank = { ...inspection().front, machineName: '', serialNumber: '' };
+    expect(validateForFinalise(spotCheck({ front: blank }))).toEqual([]);
+    const issues = validateForFinalise(
+      spotCheck({
+        front: blank,
+        extraDeviations: [
+          { id: 'x1', description: 'Hose chafes', severity: 'major' },
+          { id: 'x2', description: '  ', comment: 'Something here', severity: 'minor' },
+        ],
+      }),
+    );
+    expect(issues).toEqual([
+      { message: 'Finding D-02 needs a title.', target: { kind: 'extra', extraId: 'x2' } },
+    ]);
+  });
+
+  it('carries what a list shows in its summary; other kinds carry none', () => {
+    const summary = {
+      id: 'insp1',
+      kind: 'spot',
+      number: 'SC-2026-0001',
+      templateId: 'spotcheck',
+      templateRevision: 1,
+      templateName: 'Spot check',
+      machineName: 'Magellan#3',
+      modelCode: 'RMMG',
+      serialNumber: '2027',
+      date: '2026-12-09',
+      state: 'in_progress',
+      filled: 0,
+      total: 0,
+      nokCount: 0,
+      okCount: 0,
+      updatedAt: '2026-12-09T08:00:00.000Z',
+      updatedBy: 'sam@modig.se',
+      spot: {
+        about: 'Cable routing',
+        findings: 2,
+        photos: ['img1', 'img2'],
+        createdAt: '2026-12-09T08:00:00.000Z',
+        createdBy: 'sam@modig.se',
+      },
+    };
+    expect(InspectionSummarySchema.parse(summary).spot?.findings).toBe(2);
+    const { spot: _spot, ...final } = summary;
+    expect(InspectionSummarySchema.parse({ ...final, kind: 'final' }).spot).toBeUndefined();
+    expect(
+      InspectionSummarySchema.safeParse({
+        ...summary,
+        spot: { ...summary.spot, photos: ['a', 'b', 'c', 'd', 'e'].map((id) => `img${id}`) },
+      }).success,
+    ).toBe(false);
   });
 });
 

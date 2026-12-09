@@ -4720,3 +4720,59 @@ assigned insturctions, QC, deviations etc". The second mock-up was approved with
   the assembly column, tile and panel are gone, as everywhere else in the app.
 - **The table's columns follow the list's own width** (a container query): beside the sidebar a
   laptop's list is narrower than a tablet's, so window breakpoints picked the wrong columns.
+
+## Spot checks (2026-12-09)
+
+The user: "help me think of a good way of doing "spontanious check" and somehow attach a list of
+deviations with pictures etc to a machine. Imagen something fairly simple where you create a "on
+the fly" inspection, you can create a row with title and text description field and the
+possibility to attach pictures and annotate in the exact same way you can in instrtuctions /
+checks etc." A design was proposed with five questions. The answer: "1. OK 2. Dont affect
+percentage 3. Sounds good 4. Yes 5. Yes". It was then shown as mock-ups and approved ("implement
+it").
+
+- **Every finding is a deviation** (decision 1). There is one way of following something up in
+  this app (open, an action, closed, in the log and on the machine), and a second, lighter kind
+  of note would be the one nobody closes. So a finding has what a deviation has (severity,
+  responsible, category) and gets its row in the deviations table from the first save.
+- **It does not affect the percentage** (decision 2). The dashboard's number is "of everything
+  the machine has to do"; a spot check is not something a machine has to do, and counting it
+  would make a machine go backwards each time someone looked at it. It is in no stage either: a
+  machine with only a spot check still has "No checks yet". What it found does count where
+  deviations count, so a finished machine with an open finding reads "Open deviations", not
+  "Done"; the dashboard's rule for a complete machine was tightened to say so for machines
+  without checks too.
+- **A third tab in the deviation log** (decision 3), "Spot checks", not mixed into the other
+  two: each tab is a log of its own with its own CSV and printout, and a finding belongs to no
+  checklist, so it has no "check" or "section" column to share.
+- **Anyone who can do checks can start one** (decision 4); reopening and deleting stay with
+  admins, as for the other inspections.
+- **A title and a description** (decision 5), the title one line, the description several. They
+  are stored as an extra deviation's `description` and `comment`, which is what they are; the
+  CSV and the cards call them Title and Description for spot checks.
+- **A third kind of inspection, not a new thing.** `kind: 'spot'` with an empty checklist reuses
+  saving with ETags, autosave, finalise and reopen, the deviation rows, follow-ups, the log, the
+  photo editor and the printout, and adds no function to the API: it is started through the
+  inspections' own `POST`, told apart by `kind`. The price was a type: everything about lists,
+  start pages, Insights and checklists now takes a `ChecklistKind` (final or quality), so the
+  compiler shows every place a spot check does not belong.
+- **Started with one press.** The mock-up's dialog-free start was kept: the button makes it and
+  opens it, and what was looked at is typed on the page (or never). A form in front of "I just
+  saw something" is what makes people not record it. The cost is that a spot check started by
+  mistake exists (numbered, empty) until an admin deletes it; finalising one with nothing found
+  is allowed and means "looked, fine".
+- **Its own series, SC-**, so a number says what it is, as FI- and QC- do.
+- **Four photos per finding**, as an extra finding in a check has, against two on a checklist
+  row: a finding has no checkpoint text or guide picture to lean on, so the photos carry more.
+- **It belongs to its machine and cannot be moved or made without one.** It is about what was
+  seen on that machine; "link to another machine" would only ever be the repair of a mistake,
+  and deleting and starting again is the same repair without the risk.
+- **The machine cannot be deleted while it has one**, the same rule as for a started check: a
+  spot check holds a number and work.
+- **Not in Insights.** Its numbers (first-pass rate, recurring checkpoints, deviations per
+  inspection) are about checklists; spot findings would bend them without meaning the same.
+  Asking Insights for `kind=spot` is refused rather than answered with something misleading.
+- **Searchable, and listed on the dashboard's opened machine** under the checks, so "where did
+  that finding come from" has an answer from both places. On the way, the opened machine's
+  deviation cards were corrected to lead with an extra finding's own description (they led with
+  its comment).

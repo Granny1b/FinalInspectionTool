@@ -9,6 +9,7 @@ describe('recentKindOf', () => {
     expect(recentKindOf('/assembly/abc123/revisions/2')).toBe('instruction');
     expect(recentKindOf('/inspections/abc123')).toBe('final');
     expect(recentKindOf('/quality-checks/abc123')).toBe('quality');
+    expect(recentKindOf('/spot-checks/abc123')).toBe('spot');
     expect(recentKindOf('/templates/abc123')).toBe('template');
     expect(recentKindOf('/templates/abc123/quality-checks/def456')).toBe('template');
     expect(recentKindOf('/templates/abc123/overview')).toBe('template');
@@ -22,6 +23,8 @@ describe('recentKindOf', () => {
       '/machines/new',
       '/assembly',
       '/inspections/new',
+      '/spot-checks',
+      '/spot-checks/abc123/print',
       '/settings',
     ]) {
       expect(recentKindOf(path), path).toBeNull();

@@ -1,7 +1,7 @@
-import { APP_NAME, hasRole, machineProgress, type MachineCheck } from '@modig/shared';
-import { Factory, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { APP_NAME, hasChecklist, hasRole, machineProgress, type MachineCheck } from '@modig/shared';
+import { Factory, Link2, LoaderCircle, Pencil, Plus, ScanSearch, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { ActionMenu } from '../components/ActionMenu';
 import { BackLink } from '../components/BackLink';
 import { Button, ButtonLink } from '../components/Button';
@@ -24,7 +24,7 @@ import {
 import { MachineOverview } from '../features/machines/MachineOverview';
 import { MACHINE_SECTIONS } from '../features/machines/sections';
 import { MachineStatusBadge } from '../features/machines/MachineStatus';
-import { checkChoices, checkTitle, nextCheck } from '../features/machines/model';
+import { CHECK_PATHS, checkChoices, checkTitle, nextCheck } from '../features/machines/model';
 import {
   useDeleteMachine,
   useMachine,
@@ -33,6 +33,8 @@ import {
 } from '../features/machines/queries';
 import { UpdateDialog } from '../features/machines/UpdateDialog';
 import { useStartFlow } from '../features/machines/useStartFlow';
+import { useStartSpotCheck } from '../features/spotChecks/queries';
+import { SpotChecksSection } from '../features/spotChecks/SpotChecksSection';
 import { errorMessage, isConflict, isMissing } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useCurrentUser } from '../lib/useMe';
@@ -41,9 +43,10 @@ import { modelName, useSettings } from '../lib/useSettings';
 
 /**
  * `/machines/:id`: one machine, its quality checks in the order they are done and its final
- * inspection, each with its state, deviations and where its copy came from. Checks are started
- * here; admins edit a check's checklist, update it to a newer template revision, add and remove
- * checks, link older inspections and delete a machine nobody has started a check on.
+ * inspection, each with its state, deviations and where its copy came from, then its spot checks
+ * (made on the fly: New spot check starts one). Checks are started here; admins edit a check's
+ * checklist, update it to a newer template revision, add and remove checks, link older
+ * inspections and delete a machine nobody has started a check on.
  */
 export function MachinePage() {
   const { id = '' } = useParams();
@@ -99,6 +102,17 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
   const [notice, setNotice] = useState<string | null>(null);
   const flow = useStartFlow(machine.machineName, checks);
   const remove = useRemoveCheck(machine.id);
+  const spotCheck = useStartSpotCheck();
+  const startSpotCheck = () => {
+    spotCheck.mutate(machine.id, {
+      onSuccess: ({ inspection }) => void navigate(`${CHECK_PATHS.spot}/${inspection.id}`),
+    });
+  };
+  // A link to a section (a spot check's breadcrumb): there once the page is.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash]);
   const deleteMachine = useDeleteMachine(machine.id);
   // Admins link older inspections of the machine's model: those without a machine.
   const finals = useInspections('final');
@@ -153,7 +167,7 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
               {machine.machineName}
             </h1>
             {/* Without checks yet, its assembly says where it is. */}
-            {showAssembly && checks.length === 0 && assemblySteps > 0 ? (
+            {showAssembly && !checks.some(hasChecklist) && assemblySteps > 0 ? (
               assemblySigned === assemblySteps ? (
                 <Badge tone="ok">Assembly completed</Badge>
               ) : (
@@ -172,6 +186,14 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={startSpotCheck} disabled={spotCheck.isPending}>
+            {spotCheck.isPending ? (
+              <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
+            ) : (
+              <ScanSearch size={16} aria-hidden="true" />
+            )}
+            New spot check
+          </Button>
           {isAdmin && (
             <Button variant="secondary" onClick={() => setDialog({ kind: 'edit' })}>
               <Pencil size={16} aria-hidden="true" />
@@ -213,6 +235,11 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
         {flow.error && (
           <Callout tone="error" role="alert">
             {flow.error}
+          </Callout>
+        )}
+        {spotCheck.isError && (
+          <Callout tone="error" role="alert" onDismiss={() => spotCheck.reset()}>
+            The spot check could not be started. {errorMessage(spotCheck.error)}
           </Callout>
         )}
         {remove.isError && (
@@ -280,6 +307,12 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
             )
           }
           {...sectionProps}
+        />
+        <SpotChecksSection
+          id={MACHINE_SECTIONS.spot}
+          checks={checks}
+          starting={spotCheck.isPending}
+          onStart={startSpotCheck}
         />
       </div>
 

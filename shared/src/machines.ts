@@ -10,6 +10,7 @@
  */
 import { z } from 'zod';
 import {
+  compareNumbersDescending,
   InspectionSummarySchema,
   isStarted,
   MachineIdSchema,
@@ -173,7 +174,11 @@ export function resultIdsOf(results: Record<string, RowResult>): Set<string> {
 
 const StageCounts = z.object({ total: Count, started: Count, finalised: Count });
 
-/** Its checks of each kind, and its deviations, open and closed. */
+/**
+ * Its checks of each kind that follows a checklist, and its deviations, open and closed. Spot
+ * checks are no step of the build: they count in neither, but what they found is among the
+ * deviations, so an open finding keeps the machine from being done.
+ */
 export const MachineProgressSchema = z.object({
   quality: StageCounts,
   final: StageCounts,
@@ -299,24 +304,29 @@ export type MachinesFromInspectionsResult = z.infer<typeof MachinesFromInspectio
 
 /**
  * A machine's checks in the order they are done: its quality checks in their model's order (the
- * template ids in `qualityOrder`; others after them, by title), then the final inspection.
+ * template ids in `qualityOrder`; others after them, by title), then the final inspection. Its
+ * spot checks, which belong to no order, come last, the newest first.
  */
 export function compareMachineChecks(
   qualityOrder: readonly string[],
-): (
-  a: Pick<InspectionSummary, 'kind' | 'templateId' | 'templateName' | 'id'>,
-  b: Pick<InspectionSummary, 'kind' | 'templateId' | 'templateName' | 'id'>,
-) => number {
+): (a: OrderedCheck, b: OrderedCheck) => number {
   const position = (templateId: string) => {
     const index = qualityOrder.indexOf(templateId);
     return index < 0 ? Number.MAX_SAFE_INTEGER : index;
   };
   return (a, b) =>
-    Number(a.kind === 'final') - Number(b.kind === 'final') ||
+    KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+    (a.kind === 'spot' ? compareNumbersDescending(a.number ?? '', b.number ?? '') : 0) ||
     position(a.templateId) - position(b.templateId) ||
     BY_TEXT.compare(a.templateName, b.templateName) ||
     a.id.localeCompare(b.id);
 }
+
+type OrderedCheck = Pick<InspectionSummary, 'kind' | 'templateId' | 'templateName' | 'id'> & {
+  number?: string;
+};
+
+const KIND_ORDER: Record<InspectionKind, number> = { quality: 0, final: 1, spot: 2 };
 
 const BY_TEXT = new Intl.Collator('sv', { sensitivity: 'base', numeric: true });
 

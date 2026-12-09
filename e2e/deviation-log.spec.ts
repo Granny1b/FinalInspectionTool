@@ -145,7 +145,11 @@ test('the sidebar has one Deviations, for everyone; its tabs are the quality che
   await expect(navLink).toHaveAttribute('aria-current', 'page');
 
   const tabs = page.getByRole('navigation', { name: 'Deviations of' });
-  await expect(tabs.getByRole('link')).toHaveText(['Quality check', 'Final inspection']);
+  await expect(tabs.getByRole('link')).toHaveText([
+    'Quality check',
+    'Final inspection',
+    'Spot checks',
+  ]);
   const qualityTab = tabs.getByRole('link', { name: 'Quality check' });
   const finalTab = tabs.getByRole('link', { name: 'Final inspection' });
   await expect(qualityTab).toHaveAttribute('aria-current', 'page');

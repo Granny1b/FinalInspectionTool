@@ -1,4 +1,4 @@
-import { hasRole, type InspectionKind } from '@modig/shared';
+import { hasRole, type ChecklistKind } from '@modig/shared';
 import clsx from 'clsx';
 import { Factory, Plus, Search } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -40,7 +40,7 @@ const WORDS = {
  * machine (or a new one), then its check of this kind. The machine picked is kept in the address
  * (`?machine=`), so coming back finds it.
  */
-export function StartCheckPage({ kind }: { kind: InspectionKind }) {
+export function StartCheckPage({ kind }: { kind: ChecklistKind }) {
   const words = WORDS[kind];
   const machines = useMachines();
   const settings = useSettings();
@@ -171,7 +171,7 @@ export function StartCheckPage({ kind }: { kind: InspectionKind }) {
 }
 
 /** The picked machine's checks of the kind, to start or open. */
-function PickedMachine({ id, kind }: { id: string; kind: InspectionKind }) {
+function PickedMachine({ id, kind }: { id: string; kind: ChecklistKind }) {
   const machine = useMachine(id);
   const isAdmin = hasRole(useCurrentUser().roles, 'admin');
   const flow = useStartFlow(

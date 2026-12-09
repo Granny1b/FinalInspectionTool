@@ -1,4 +1,4 @@
-import type { InspectionKind, InspectionSummary, MachineModel } from '@modig/shared';
+import type { ChecklistKind, InspectionSummary, MachineModel } from '@modig/shared';
 import clsx from 'clsx';
 import { Link } from 'react-router';
 import { modelName } from '../../lib/useSettings';
@@ -8,7 +8,7 @@ import { StateBadge } from './StateBadge';
 
 type Props = {
   /** Final inspections, or quality checks done (which have a check where machines have a name). */
-  kind?: InspectionKind;
+  kind?: ChecklistKind;
   inspections: InspectionSummary[];
   models: MachineModel[] | undefined;
 };

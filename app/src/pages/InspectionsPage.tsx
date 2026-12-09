@@ -1,4 +1,4 @@
-import type { InspectionKind, MachineModel } from '@modig/shared';
+import type { ChecklistKind, MachineModel } from '@modig/shared';
 import { ClipboardCheck, Plus, SearchX, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -59,7 +59,7 @@ const WORDS = {
  * `/inspections`, the final inspections, or `/quality-checks`, the quality checks done on
  * machines: one list of each kind, searched and filtered alike.
  */
-export function InspectionsPage({ kind = 'final' }: { kind?: InspectionKind }) {
+export function InspectionsPage({ kind = 'final' }: { kind?: ChecklistKind }) {
   const words = WORDS[kind];
   const inspections = useInspections(kind);
   const settings = useSettings();

@@ -1,12 +1,14 @@
 /**
  * Inspections (brief §5.1, §5.3, §8): list and create inspections, read, save and delete one.
  * Finalise and reopen are in inspection-state.ts. A quality check done on a machine is an
- * inspection of kind `quality`, made from a published quality check: every route takes both.
+ * inspection of kind `quality`, made from a published quality check; a spot check one of kind
+ * `spot`, made on the fly on a machine, with no checklist. Every route takes all three.
  *
- *   GET    /api/inspections       inspector  InspectionSummary[] (both kinds, started ones), newest
+ *   GET    /api/inspections       inspector  InspectionSummary[] (every kind, started ones), newest
  *                                            number first
- *   POST   /api/inspections       inspector  CreateInspectionRequest, or StartQualityCheckRequest
- *                                            for a quality check → 201 Inspection + ETag
+ *   POST   /api/inspections       inspector  CreateInspectionRequest, StartQualityCheckRequest
+ *                                            for a quality check, or StartSpotCheckRequest for a
+ *                                            spot check → 201 Inspection + ETag
  *   GET    /api/inspections/{id}  inspector  Inspection + ETag
  *   PUT    /api/inspections/{id}  inspector  If-Match, InspectionDraftInput → Inspection + ETag
  *   DELETE /api/inspections/{id}  admin      If-Match → 204
@@ -19,11 +21,16 @@ import {
   InspectionDraftInputSchema,
   newId,
   snapshotTemplate,
+  SPOT_CHECK_TEMPLATE,
+  spotCheckSnapshot,
   StartQualityCheckRequestSchema,
+  StartSpotCheckRequestSchema,
+  swedishDay,
   type Inspection,
   type InspectionDraftInput,
   type InspectionFront,
   type InspectionKind,
+  type StartSpotCheckRequest,
   type Template,
 } from '@modig/shared';
 import { z } from 'zod';
@@ -48,7 +55,9 @@ import {
   syncSettled,
   writeInspection,
 } from '../lib/inspections';
+import { loadMachine, machineNotFound } from '../lib/machines';
 import { loadLatestPublished, loadTemplate, templateNotFound } from '../lib/templates';
+import type { User } from '../lib/auth';
 
 const finalisedMessage = (kind: InspectionKind) =>
   `This ${INSPECTION_NOUNS[kind]} is finalised – an admin must reopen it.`;
@@ -61,8 +70,10 @@ export const listInspections = endpoint({ role: 'inspector' }, async () =>
   json(200, await loadStartedSummaries()),
 );
 
-/** What every create body has; the rest depends on the template's kind. */
+/** What every create body from a template has; the rest depends on the template's kind. */
 const CreateBodySchema = z.object({ templateId: IdSchema, front: z.unknown() });
+/** A spot check's request says so itself: it names no template. */
+const SpotBodySchema = z.object({ kind: z.literal('spot') });
 
 /**
  * Starts from a frozen copy of the template's latest published revision (brief §4). A final
@@ -72,7 +83,11 @@ const CreateBodySchema = z.object({ templateId: IdSchema, front: z.unknown() });
  * known.
  */
 export const createInspection = endpoint({ role: 'inspector' }, async (req, _context, user) => {
-  const body = await readJsonBody(req, CreateBodySchema);
+  const request = await readJsonBody(req, z.unknown());
+  if (SpotBodySchema.safeParse(request).success) {
+    return startSpotCheck(parseBody(StartSpotCheckRequestSchema, request), user);
+  }
+  const body = parseBody(CreateBodySchema, request);
   const template = await loadTemplate(body.templateId);
   if (!template) throw templateNotFound();
   const kind = template.draft.kind;
@@ -115,12 +130,54 @@ export const createInspection = endpoint({ role: 'inspector' }, async (req, _con
 });
 
 /**
+ * A spot check on a machine: in progress from the start, with the next number of its series
+ * (SC-), no checklist and no findings yet. Its front page is the machine's (Machine ID, model and
+ * serial number), today's date and whoever starts it; what was looked at can be said now or on
+ * its page.
+ */
+async function startSpotCheck({ machineId, about }: StartSpotCheckRequest, user: User) {
+  const machine = await loadMachine(machineId);
+  if (!machine) throw machineNotFound();
+  const { machineName, modelCode, serialNumber } = machine.data;
+  // Taken last, so a refused request never uses up a number.
+  const number = await nextInspectionNumber('spot');
+  const now = new Date();
+  const inspection: Inspection = {
+    id: newId(),
+    kind: 'spot',
+    number,
+    ...SPOT_CHECK_TEMPLATE,
+    machineRef: machineId,
+    templateSnapshot: spotCheckSnapshot(),
+    front: {
+      machineName,
+      modelCode,
+      serialNumber,
+      participants: [user.name || user.email],
+      location: '',
+      date: swedishDay(now),
+      ...(about && { about }),
+    },
+    results: {},
+    extraDeviations: [],
+    state: 'in_progress',
+    createdAt: now.toISOString(),
+    createdBy: user.email,
+    updatedAt: now.toISOString(),
+    updatedBy: user.email,
+  };
+  // Nothing to sync yet: a new spot check has found nothing.
+  const etag = await writeInspection(inspection, { ifNoneMatch: '*' });
+  return json(201, inspection, etagHeader(etag));
+}
+
+/**
  * The new inspection's front page from the request, checked against its kind's rules (400 with
  * the problems, as any invalid body). A final inspection takes the template's cover photo unless
  * it has one of its own; a quality check has no location or photo.
  */
 function createFront(
-  kind: InspectionKind,
+  kind: 'final' | 'quality',
   body: z.infer<typeof CreateBodySchema>,
 ): (revision: Template) => InspectionFront {
   if (kind === 'quality') {
@@ -212,16 +269,31 @@ export const deleteInspection = endpoint({ role: 'admin' }, async (req, context)
 /**
  * The front page as saved: the model never changes, and a quality check never gets the fields its
  * front page doesn't have (location, photo), whatever is sent. A machine's check has its machine's
- * Machine ID and serial number (they are edited on the machine), whatever is sent.
+ * Machine ID and serial number (they are edited on the machine), whatever is sent. A spot check's
+ * is its machine's too: only who did it, the date and what was looked at are its own.
  */
 function savedFront(current: Inspection, input: InspectionDraftInput): InspectionFront {
   const { modelCode } = current.front;
   const machine = current.machineRef
     ? { machineName: current.front.machineName, serialNumber: current.front.serialNumber }
     : {};
-  if (current.kind !== 'quality') return { ...input.front, ...machine, modelCode };
   const { machineName, serialNumber, participants, date } = input.front;
-  return { machineName, modelCode, serialNumber, participants, location: '', date, ...machine };
+  const short = { machineName, modelCode, serialNumber, participants, location: '', date };
+  switch (current.kind) {
+    case 'quality':
+      return { ...short, ...machine };
+    case 'spot': {
+      // Kept as typed, like every other text of a draft (the page compares what it sent with
+      // what came back); nothing typed is no text at all.
+      const { about } = input.front;
+      return { ...short, ...machine, ...(about && { about }) };
+    }
+    case 'final': {
+      // Only a spot check says what was looked at.
+      const { about: _about, ...front } = input.front;
+      return { ...front, ...machine, modelCode };
+    }
+  }
 }
 
 /**

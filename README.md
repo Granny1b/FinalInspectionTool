@@ -86,10 +86,15 @@ Added after the six phases:
   row a card with its pictures and large OK / NOK / N/A buttons, then finalise it. Insights counts
   them apart from final inspections, with a report of their own. See
   [Doing a quality check](#doing-a-quality-check).
-- **Deviation log.** One _Deviations_ in the sidebar, with a tab for quality checks and a tab for
-  final inspections: every deviation of that kind, by machine, open ones first, to be closed with what was done (and reopened),
+- **Deviation log.** One _Deviations_ in the sidebar, with a tab for quality checks, a tab for
+  final inspections and a tab for spot checks: every deviation of that kind, by machine, open ones first, to be closed with what was done (and reopened),
   from the log or from the inspection's Deviations tab; a summary of what is open, closed and
   open for more than 30 days, filters and a CSV export. See [Deviation log](#deviation-log).
+- **Spot checks.** An inspection made on the fly on a machine, without a checklist: **New spot
+  check** on the machine's page, then findings, each a title, a description and up to four
+  photos to draw on. Every finding is a deviation, followed up like any other, in a tab of its
+  own in the deviation log. No step of the build: it changes no percentage. See
+  [Spot checks](#spot-checks).
 - **Machine ID.** The machine as the ERP (Monitor) knows it, "Magellan#1", on final inspections
   (where it was called the machine name) and now on quality checks too, which need it to start
   and to finalise.
@@ -389,6 +394,53 @@ missing (bound before the dashboard existed) or counted against an older copy is
 once, and its numbers are stored then. The tasks of an opened machine come from the machine's own
 list (`GET /api/machines/{id}/assemblies`, with `taskProgress` and `lastSignedInitials`), the
 deviations from the deviation logs.
+
+### Spot checks
+
+A **spot check** is an inspection made on the fly: someone walks past a machine, sees something
+and records it, without a checklist. Anyone who can do checks can start one, as often as needed.
+
+- **Starting one.** **New spot check** in the header of a machine's page (and beside the _Spot
+  checks_ heading further down) makes it at once and opens it: it is in progress, numbered in a
+  series of its own (`SC-2026-0007`, counting restarts every year like the others), on that
+  machine, with today's date and whoever started it. Nothing has to be typed first.
+- **The page** (`/spot-checks/:id`) has one optional line, **What was looked at** ("Cable routing
+  behind the cabinet"), and the **findings**. **Add finding** adds a card: a **Title** (one line,
+  what is wrong), a **Description** (as many lines as it takes: where, how it shows, what it
+  needs), **Severity**, **Responsible** and **Category** from the same lists as a check's
+  deviation, and up to **four photos**, taken with the camera, picked, dropped or pasted, and
+  drawn on in the same editor as everywhere else (see [Deviation photos](#deviation-photos)).
+  Findings are numbered D-01, D-02… Everything is saved as it is typed, with the same save
+  status, conflict handling and leave warning as a check.
+- **Every finding is a deviation.** It is in the deviations table from the first save, open until
+  it is closed with what was done, from the card's own follow-up bar or from the deviation log.
+  The log has a third tab for them, **Spot checks** (`/deviations/spot`), by machine, with the
+  IDs written "SC-2026-0007 · D-01" (see [Deviation log](#deviation-log)).
+- **Finalise** locks it, as a check is locked; a finding needs its title first. A spot check
+  that found nothing can be finalised too: that something was looked at and was fine is worth
+  knowing. Only an admin **reopens** or **deletes** one (the ⋯ menu), with its findings, their
+  follow-ups and photos.
+- **Print** (and Save PDF) gives the findings as cards with their photos, under the machine, the
+  date, who did it, what was looked at and "Findings 3 · 1 open": two or four cards to a page,
+  each with lines for the action taken, the date and a signature, or what was done when it is
+  closed already.
+- **On the machine's page**, the section **Spot checks** under the final inspection lists them,
+  the newest first: number, state, what was looked at, the date and who, the first photos, the
+  number of findings and how many are still open. The heading sums them up ("3 · 2 open
+  deviations").
+- **No step of the build.** A spot check counts in neither the machine's status nor the
+  dashboard's percentage, and Insights leaves its deviations out (its numbers are about the
+  checklists). What it found counts where deviations count: the machine's open deviations, the
+  dashboard's Open column and opened machine (which lists its spot checks under its checks), and
+  a machine with an open finding does not read _Done_. A machine with a spot check cannot be
+  deleted until an admin has deleted the spot check.
+- **Found again.** The search finds a spot check by its number and by what was looked at; it is
+  among "Continue where you left off" like the other checks.
+
+It is stored as an inspection of a third kind, `spot`, on its machine: an empty checklist, its
+findings as the inspection's extra deviations (the title is their `description`, the description
+their `comment`) and `front.about` for what was looked at. So saving, finalising, follow-ups, the
+log, the CSV and the printout are the code the other inspections use.
 
 ## Editing templates
 
@@ -1139,12 +1191,14 @@ logo has a white wordmark (`app/public/modig-logo-dark.png`).
 
 ## Deviation log
 
-For everyone signed in. One _Deviations_ in the sidebar (under Checks) opens a page with two
-tabs, **Quality check** (`/deviations/quality`) and **Final inspection** (`/deviations/final`).
+For everyone signed in. One _Deviations_ in the sidebar (under Checks) opens a page with three
+tabs, **Quality check** (`/deviations/quality`), **Final inspection** (`/deviations/final`) and
+**Spot checks** (`/deviations/spot`: the findings of the [spot checks](#spot-checks)).
 Each lists every deviation of that kind, NOK rows and extra deviations, with its follow-up: the
 overview the Excel deviation log gave, of what is still open and what has been closed, per machine
-and per responsible. The two kinds are never shown together: a tab is a log of its own, with its
-own address, CSV and printout ("Quality check deviations", "Final inspection deviations").
+and per responsible. The kinds are never shown together: a tab is a log of its own, with its
+own address, CSV and printout ("Quality check deviations", "Final inspection deviations", "Spot
+check deviations").
 `/deviations` opens the tab used last on that device (Quality check the first time); switching
 tabs keeps the filters, so "closed, HHV 3" in one is "closed, HHV 3" in the other.
 
@@ -1386,6 +1440,14 @@ inspection to a machine of its model. A machine's check that is not started is i
 can't be saved, finalised or reopened (409). `GET /api/inspections` lists started ones only.
 Insights takes `machine` too.
 
+A spot check is started with the same `POST /api/inspections`, with `{ kind: "spot", machineId,
+about? }` instead of a template: `kind: "spot"`, the next `SC-` number, in progress at once, its
+front page the machine's (404 for a machine that doesn't exist). It is read, saved (`front.about`
+and `extraDeviations`: its findings), finalised, reopened and deleted through the inspection
+routes; it has no checklist to save or update and can't be moved to another machine (409). In
+lists it carries `spot` (`about`, `findings`, the ids of its first four `photos`, `createdAt`,
+`createdBy`). The deviation log takes `kind=spot`; Insights does not (400).
+
 The deviation log (see [Deviation log](#deviation-log)) takes `kind` (final when left out),
 `status` (`open` when left out, `closed` or `all`), `model`, `machine` (a machine's id: the
 deviations of the inspections linked to it), `resp` and `category` (matched
@@ -1429,6 +1491,7 @@ it was stored but the log's table could not be updated: sending the same request
 | `POST /api/machines/{id}/checks`              | inspector   | Another check, copied from its template's latest published revision           |
 | `GET /api/inspections`                        | inspector   | All inspections and quality checks done (`kind`), newest number first         |
 | `POST /api/inspections`                       | inspector   | New inspection, or quality check done, from a template's latest revision      |
+| `POST /api/inspections` (`kind: "spot"`)      | inspector   | New spot check on a machine (`machineId`, `about?`)                           |
 | `GET /api/inspections/{id}`                   | inspector   | One inspection and its `ETag`                                                 |
 | `PUT /api/inspections/{id}`                   | inspector   | Save front page, results and extra deviations (`If-Match`)                    |
 | `DELETE /api/inspections/{id}`                | admin       | Delete it, its deviation rows, follow-ups and photos (`If-Match`)             |
@@ -1612,7 +1675,7 @@ because it usually means the command that produced it failed.
   (`e2e/insights-report.spec.ts`): previewed from Insights with the deviation list added and
   printed, A4 pages with the footer and the list on pages of its own, a single month stated as the
   month and an empty selection saying so, and admins only. The deviation log
-  (`e2e/deviation-log.spec.ts`): one Deviations in the sidebar, for an inspector too, its two
+  (`e2e/deviation-log.spec.ts`): one Deviations in the sidebar, for an inspector too, its three
   tabs with their own addresses, the filters following to the other tab and the tab used last
   opened again; a
   quality check's deviation in the quality checks' log only, closed there with an action (today
@@ -1656,6 +1719,29 @@ because it usually means the command that produced it failed.
   arrow keys, Escape and Close returning to the list, a deviation's link and Back returning to
   the opened machine, an inspector reading it; and on a phone the cards, with the opened machine
   no wider than the screen.
+- **Spot checks.** Unit (`shared/src/inspections.test.ts`, `machines.test.ts`,
+  `machineDashboard.test.ts`): the SC- series read back and ordered newest first, a spot check as
+  an inspection without a checklist, its start request, its findings numbered as deviations,
+  finalising with nothing found and refused for a finding without a title (and never for the
+  front page), its summary; spot checks last among a machine's checks, counted in no stage and
+  no percentage, and an open finding keeping a machine from being complete. In the app
+  (`app/src/features/spotChecks/model.test.ts`, `print/spot/model.test.ts`, the search's and the
+  log tabs' tests): the words of the page and the machine's section, what was looked at kept as
+  typed, the printout's header, cards without a section, "2 · 1 open" and its file name, a spot
+  check found by its number and by what was looked at. API
+  (`api/src/functions/spot-checks.test.ts`): starting one (the machine's front page, the series
+  of its own, 404 for no machine, 400 for a bad request without using up a number, 401/403);
+  saving what was looked at and the findings as rows of kind `spot`; finalising, locking and an
+  admin's reopen; no checklist to edit or update and no move to another machine; the machine's
+  list with what it shows, the newest first; the stage and the percentage untouched; the machine
+  kept while it has one and an admin's delete with its rows; the log of its own with follow-ups,
+  absent from the other two logs; the CSV's "Title" and "Description" and file name; left out of
+  Insights. End to end (`e2e/spot-checks.spec.ts`, with a machine model of its own): an inspector
+  starts one from the machine's page, adds a finding with a title, a description and a photo
+  drawn on, sees it autosaved, is told a finding needs its title, finalises, closes a finding
+  where it was found, finds it on the machine's page with its photo and "1 open", in the log's
+  Spot checks tab (and not in the final inspections'), on paper and in the search; an admin
+  reopens and deletes one, and the addresses of the other kinds lead to it.
 - **Icons.** `app/src/homeScreen.test.ts`: the manifest is named after the app, every icon exists
   in the size it claims, all three pages link them, and each has its anonymous route;
   `e2e/auth-shell.spec.ts` fetches the manifest and every icon without a session.
@@ -1773,6 +1859,7 @@ config/settings.json                     machine models, default location, compa
 config/people.json                       who may use the app: email, name, role, added by/when
 config/inspection-counter.json           counter for FI-YYYY-NNNN numbers (final inspections)
 config/quality-check-counter.json        counter for QC-YYYY-NNNN numbers (quality checks done)
+config/spot-check-counter.json           counter for SC-YYYY-NNNN numbers (spot checks)
 follow-ups/{inspectionId}.json           its deviations' follow-up: open or closed, the action,
                                          when and by whom (the deviation log)
 machines/{machineId}.json                a machine being built: Machine ID, model, serial number

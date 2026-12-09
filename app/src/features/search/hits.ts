@@ -7,12 +7,23 @@ import {
   documentName,
   isWebLink,
   stepRef,
+  type InspectionKind,
   type InspectionSummary,
   type MachineModel,
   type MachineSummary,
   type Template,
   type TemplateSummary,
 } from '@modig/shared';
+
+import { inspectionHref } from '../inspections/listFilter';
+
+/** What a check is, on the grey line under its number. */
+const CHECK_NAMES: Record<InspectionKind, (inspection: InspectionSummary) => string> = {
+  final: () => 'Final inspection',
+  quality: (inspection) => inspection.templateName || 'Quality check',
+  spot: (inspection) =>
+    inspection.spot?.about ? `Spot check · ${inspection.spot.about}` : 'Spot check',
+};
 
 /** The groups, in the order they are always shown. */
 export const HIT_GROUPS = [
@@ -210,25 +221,26 @@ export function buildHits(data: SearchData): Hit[] {
 
   for (const inspection of data.inspections) {
     if (inspection.state === 'not_started') continue;
-    const quality = inspection.kind === 'quality';
     hits.push({
       group: 'checks',
       key: `check:${inspection.id}`,
       title: inspection.number,
       detail: [
-        quality ? inspection.templateName || 'Quality check' : 'Final inspection',
+        CHECK_NAMES[inspection.kind](inspection),
         inspection.machineName,
         inspection.date,
         STATE_LABELS[inspection.state],
       ]
         .filter(Boolean)
         .join(' · '),
-      href: `${quality ? '/quality-checks' : '/inspections'}/${inspection.id}`,
+      href: inspectionHref(inspection.kind, inspection.id),
       text: hay(
         inspection.number,
         inspection.machineName,
         inspection.serialNumber,
         inspection.templateName,
+        // A spot check is found by what was looked at, too.
+        inspection.spot?.about,
         modelName(inspection.modelCode),
       ),
     });

@@ -13,9 +13,12 @@ import {
   InspectionFrontSchema,
   InspectionKindSchema,
   InspectionStateSchema,
+  MAX_SPOT_CHECK_ABOUT,
   ModelCodeSchema,
   RowResultSchema,
+  SPOT_CHECK_TEMPLATE_ID,
   type AnnotatedImage,
+  type ChecklistKind,
   type Inspection,
   type InspectionKind,
   type Severity,
@@ -24,10 +27,21 @@ import {
 
 const IsoDateTime = z.iso.datetime({ offset: true });
 
+/**
+ * Whether it follows a checklist: a final inspection or a quality check. A spot check doesn't.
+ * Narrows, so `checks.filter(hasChecklist)` are the checks the lists and start pages know.
+ */
+export function hasChecklist<T extends { kind: InspectionKind }>(
+  check: T,
+): check is T & { kind: ChecklistKind } {
+  return check.kind !== 'spot';
+}
+
 /** What people call one of each kind: "Finalise the inspection", "Delete this quality check". */
 export const INSPECTION_NOUNS: Record<InspectionKind, string> = {
   final: 'inspection',
   quality: 'quality check',
+  spot: 'spot check',
 };
 
 /** Front-page fields people fill in. The model comes from the template and never changes. */
@@ -70,6 +84,34 @@ export const StartQualityCheckRequestSchema = z.object({
 export type StartQualityCheckRequest = z.infer<typeof StartQualityCheckRequestSchema>;
 
 /**
+ * POST /api/inspections for a spot check: an inspection made on the fly on a machine. It has no
+ * template and no checklist; its front page is the machine's, with today's date and whoever
+ * starts it. `kind` tells it from the other two requests, which name a template.
+ */
+export const StartSpotCheckRequestSchema = z.object({
+  kind: z.literal('spot'),
+  /** The machine it is done on. */
+  machineId: IdSchema,
+  /** What was looked at, when it is known from the start. */
+  about: z.string().trim().max(MAX_SPOT_CHECK_ABOUT).optional(),
+});
+export type StartSpotCheckRequest = z.infer<typeof StartSpotCheckRequestSchema>;
+
+/** The name a spot check has where the other kinds have their checklist's. */
+export const SPOT_CHECK_TITLE = 'Spot check';
+
+/**
+ * What a spot check keeps where the other kinds keep a frozen copy of their template: nothing to
+ * tick off, only its name. Its findings are its extra deviations.
+ */
+export function spotCheckSnapshot(): Inspection['templateSnapshot'] {
+  return { name: SPOT_CHECK_TITLE, sections: [] };
+}
+
+/** A spot check is copied from no template: it carries these in their place. */
+export const SPOT_CHECK_TEMPLATE = { templateId: SPOT_CHECK_TEMPLATE_ID, templateRevision: 1 };
+
+/**
  * PUT /api/inspections/{id} — the only fields a client may change. Number, template snapshot,
  * state and audit fields are owned by the server.
  */
@@ -79,6 +121,9 @@ export const InspectionDraftInputSchema = z.object({
   extraDeviations: z.array(ExtraDeviationSchema),
 });
 export type InspectionDraftInput = z.infer<typeof InspectionDraftInputSchema>;
+
+/** How many of a spot check's photos its summary names (the thumbnails beside it in a list). */
+export const SPOT_SUMMARY_PHOTOS = 4;
 
 /** GET /api/inspections — one entry per inspection (brief §5.1 table). */
 export const InspectionSummarySchema = z.object({
@@ -108,6 +153,19 @@ export const InspectionSummarySchema = z.object({
   templateName: z.string().default(''),
   /** The machine it was done on, if any (summaries stored before machines existed have none). */
   machineRef: IdSchema.optional(),
+  /** A spot check's: what was looked at, and how much it found (none on the other kinds). */
+  spot: z
+    .object({
+      about: z.string(),
+      /** Its findings, each a deviation. */
+      findings: z.number().int().min(0),
+      /** Its first photos, as they are shown (marked up where they are): at most four ids. */
+      photos: z.array(IdSchema).max(SPOT_SUMMARY_PHOTOS),
+      /** When it was started, and by whom (an email). */
+      createdAt: IsoDateTime,
+      createdBy: z.string(),
+    })
+    .optional(),
   updatedAt: IsoDateTime,
 });
 export type InspectionSummary = z.infer<typeof InspectionSummarySchema>;
@@ -121,15 +179,26 @@ export function isStarted(inspection: Pick<InspectionSummary, 'state'>): boolean
   return inspection.state !== 'not_started';
 }
 
-/** Each kind's own number series: FI- for final inspections, QC- for quality checks. */
+/**
+ * Each kind's own number series: FI- for final inspections, QC- for quality checks, SC- for spot
+ * checks.
+ */
 export const INSPECTION_NUMBER_PREFIXES: Record<InspectionKind, string> = {
   final: 'FI',
   quality: 'QC',
+  spot: 'SC',
 };
 
+const KIND_OF_PREFIX = new Map(
+  Object.entries(INSPECTION_NUMBER_PREFIXES).map(([kind, prefix]) => [
+    prefix,
+    kind as InspectionKind,
+  ]),
+);
+
 /**
- * "FI-2026-0042" (brief §4), or "QC-2026-0007" for a quality check. Each series restarts every
- * year.
+ * "FI-2026-0042" (brief §4), "QC-2026-0007" for a quality check or "SC-2026-0003" for a spot
+ * check. Each series restarts every year.
  */
 export function formatInspectionNumber(
   year: number,
@@ -143,13 +212,24 @@ export function formatInspectionNumber(
 export function parseInspectionNumber(
   number: string,
 ): { kind: InspectionKind; year: number; sequence: number } | null {
-  const match = /^(FI|QC)-(\d{4})-(\d+)$/.exec(number);
-  if (!match) return null;
-  return {
-    kind: match[1] === 'QC' ? 'quality' : 'final',
-    year: Number(match[2]),
-    sequence: Number(match[3]),
-  };
+  const match = /^([A-Z]{2})-(\d{4})-(\d+)$/.exec(number);
+  const kind = match && KIND_OF_PREFIX.get(match[1] ?? '');
+  if (!match || !kind) return null;
+  return { kind, year: Number(match[2]), sequence: Number(match[3]) };
+}
+
+/**
+ * Newest first: "FI-2027-0001" before "FI-2026-0100" before "FI-2026-0099"; the series by the
+ * same rule, by their letters on a tie ("FI-2026-0003" before "QC-2026-0003"). A number that
+ * can't be read ('' of a check not started) comes last.
+ */
+export function compareNumbersDescending(a: string, b: string): number {
+  const [left, right] = [parseInspectionNumber(a), parseInspectionNumber(b)];
+  return (
+    (right?.year ?? 0) - (left?.year ?? 0) ||
+    (right?.sequence ?? 0) - (left?.sequence ?? 0) ||
+    a.localeCompare(b)
+  );
 }
 
 /**
@@ -308,7 +388,8 @@ export type FinaliseIssue = z.infer<typeof FinaliseIssueSchema>;
 /**
  * What must hold before an inspection is locked (brief §5.3: every row has a status). A report
  * also needs to say which machine it is about (its Machine ID and serial number, on a quality
- * check too), and every extra deviation needs a description.
+ * check too), and every extra deviation needs a description. A spot check has no rows: only its
+ * findings need their titles, and one with no findings can be finalised (it found nothing).
  */
 export function validateForFinalise(
   inspection: Pick<Inspection, 'front' | 'templateSnapshot' | 'results' | 'extraDeviations'> & {
@@ -316,13 +397,15 @@ export function validateForFinalise(
   },
 ): FinaliseIssue[] {
   const issues: FinaliseIssue[] = [];
-  if (!inspection.front.machineName.trim()) {
+  // A spot check's machine is the one it was made on: there is no front page to fill in.
+  const spot = inspection.kind === 'spot';
+  if (!spot && !inspection.front.machineName.trim()) {
     issues.push({
       target: { kind: 'front', field: 'machineName' },
       message: 'The front page needs a Machine ID.',
     });
   }
-  if (!inspection.front.serialNumber.trim()) {
+  if (!spot && !inspection.front.serialNumber.trim()) {
     issues.push({
       target: { kind: 'front', field: 'serialNumber' },
       message: 'The front page needs a serial number.',
@@ -336,11 +419,15 @@ export function validateForFinalise(
       });
     }
   }
+  // A spot check's finding is headed by its title, which is what the other kinds call an extra
+  // deviation's description.
+  const what = spot ? 'Finding' : 'Deviation';
+  const needs = spot ? 'a title' : 'a description';
   for (const deviation of deriveDeviations(inspection)) {
     if (deviation.kind === 'extra' && !deviation.text.trim()) {
       issues.push({
         target: { kind: 'extra', extraId: deviation.key },
-        message: `Deviation ${deviation.number} needs a description.`,
+        message: `${what} ${deviation.number} needs ${needs}.`,
       });
     }
   }

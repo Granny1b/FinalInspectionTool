@@ -1,6 +1,7 @@
 /**
  * The deviation log page's model: its filters, kept in the address (?status=&model=&machine=
- * &resp=&category=&q=; the kind is the page's own, /deviations/final or /deviations/quality), and what
+ * &resp=&category=&q=; the kind is the page's own, /deviations/final, /deviations/quality or
+ * /deviations/spot), and what
  * it shows from the log under them: the summary and the deviations grouped by machine.
  */
 import {
@@ -21,11 +22,12 @@ import { inspectionHref } from '../inspections/listFilter';
 export const LOG_PATHS: Record<InspectionKind, string> = {
   final: '/deviations/final',
   quality: '/deviations/quality',
+  spot: '/deviations/spot',
 };
 
 /**
  * The inspection's Deviations tab (`?tab=deviations`), at one deviation when its key is given
- * (`&deviation=`).
+ * (`&deviation=`). A spot check has no tabs: its page opens at the finding.
  */
 export function deviationsTabHref(kind: InspectionKind, inspectionId: string, key?: string) {
   const search = new URLSearchParams({ tab: 'deviations' });

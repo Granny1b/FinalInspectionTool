@@ -6,7 +6,7 @@ import { Dialog } from '../../components/Dialog';
 import { errorMessage, isConflict } from '../../lib/api';
 
 type Props = {
-  /** A final inspection or a quality check: the dialog says which. */
+  /** A final inspection, a quality check or a spot check: the dialog says which. */
   kind?: InspectionKind;
   /** "FI-2026-0012" */
   number: string;
@@ -53,7 +53,8 @@ export function DeleteInspectionDialog({
       description={
         <>
           {machine ? `The ${noun} of ${machine}` : `The ${noun}`}, its deviation photos and its
-          deviation records will be deleted, and Insights stops counting it. This can’t be undone.
+          deviation records will be deleted
+          {kind === 'spot' ? '.' : ', and Insights stops counting it.'} This can’t be undone.
           {finalised &&
             kind === 'final' &&
             ' It is finalised, so its report may already have been sent.'}

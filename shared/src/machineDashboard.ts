@@ -3,7 +3,8 @@
  * parts. The number is the share of everything there is to do on the machine that is done: each
  * step of its assembly instructions that is signed and each row of its checks that is filled in
  * counts once. A new machine starts at 0 %; one with everything signed and every check finalised
- * is at 100 %. Deviations are no part of it: they are shown beside it.
+ * is at 100 %. Deviations are no part of it: they are shown beside it. Nor are spot checks, which
+ * have no rows: what they find is among the deviations.
  *
  * Pure, so the rules are tested without storage or a browser.
  */
@@ -193,6 +194,8 @@ export function isComplete(
 ): boolean {
   const stage = machineStage(entry.progress);
   if (stage !== 'done' && stage !== 'no_checks') return false;
+  // What a spot check found on a machine without checks is still to be dealt with.
+  if (entry.progress.deviations.open > 0) return false;
   const { done, total } = overallProgress(entry, options);
   return total > 0 && done >= total;
 }

@@ -1,4 +1,4 @@
-import type { InspectionKind, InspectionState, MachineModel } from '@modig/shared';
+import type { ChecklistKind, InspectionState, MachineModel } from '@modig/shared';
 import clsx from 'clsx';
 import { INPUT } from '../../components/Field';
 import { MachineSearch } from '../machines/MachineSearch';
@@ -7,7 +7,7 @@ import type { InspectionFilter } from './listFilter';
 
 type Props = {
   /** Which list: the search box says what it searches. */
-  kind?: InspectionKind;
+  kind?: ChecklistKind;
   filter: InspectionFilter;
   /** Models that have inspections, by name. */
   models: MachineModel[];

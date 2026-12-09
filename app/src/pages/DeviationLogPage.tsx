@@ -68,6 +68,12 @@ const WORDS = {
     empty:
       'Deviations found in quality checks show up here, by machine, to be followed up until they are closed.',
   },
+  spot: {
+    description:
+      'Everything found in spot checks, by machine: what is still open and what has been closed.',
+    empty:
+      'What a spot check finds shows up here, by machine, to be followed up until it is closed. A spot check is started on its machine’s page.',
+  },
 } as const;
 
 /**

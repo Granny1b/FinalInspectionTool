@@ -3,6 +3,7 @@ import {
   compareLogEntries,
   type DashboardAssembly,
   type DashboardCheck,
+  deviationDescription,
   type DeviationLogEntry,
   type InspectionKind,
   type MachineAssemblySummary,
@@ -233,7 +234,7 @@ export function OpenedMachine({
             title="Quality checks and final inspection"
             className={assembly ? 'lg:col-span-4' : 'lg:col-span-7'}
           >
-            <Checks quality={row.quality} final={row.final} />
+            <Checks quality={row.quality} final={row.final} spot={row.spot} />
           </Panel>
           <Panel
             title="Open deviations"
@@ -465,25 +466,59 @@ function Instruction({
 function Checks({
   quality,
   final,
+  spot,
 }: {
   quality: readonly DashboardCheck[];
   final: readonly DashboardCheck[];
+  spot: readonly DashboardCheck[];
 }) {
-  if (quality.length + final.length === 0) {
-    return <p className={NOTHING}>This machine has no checks yet.</p>;
-  }
   return (
-    <ol className="space-y-2.5">
-      {quality.map((check, index) => (
-        <CheckCard key={check.id} check={check} step={`QC ${index + 1}`} />
-      ))}
-      {quality.length > 0 && final.length > 0 && (
-        <li aria-hidden="true" className="border-t border-dashed border-ink-300" />
+    <>
+      {quality.length + final.length === 0 ? (
+        <p className={NOTHING}>This machine has no checks yet.</p>
+      ) : (
+        <ol className="space-y-2.5">
+          {quality.map((check, index) => (
+            <CheckCard key={check.id} check={check} step={`QC ${index + 1}`} />
+          ))}
+          {quality.length > 0 && final.length > 0 && (
+            <li aria-hidden="true" className="border-t border-dashed border-ink-300" />
+          )}
+          {final.map((check) => (
+            <CheckCard key={check.id} check={check} step="Final" />
+          ))}
+        </ol>
       )}
-      {final.map((check) => (
-        <CheckCard key={check.id} check={check} step="Final" />
-      ))}
-    </ol>
+      {spot.length > 0 && <SpotChecks checks={spot} />}
+    </>
+  );
+}
+
+/** Its spot checks under the checks of the build: number, day and state, and what is still open. */
+function SpotChecks({ checks }: { checks: readonly DashboardCheck[] }) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="mt-4">
+      <h4 id={titleId} className="mb-1.5 text-xs font-medium text-ink-500">
+        Spot checks
+      </h4>
+      <ul className="divide-y divide-ink-100 rounded-lg border border-ink-200 bg-surface">
+        {checks.map((check) => (
+          <li
+            key={check.id}
+            className={clsx(CARD_FOCUS, 'flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2')}
+          >
+            <Link to={inspectionHref(check.kind, check.id)} className={CARD_LINK}>
+              {check.number}
+            </Link>
+            <span className="min-w-0 flex-1 text-xs text-ink-500">
+              {check.date} · {check.state === 'finalised' ? 'Finalised' : 'In progress'}
+            </span>
+            {check.deviations.open > 0 && <Badge tone="nok">{check.deviations.open} open</Badge>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -551,10 +586,11 @@ function CheckCard({ check, step }: { check: DashboardCheck; step: string }) {
 // Open deviations
 // ---------------------------------------------------------------------------------------------
 
-const KINDS: InspectionKind[] = ['quality', 'final'];
+const KINDS: InspectionKind[] = ['quality', 'final', 'spot'];
 const LOG_NAMES: Record<InspectionKind, string> = {
   quality: 'Quality check log',
   final: 'Final inspection log',
+  spot: 'Spot check log',
 };
 
 /**
@@ -566,7 +602,8 @@ function OpenDeviations({ row, now }: { row: DashboardRow; now: Date }) {
   const { entry } = row;
   const quality = useDeviationLog('quality');
   const final = useDeviationLog('final');
-  const logs = { quality, final };
+  const spot = useDeviationLog('spot');
+  const logs = { quality, final, spot };
   const { open, closed } = entry.progress.deviations;
   /** The kinds the machine has deviations of: the logs worth a link. */
   const kinds = KINDS.filter((kind) =>
@@ -625,10 +662,9 @@ function OpenDeviations({ row, now }: { row: DashboardRow; now: Date }) {
 }
 
 function Deviation({ deviation, now }: { deviation: DeviationLogEntry; now: Date }) {
-  // A row's deviation is its checkpoint; one added beside the rows is its own description.
-  const text = deviation.itemId
-    ? `${deviation.displayRef} ${deviation.checkpointText}`.trim()
-    : deviation.comment || 'No description';
+  // A row's deviation is its checkpoint ("2.3 SMC filter cables"); one added beside the rows, or
+  // a spot check's finding, is what was written as its description or title.
+  const text = deviationDescription(deviation).trim() || 'No description';
   return (
     <li className={clsx(CARD_FOCUS, 'rounded-lg border border-nok-border bg-surface px-4 py-3')}>
       <p className="flex items-center justify-between gap-2 text-xs text-ink-500">
@@ -645,7 +681,7 @@ function Deviation({ deviation, now }: { deviation: DeviationLogEntry; now: Date
           {text}
         </Link>
       </p>
-      {deviation.itemId && deviation.comment && (
+      {deviation.comment && (
         <p className="mt-0.5 line-clamp-2 text-xs wrap-anywhere text-ink-600">
           {deviation.comment}
         </p>

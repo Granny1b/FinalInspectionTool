@@ -62,6 +62,7 @@ export async function resetStorage(): Promise<void> {
   await config.getBlobClient(blobNames.people).deleteIfExists();
   await config.getBlobClient(blobNames.inspectionCounter).deleteIfExists();
   await config.getBlobClient(blobNames.qualityCheckCounter).deleteIfExists();
+  await config.getBlobClient(blobNames.spotCheckCounter).deleteIfExists();
   forgetCachedPeople();
   const table = deviationsTable();
   for await (const { partitionKey, rowKey } of table.listEntities()) {

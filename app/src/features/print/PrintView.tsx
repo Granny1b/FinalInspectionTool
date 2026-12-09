@@ -82,6 +82,7 @@ export function PrintView({
         qualityMode={qualityMode}
         // Only a report has deviation cards; the blank summary is a table.
         deviationsPerPage={model.deviations.kind === 'cards' ? deviationsPerPage : undefined}
+        deviationsLabel={model.document === 'quality' ? model.words?.deviations : undefined}
         appendix={
           appendix && model.document === 'checklist'
             ? { ...appendix, available: model.appendix.length > 0 }

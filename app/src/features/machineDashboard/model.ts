@@ -101,6 +101,8 @@ export type DashboardRow = {
   assembly: { signed: number; steps: number; percent: number } | null;
   quality: DashboardCheck[];
   final: DashboardCheck[];
+  /** Its spot checks, the newest first: no step of the build, so no part of the bar. */
+  spot: DashboardCheck[];
   /** The latest step signed or change of a started check; null when nothing was done yet. */
   lastActivity: string | null;
   /** Work left, and nobody has touched it for a week. */
@@ -122,6 +124,7 @@ export function dashboardRow(
     assembly: options.assembly && percent !== null ? { signed, steps, percent } : null,
     quality: entry.checks.filter((check) => check.kind === 'quality'),
     final: entry.checks.filter((check) => check.kind === 'final'),
+    spot: entry.checks.filter((check) => check.kind === 'spot'),
     lastActivity: lastActivityAt(entry, options),
     quiet: isQuiet(entry, now, options),
     complete: isComplete(entry, options),

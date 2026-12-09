@@ -41,6 +41,11 @@ type Props = {
   logId: string;
   followUpPending: boolean;
   onFollowUp: (deviation: InspectionDeviation, request: FollowUpRequest) => void;
+  /**
+   * A spot check's finding: it has a title and a description (several lines) where an extra
+   * finding has a description and a comment, and it is simply a "Finding".
+   */
+  spot?: boolean;
 };
 
 /**
@@ -65,6 +70,7 @@ export function DeviationCard({
   logId,
   followUpPending,
   onFollowUp,
+  spot = false,
 }: Props) {
   const titleId = useId();
   const { number, itemId } = deviation;
@@ -95,7 +101,7 @@ export function DeviationCard({
           </>
         ) : (
           <span className="min-w-0 flex-1 truncate text-xs text-ink-500">
-            {extraFindingPlace(deviation.sectionTitle)}
+            {spot ? 'Finding' : extraFindingPlace(deviation.sectionTitle)}
           </span>
         )}
         {editable ? (
@@ -123,7 +129,10 @@ export function DeviationCard({
               responsibles={responsibles}
               categories={categories}
               onUpdate={onUpdate}
+              spot={spot}
             />
+          ) : spot ? (
+            <FindingDetails deviation={deviation} />
           ) : (
             <Details deviation={deviation} />
           )}
@@ -263,6 +272,28 @@ function Details({ deviation }: { deviation: InspectionDeviation }) {
       <dl className="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm leading-5">
         <dt className="text-ink-500">Comment</dt>
         <dd className="wrap-break-word text-ink-800">{deviation.comment || '—'}</dd>
+        <dt className="text-ink-500">Responsible</dt>
+        <dd className="wrap-break-word text-ink-800">{deviation.resp || '—'}</dd>
+        <dt className="text-ink-500">Category</dt>
+        <dd className="wrap-break-word text-ink-800">{deviation.category || '—'}</dd>
+      </dl>
+    </>
+  );
+}
+
+/** A spot check's finding once finalised: its title, its description as written, and who has it. */
+function FindingDetails({ deviation }: { deviation: InspectionDeviation }) {
+  return (
+    <>
+      <p className="text-sm leading-5 font-medium wrap-break-word text-ink-900">
+        {deviation.text || <span className="font-normal text-ink-500">No title</span>}
+      </p>
+      {deviation.comment && (
+        <p className="mt-2 text-sm leading-5 wrap-break-word whitespace-pre-line text-ink-800">
+          {deviation.comment}
+        </p>
+      )}
+      <dl className="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm leading-5">
         <dt className="text-ink-500">Responsible</dt>
         <dd className="wrap-break-word text-ink-800">{deviation.resp || '—'}</dd>
         <dt className="text-ink-500">Category</dt>

@@ -191,6 +191,28 @@ describe('a complete machine', () => {
     expect(isComplete(machine(open), WITH)).toBe(false);
   });
 
+  it('is not held back by a spot check, only by what one found and is still open', () => {
+    const spot = (overrides: Partial<DashboardCheck> = {}) =>
+      check({ id: 's1', kind: 'spot', number: 'SC-2026-0001', filled: 0, total: 0, ...overrides });
+    // In progress or finalised, a spot check is no step of the build: the bar is the checks'.
+    expect(overallProgress(machine([...done, spot()]), WITH)).toEqual(
+      overallProgress(machine(done), WITH),
+    );
+    expect(isComplete(machine([...done, spot()]), WITH)).toBe(true);
+    expect(isComplete(machine([...done, spot({ deviations: { open: 1, closed: 2 } })]), WITH)).toBe(
+      false,
+    );
+    expect(isComplete(machine([...done, spot({ deviations: { open: 0, closed: 3 } })]), WITH)).toBe(
+      true,
+    );
+    // A machine with assembly only: what a spot check found there is still to be dealt with.
+    const signed = [instruction({ signed: 40 })];
+    expect(isComplete(machine([spot()], signed), WITH)).toBe(true);
+    expect(isComplete(machine([spot({ deviations: { open: 1, closed: 0 } })], signed), WITH)).toBe(
+      false,
+    );
+  });
+
   it('may have assembly instructions only, but not nothing', () => {
     expect(isComplete(machine([], [instruction({ signed: 40 })]), WITH)).toBe(true);
     expect(isComplete(machine([], [instruction()]), WITH)).toBe(false);

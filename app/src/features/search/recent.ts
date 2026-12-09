@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type RecentKind =
-  'machine' | 'machine-assembly' | 'instruction' | 'final' | 'quality' | 'template';
+  'machine' | 'machine-assembly' | 'instruction' | 'final' | 'quality' | 'spot' | 'template';
 
 export type Recent = {
   /** The page's address without its hash: one entry per page. */
@@ -127,6 +127,7 @@ export function recentKindOf(pathname: string): RecentKind | null {
     [new RegExp(`^/assembly/${id}(/revisions/\\d+)?$`), 'instruction'],
     [new RegExp(`^/inspections/(?!new$)${id}$`), 'final'],
     [new RegExp(`^/quality-checks/(?!new$)${id}$`), 'quality'],
+    [new RegExp(`^/spot-checks/${id}$`), 'spot'],
     [
       new RegExp(`^/templates/${id}(/overview|/assembly/${id}|/quality-checks/${id})?$`),
       'template',
@@ -141,5 +142,6 @@ export const RECENT_KIND_LABELS: Record<RecentKind, string> = {
   instruction: 'Assembly instruction',
   final: 'Final inspection',
   quality: 'Quality check',
+  spot: 'Spot check',
   template: 'Template',
 };

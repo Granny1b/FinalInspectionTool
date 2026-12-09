@@ -74,9 +74,10 @@ export async function loadDeviationLog(
 }
 
 /**
- * The table's rows of one kind (and model: the PartitionKey). Quality checks' rows are picked by
- * the table; final inspections' here, since rows written before quality checks could be done have
- * no kind and the table leaves a row without the property out of any condition on it. The rest of
+ * The table's rows of one kind (and model: the PartitionKey). Quality checks' and spot checks'
+ * rows are picked by the table; final inspections' here, since rows written before quality checks
+ * could be done have no kind and the table leaves a row without the property out of any condition
+ * on it. The rest of
  * the filters are applied by the caller, as the page applies them (matchesDeviationLog).
  */
 async function loadLogRows(
@@ -88,7 +89,7 @@ async function loadLogRows(
 }> {
   await ensureTable();
   const conditions: string[] = [];
-  if (kind === 'quality') conditions.push(odata`kind eq ${kind}`);
+  if (kind !== 'final') conditions.push(odata`kind eq ${kind}`);
   if (model) conditions.push(odata`PartitionKey eq ${model}`);
   const rows: (DeviationLogRow & { rowKey: string })[] = [];
   const unreadable = { count: 0, first: '' };
@@ -132,10 +133,33 @@ const MACHINE: Column[] = [
   { header: 'Serial number', value: (entry) => entry.serialNumber },
 ];
 
-const DEVIATION: Column[] = [
+/**
+ * What was found: a checkpoint (or an extra finding) and the comment on it; a spot check's
+ * finding has a title and a description.
+ */
+const FOUND: Record<InspectionKind, [string, string]> = {
+  final: ['Description', 'Comment'],
+  quality: ['Description', 'Comment'],
+  spot: ['Title', 'Description'],
+};
+
+/** What its inspection's number is called. */
+const NUMBER_HEADERS: Record<InspectionKind, string> = {
+  final: 'Inspection',
+  quality: 'Quality check no.',
+  spot: 'Spot check',
+};
+
+const LOG_FILE_NAMES: Record<InspectionKind, string> = {
+  final: 'Final inspection deviations',
+  quality: 'Quality check deviations',
+  spot: 'Spot check deviations',
+};
+
+const deviationColumns = (kind: InspectionKind): Column[] => [
   { header: 'Deviation ID', value: deviationLogId },
-  { header: 'Description', value: deviationDescription },
-  { header: 'Comment', value: (entry) => entry.comment },
+  { header: FOUND[kind][0], value: deviationDescription },
+  { header: FOUND[kind][1], value: (entry) => entry.comment },
   { header: 'Action', value: (entry) => entry.action },
   { header: 'Category', value: (entry) => entry.category },
   { header: 'Severity', value: (entry) => SEVERITY_LABELS[entry.severity] },
@@ -163,12 +187,9 @@ export function deviationLogCsv(
       ? [{ header: 'Quality check', value: (entry: DeviationLogEntry) => entry.checkName }]
       : []),
     { header: 'Model', value: (entry) => modelName(entry.modelCode) },
-    {
-      header: kind === 'quality' ? 'Quality check no.' : 'Inspection',
-      value: (entry) => entry.inspectionNumber,
-    },
+    { header: NUMBER_HEADERS[kind], value: (entry) => entry.inspectionNumber },
     { header: 'Date', value: (entry) => entry.inspectionDate },
-    ...DEVIATION,
+    ...deviationColumns(kind),
   ];
   return toCsv(
     columns.map((column) => column.header),
@@ -186,8 +207,7 @@ export function deviationLogFileName(
   /** The machine filtered on, by its Machine ID ("machine" when it isn't known). */
   machineName?: string,
 ): string {
-  const what =
-    query.kind === 'quality' ? 'Quality check deviations' : 'Final inspection deviations';
+  const what = LOG_FILE_NAMES[query.kind];
   const parts = [
     query.status === 'all' ? 'open and closed' : query.status,
     query.model,

@@ -94,13 +94,14 @@ export function QualityPrintDocument({
           perPage={deviationsPerPage}
           subject={model.front.number}
           imageUrls={images.urls}
-          title={QUALITY_DEVIATIONS_TITLE}
+          title={model.words?.deviations ?? QUALITY_DEVIATIONS_TITLE}
+          empty={model.words?.empty}
           signOff="action"
           lead={report ? undefined : lead}
           // Nothing to close when nothing was found.
           closing={
             report || model.deviations.cards.length === 0 ? undefined : (
-              <SignOff title="All deviations closed" />
+              <SignOff title={model.words?.closing ?? 'All deviations closed'} />
             )
           }
         />
