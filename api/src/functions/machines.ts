@@ -3,6 +3,8 @@
  * model's checks.
  *
  *   GET    /api/machines                   inspector  MachineSummary[]
+ *   GET    /api/machines?view=dashboard    inspector  MachineDashboard: each machine with its
+ *                                                     checks and assembly instructions
  *   POST   /api/machines                   inspector  CreateMachineRequest
  *                                                     → 201 MachineDetail + ETag
  *   POST   /api/machines/from-inspections  admin      → MachinesFromInspectionsResult
@@ -19,6 +21,7 @@
 import { app, type InvocationContext } from '@azure/functions';
 import {
   AddMachineCheckRequestSchema,
+  compareMachineChecks,
   CreateMachineRequestSchema,
   isStarted,
   machineNameTaken,
@@ -26,8 +29,12 @@ import {
   newId,
   planMachinesFromInspections,
   UpdateMachineRequestSchema,
+  type DashboardAssembly,
+  type DashboardCheck,
   type Inspection,
+  type InspectionSummary,
   type Machine,
+  type MachineDashboardEntry,
   type MachineDetail,
   type MachinesFromInspectionsResult,
   type MachineSummary,
@@ -60,6 +67,7 @@ import {
   machineChecks,
   machineNotFound,
   newMachineCheck,
+  qualityOrderOf,
   storeMachineCheck,
   updateChecksFront,
   withMachineFront,
@@ -68,6 +76,7 @@ import {
 import {
   assemblyRevision,
   deleteAssembliesOf,
+  loadDashboardAssemblies,
   newMachineAssembly,
   writeMachineAssembly,
 } from '../lib/machineAssemblies';
@@ -77,35 +86,105 @@ import { loadAllTemplates } from '../lib/templates';
 /** Machine IDs, by name ("Magellan#2" before "Magellan#10"). */
 const BY_NAME = new Intl.Collator('sv', { sensitivity: 'base', numeric: true });
 
+type DeviationCount = { open: number; closed: number };
+
 /**
  * Every machine with how far it has come: its checks of each kind (from the inspection list) and
  * its deviations open and closed (from the deviations table, as the deviation log counts them).
+ *
+ * `?view=dashboard` adds what the dashboard draws: the checks themselves, in the order they are
+ * done, and the machine's assembly instructions with what is signed of each. Still listings
+ * only: the inspections' and the assemblies' numbers are in their blobs' metadata.
  */
-export const listMachines = endpoint({ role: 'inspector' }, async (_req, context) => {
-  const [machines, summaries, counts] = await Promise.all([
+export const listMachines = endpoint({ role: 'inspector' }, async (req, context) => {
+  const dashboard = req.query.get('view') === 'dashboard';
+  const [machines, summaries, counts, assemblies] = await Promise.all([
     loadMachines(),
     loadSummaries(),
     deviationCounts().catch((error: unknown) => {
       context.warn('The machines list could not count deviations', error);
-      return new Map<string, { open: number; closed: number }>();
+      return new Map<string, DeviationCount>();
     }),
+    dashboard
+      ? loadDashboardAssemblies().catch((error: unknown) => {
+          context.warn('The dashboard could not read the assembly instructions', error);
+          return new Map<string, DashboardAssembly[]>();
+        })
+      : null,
   ]);
   const checks = checksByMachine(summaries);
-  const list = machines.map((machine): MachineSummary => {
-    const own = checks.get(machine.id) ?? [];
-    const deviations = { open: 0, closed: 0 };
-    for (const check of own) {
-      const count = counts.get(check.id);
-      deviations.open += count?.open ?? 0;
-      deviations.closed += count?.closed ?? 0;
-    }
-    return { ...machine, progress: machineProgress(own, deviations) };
-  });
+  const list = machines
+    .map((machine): MachineSummary => {
+      const own = checks.get(machine.id) ?? [];
+      const deviations = { open: 0, closed: 0 };
+      for (const check of own) {
+        const count = counts.get(check.id);
+        deviations.open += count?.open ?? 0;
+        deviations.closed += count?.closed ?? 0;
+      }
+      return { ...machine, progress: machineProgress(own, deviations) };
+    })
+    .sort((a, b) => BY_NAME.compare(a.machineName, b.machineName) || a.id.localeCompare(b.id));
+  if (!assemblies) return json(200, list);
+
+  const orders = await qualityOrders(list, checks, context);
   return json(
     200,
-    list.sort((a, b) => BY_NAME.compare(a.machineName, b.machineName) || a.id.localeCompare(b.id)),
+    list.map((machine): MachineDashboardEntry => ({
+      ...machine,
+      checks: (checks.get(machine.id) ?? [])
+        .slice()
+        .sort(compareMachineChecks(orders.get(machine.modelCode) ?? []))
+        .map((check) => dashboardCheck(check, counts.get(check.id))),
+      assemblies: assemblies.get(machine.id) ?? [],
+    })),
   );
 });
+
+function dashboardCheck(check: InspectionSummary, deviations?: DeviationCount): DashboardCheck {
+  return {
+    id: check.id,
+    kind: check.kind,
+    templateId: check.templateId,
+    templateName: check.templateName,
+    number: check.number,
+    state: check.state,
+    filled: check.filled,
+    total: check.total,
+    nokCount: check.nokCount,
+    date: check.date,
+    updatedAt: check.updatedAt,
+    deviations: deviations ?? { open: 0, closed: 0 },
+  };
+}
+
+/**
+ * The order of each model's quality checks, by model code: looked up once per model, from the
+ * checks of all its machines. A model whose order can't be read gets none (its checks then come
+ * in the order they were made).
+ */
+async function qualityOrders(
+  machines: readonly Machine[],
+  checks: ReadonlyMap<string, InspectionSummary[]>,
+  context: InvocationContext,
+): Promise<Map<string, string[]>> {
+  const byModel = new Map<string, InspectionSummary[]>();
+  for (const machine of machines) {
+    const own = checks.get(machine.id) ?? [];
+    byModel.set(machine.modelCode, [...(byModel.get(machine.modelCode) ?? []), ...own]);
+  }
+  const orders = await Promise.all(
+    [...byModel].map(async ([modelCode, own]): Promise<[string, string[]]> => {
+      try {
+        return [modelCode, await qualityOrderOf(own)];
+      } catch (error) {
+        context.warn(`The dashboard could not read the order of ${modelCode}'s checks`, error);
+        return [modelCode, []];
+      }
+    }),
+  );
+  return new Map(orders);
+}
 
 /**
  * A new machine with copies of the templates ticked for it, each not started. Everything is

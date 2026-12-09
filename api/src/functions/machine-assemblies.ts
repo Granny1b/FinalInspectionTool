@@ -47,6 +47,7 @@ import {
   loadMachineAssemblies,
   loadMachineAssembly,
   loadSignOffs,
+  refreshSigned,
   writeMachineAssembly,
 } from '../lib/machineAssemblies';
 import { loadMachine, machineNotFound } from '../lib/machines';
@@ -116,7 +117,7 @@ export const signSteps = endpoint({ role: 'inspector' }, async (req, _context, u
     throw new BadRequestError('Some of these steps are not in this instruction. Reload the page.');
   }
   const signOff = { initials, by: user.email, at: new Date().toISOString() };
-  const signOffs = await changeSignOffs(assembly.machineRef, assembly.id, (current) =>
+  const signOffs = await changeSignOffs(assembly, (current) =>
     withSignOffs(current, itemIds, signOff),
   );
   return json(200, await detailOf(assembly, signOffs));
@@ -128,7 +129,7 @@ export const unsignSteps = endpoint({ role: 'inspector' }, async (req, _context,
   const { itemIds } = await readJsonBody(req, UnsignStepsRequestSchema);
   const admin = hasRole(user.roles, 'admin');
   let refused: string[] = [];
-  const signOffs = await changeSignOffs(assembly.machineRef, assembly.id, (current) => {
+  const signOffs = await changeSignOffs(assembly, (current) => {
     const result = withoutSignOffs(
       current,
       itemIds,
@@ -167,6 +168,8 @@ export const updateMachineAssembly = endpoint(
       updatedBy: user.email,
     };
     await writeMachineAssembly(updated);
+    // The steps that count are the new revision's: the dashboard's numbers are counted again.
+    await refreshSigned(updated);
     return json(200, await detailOf(updated));
   },
 );

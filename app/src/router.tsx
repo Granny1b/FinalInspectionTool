@@ -32,6 +32,15 @@ export const router = createBrowserRouter([
           return { element: <NewMachinePage /> };
         },
       },
+      // How far every machine has come; a row opens the machine over nearly the whole window.
+      {
+        path: 'machines/dashboard',
+        handle: WIDE_PAGE,
+        lazy: async () => {
+          const { MachineDashboardPage } = await import('./pages/MachineDashboardPage');
+          return { element: <MachineDashboardPage /> };
+        },
+      },
       { path: 'machines/:id', element: <MachinePage /> },
       // An assembly instruction bound to the machine, signed off step by step.
       {

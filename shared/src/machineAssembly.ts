@@ -91,8 +91,14 @@ export const MachineAssemblySummarySchema = z.object({
   /** The estimated minutes of all steps, and of those signed. */
   minutes: Count,
   minutesSigned: Count,
-  /** When the last step was signed, if any is. */
+  /** When the last step was signed, if any is, and the initials it was signed with. */
   lastSignedAt: IsoDateTime.optional(),
+  lastSignedInitials: z.string().optional(),
+  /**
+   * Its tasks in order, each with how many of its steps are signed: the machine's dashboard draws
+   * a bar to a task. Defaulted for an API without it.
+   */
+  taskProgress: z.array(z.object({ title: z.string(), steps: Count, signed: Count })).default([]),
   latestRevision: z.number().int().min(1).nullable(),
 });
 export type MachineAssemblySummary = z.infer<typeof MachineAssemblySummarySchema>;
@@ -134,6 +140,8 @@ export type AssemblyProgress = {
   /** Every step of every task signed. */
   done: boolean;
   lastSignedAt: string | undefined;
+  /** The initials the last step was signed with. */
+  lastSignedInitials: string | undefined;
 };
 
 /**
@@ -145,12 +153,16 @@ export function assemblyProgress(
   signOffs: AssemblySignOffs,
 ): AssemblyProgress {
   let lastSignedAt: string | undefined;
+  let lastSignedInitials: string | undefined;
   let minutesSigned = 0;
   const tasks = sections.map((section): TaskProgress => {
     const signedItems = section.items.filter((item) => signOffs[item.id]);
     for (const item of signedItems) {
-      const at = signOffs[item.id]!.at;
-      if (!lastSignedAt || at > lastSignedAt) lastSignedAt = at;
+      const { at, initials } = signOffs[item.id]!;
+      if (!lastSignedAt || at > lastSignedAt) {
+        lastSignedAt = at;
+        lastSignedInitials = initials;
+      }
     }
     minutesSigned += stepsMinutes(signedItems);
     return {
@@ -171,6 +183,7 @@ export function assemblyProgress(
     minutesSigned,
     done: steps > 0 && signed === steps,
     lastSignedAt,
+    lastSignedInitials,
   };
 }
 
@@ -194,6 +207,12 @@ export function machineAssemblySummary(
     minutes: progress.minutes,
     minutesSigned: progress.minutesSigned,
     ...(progress.lastSignedAt && { lastSignedAt: progress.lastSignedAt }),
+    ...(progress.lastSignedInitials && { lastSignedInitials: progress.lastSignedInitials }),
+    taskProgress: assembly.sections.map((section, index) => ({
+      title: section.title,
+      steps: progress.tasks[index]!.steps,
+      signed: progress.tasks[index]!.signed,
+    })),
     latestRevision,
   };
 }

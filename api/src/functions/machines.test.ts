@@ -13,6 +13,7 @@ import {
   InsightsSchema,
   InspectionListSchema,
   InspectionSchema,
+  MachineDashboardSchema,
   MachineDetailSchema,
   MachineListSchema,
   MachinesFromInspectionsResultSchema,
@@ -407,6 +408,63 @@ describe('GET /api/machines and the lists', () => {
     const listed = InspectionListSchema.parse((await call(listInspections)).jsonBody);
     expect(listed.map((entry) => entry.id)).toEqual([inspection.id]);
     expect(listed[0]?.machineRef).toBe(detail.machine.id);
+  });
+});
+
+describe('GET /api/machines?view=dashboard', () => {
+  it('gives each machine its checks in the order they are done, with rows and deviations', async () => {
+    const { final, preStart, frame } = await model();
+    // Frame before Pre start up, whatever order they were ticked in.
+    const order = await saveQualityCheckOrder(
+      request({
+        principal: admin,
+        params: { id: final.id },
+        body: JSON.stringify({ order: [frame.id, preStart.id] }),
+        headers: { 'If-None-Match': '*' },
+      }),
+      context(),
+    );
+    expect(order.status).toBe(200);
+    const { detail } = await newMachine([final.id, preStart.id, frame.id]);
+    const { detail: untouched } = await newMachine([], { machineName: 'Magellan#2' });
+    const frameCheck = detail.checks.find((check) => check.templateId === frame.id)!;
+    const { inspection, etag } = await start(frameCheck.id);
+    const [first, second] = rowIds(inspection);
+    await save(inspection, etag, {
+      results: { [first!]: { status: 'NOK' }, [second!]: { status: 'OK' } },
+    });
+
+    const response = await call(listMachines, { query: { view: 'dashboard' } });
+    expect(response.status).toBe(200);
+    const [one, two] = MachineDashboardSchema.parse(response.jsonBody);
+    expect(one).toMatchObject({
+      id: detail.machine.id,
+      machineName: 'Magellan#1',
+      progress: {
+        quality: { total: 2, started: 1, finalised: 0 },
+        final: { total: 1, started: 0, finalised: 0 },
+        deviations: { open: 1, closed: 0 },
+      },
+      assemblies: [],
+    });
+    expect(one?.checks.map((check) => check.templateId)).toEqual([frame.id, preStart.id, final.id]);
+    expect(one?.checks[0]).toMatchObject({
+      id: inspection.id,
+      kind: 'quality',
+      templateName: 'Quality check – Frame',
+      state: 'in_progress',
+      filled: 2,
+      total: 3,
+      nokCount: 1,
+      deviations: { open: 1, closed: 0 },
+    });
+    expect(one?.checks[0]?.number).toMatch(/^QC-/);
+    expect(one?.checks[1]).toMatchObject({ state: 'not_started', number: '', filled: 0 });
+    expect(two).toMatchObject({ id: untouched.machine.id, checks: [], assemblies: [] });
+
+    // The plain list is what it was: no checks, no assemblies.
+    const [plain] = MachineListSchema.parse((await call(listMachines)).jsonBody);
+    expect(plain).not.toHaveProperty('checks');
   });
 });
 

@@ -12,6 +12,7 @@ import { PageHeader } from '../components/PageHeader';
 import { LoadError, PageLoading } from '../components/PageStates';
 import { useInspections } from '../features/inspections/queries';
 import { MachineList } from '../features/machines/MachineList';
+import { MachinesTabs } from '../features/machines/MachinesTabs';
 import {
   filterFromParams,
   filterMachines,
@@ -29,7 +30,8 @@ const BY_NAME = new Intl.Collator('sv', { sensitivity: 'base', numeric: true });
 /**
  * `/machines`: the machines being built, each with its own quality checks and final inspection,
  * and where each one is ("In build · QC 3/5", "Ready for final inspection", "Done"). Searched by
- * Machine ID or serial number and filtered by model and status, kept in the address.
+ * Machine ID or serial number and filtered by model and status, kept in the address. Its other
+ * tab is the dashboard of how far each has come (MachineDashboardPage).
  */
 export function MachinesPage() {
   const machines = useMachines();
@@ -60,6 +62,7 @@ export function MachinesPage() {
         description="The machines being built, each with its own assembly instructions, quality checks and final inspection."
         actions={newMachine}
       />
+      <MachinesTabs current="list" count={all?.length ?? null} />
       {isAdmin && <FromInspections />}
       {machines.isPending ? (
         <PageLoading label="Loading machines…" header={false} />

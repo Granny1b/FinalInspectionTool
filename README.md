@@ -254,6 +254,8 @@ where the app opens.
   machine is: _No checks yet_, _In build · QC 3/5_ (quality checks still to finalise), _Ready for
   final inspection_ (every quality check finalised), _Final inspection in progress_, _Finalised · 2
   open deviations_ and _Done_ (everything finalised and no deviation open).
+- **The dashboard** (`/machines/dashboard`, the page's second tab, **List | Dashboard**): how
+  far every machine has come. See [The machines' dashboard](#the-machines-dashboard).
 - **New machine** (`/machines/new`, inspectors and admins): pick the model, type the Machine ID
   and serial number (both required; a Machine ID another machine has, in any case, is refused),
   and under **Checks** tick what it gets: a checkbox per published quality check of the model, in
@@ -320,6 +322,73 @@ copy as their `templateSnapshot` and the revision it came from as `templateId` +
 `templateRevision`, the base of the next update. Inspections stored before machines have no
 `machineRef` and read as before. The order of a model's quality checks is
 `config/quality-check-orders/{templateId}.json`.
+
+### The machines' dashboard
+
+The Machines page has two tabs: **List**, where machines are opened and made, and **Dashboard**
+(`/machines/dashboard`), the overview of how far each machine has come. Everyone who can see
+machines can see it. It is only to read: every part of it links to where the work is done.
+
+- **One number per machine.** Its progress is everything done of everything there is to do on
+  it: each **step signed** in its assembly instructions and each **row filled in** in its quality
+  checks and its final inspection counts once (all rows of a finalised check; none of a check not
+  started). A new machine is at 0 %, a machine with every step signed and every check finalised
+  at 100 %. Deviations are no part of the number: they have their own column. Where Assembly is
+  switched off in Settings, the number is the checklist rows alone and nothing about assembly is
+  shown.
+- **The bar's colour says how far**, as heat: **red** while less than a third is done, **amber**
+  up to two thirds, **green** beyond. It says how far, not how late: a machine just started is
+  red. The percent beside the bar has the same colour, and the legend under the list says what
+  the colours mean.
+- **The list.** A row per machine: Machine ID with model and serial number, its status (the same
+  badge as in the list), the progress bar with its percent, **Assembly** (steps signed of all its
+  instructions), a **mark per quality check** in the order they are done (a green tick when
+  finalised, a ring while in progress, a dashed circle before) with "2/4" finalised, the same
+  mark for the **final inspection**, its **open deviations** (red when there are any) and its
+  **last activity** ("Today", "3 d ago": the latest step signed or change of a started check). A
+  machine with work left that nobody has touched for a week has its last activity marked with an
+  hourglass. On a narrower screen the assembly and last-activity columns go first; on a phone
+  each machine is a card with its bar, status and open deviations.
+- **Headline numbers** above the list, for the machines shown: machines in work, assembly signed
+  (percent and steps), quality checks and final inspections finalised (and in progress; machines
+  ready for their final inspection), and open deviations, red while there are any.
+- **Search, filters and order** as the list has them (Machine ID or S/N, model, status), plus
+  the order: **least done first** (to start with), most done first, Machine ID, or quiet the
+  longest. All of it is kept in the address (`?q=&model=&stage=&sort=`), so a view can be
+  bookmarked or sent.
+- **Opening a machine.** A row opens the machine over nearly the whole window, the list still
+  behind it (`?machine=` in the address, so an opened machine can be sent as a link too). At the
+  top its name, status, last activity, the bar and four figures (assembly, quality checks, final
+  inspection, deviations); under them three columns:
+  - **Assembly instructions**: each instruction with its revision, its bar, tasks and steps done
+    and who signed last, then **every task** with its own bar and "14/14" (a tick when done).
+    The instruction's name opens it on the machine.
+  - **Quality checks and final inspection**: a card per check in order with its state, number,
+    rows ("9 of 14 rows filled · 1 NOK", with a bar while in progress) and open deviations. A
+    started check's name opens it; one not started is started from the machine's page.
+  - **Open deviations**: each with its inspection and number, severity, the checkpoint, the
+    comment, who is responsible and how long it has been open; it opens the check's Deviations
+    tab at that deviation. Under them, a link to the deviation log with everything of the
+    machine, closed too.
+
+  **Previous** and **Next** (or the ← and → keys) go through the machines in the list's order,
+  with "4 of 9" beside them; **Machine page** opens the machine's own page; **Close**, `Esc`, a
+  click beside it or the browser's Back returns to the list as it was.
+
+- **Up to date.** The dashboard is fetched again every minute while it is open.
+
+**How it is read.** `GET /api/machines?view=dashboard` gives every machine with its checks (from
+the inspection list) and its assembly instructions with what is signed of each. It downloads no
+documents: three blob listings and one table query, whatever the number of machines. For that,
+each machine's assembly blobs carry a few numbers in their **metadata**: the copy
+(`{machineId}/{id}.json`) its name, revision, tasks, steps and minutes; the sign-offs
+(`{id}.signoffs.json`) the steps, tasks and minutes signed, the latest sign-off, and which
+version of the copy they were counted against (an update to a newer revision changes which steps
+count). They are written with every sign-off, undo and update. An instruction whose numbers are
+missing (bound before the dashboard existed) or counted against an older copy is read in full
+once, and its numbers are stored then. The tasks of an opened machine come from the machine's own
+list (`GET /api/machines/{id}/assemblies`, with `taskProgress` and `lastSignedInitials`), the
+deviations from the deviation logs.
 
 ## Editing templates
 
@@ -1351,6 +1420,7 @@ it was stored but the log's table could not be updated: sending the same request
 | `GET /api/templates/{id}/quality-check-order` | inspector   | The order of a model's quality checks (and its `ETag` once set)               |
 | `PUT /api/templates/{id}/quality-check-order` | admin       | A new order (`If-Match`, or `If-None-Match: *` the first time)                |
 | `GET /api/machines`                           | inspector   | Every machine with its checks' and deviations' progress                       |
+| `GET /api/machines?view=dashboard`            | inspector   | The same, with each machine's checks and assembly instructions (dashboard)    |
 | `POST /api/machines`                          | inspector   | New machine with not-started copies of the templates ticked                   |
 | `POST /api/machines/from-inspections`         | admin       | Machines for the inspections without one, and links them                      |
 | `GET /api/machines/{id}`                      | inspector   | One machine, its checks in order (update available, changes) and `ETag`       |
@@ -1572,6 +1642,20 @@ because it usually means the command that produced it failed.
   one-time action); orders a model's quality checks with the keyboard, which a new machine then
   offers in that order; and the API refuses an inspector's checklist, update, link, delete and
   one-time action, while an admin deletes a machine nobody started a check on.
+- **The machines' dashboard.** Unit: the progress number, the heat colour's thirds, the last
+  activity, quiet and complete machines and the headline numbers
+  (`shared/src/machineDashboard.test.ts`); the filters, the four orders, a row's figures and
+  "3 d ago" by Swedish calendar days (`app/src/features/machineDashboard/model.test.ts`). API
+  (`api/src/functions/machines.test.ts`, `machine-assemblies.test.ts`): the dashboard view with
+  the checks in their model's order, their rows and deviations; an instruction's numbers after
+  signing, taking back and an update to a newer revision; blobs without metadata, and metadata
+  counted against an older copy, read in full and healed; the order instructions were bound in.
+  End to end (`e2e/machine-dashboard.spec.ts`, with a machine model of its own): the tab, the
+  headline numbers of the machines shown, a machine's percent, bar and colour, the order kept in
+  the address, a machine opened with its tasks, checks and open deviation, Previous/Next and the
+  arrow keys, Escape and Close returning to the list, a deviation's link and Back returning to
+  the opened machine, an inspector reading it; and on a phone the cards, with the opened machine
+  no wider than the screen.
 - **Icons.** `app/src/homeScreen.test.ts`: the manifest is named after the app, every icon exists
   in the size it claims, all three pages link them, and each has its anonymous route;
   `e2e/auth-shell.spec.ts` fetches the manifest and every icon without a session.
