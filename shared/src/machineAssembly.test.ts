@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assemblyProgress,
   initialsOf,
+  machineAssemblySummary,
   InitialsSchema,
   withoutSignOffs,
   withSignOffs,
@@ -69,6 +70,44 @@ describe('progress', () => {
     const all = { a: by('SA', '1'), b: by('SA', '1'), c: by('SA', '1') };
     expect(assemblyProgress(sections, all).done).toBe(true);
     expect(assemblyProgress([], {}).done).toBe(false);
+  });
+});
+
+describe('the summary of a machine’s assembly', () => {
+  it('says how far each task has come and who signed last', () => {
+    const summary = machineAssemblySummary(
+      {
+        id: 'a1',
+        machineRef: 'm1',
+        templateId: 'ta',
+        templateRevision: 2,
+        name: 'RMMG build',
+        modelCode: 'RMMG',
+        sections,
+        createdAt: '2026-11-20T08:00:00.000Z',
+        createdBy: 'sam@modig.se',
+        updatedAt: '2026-11-20T08:00:00.000Z',
+        updatedBy: 'sam@modig.se',
+      },
+      {
+        a: by('SA', '2026-11-23T10:00:00.000Z'),
+        c: by('LB', '2026-11-23T12:00:00.000Z', 'lisa@modig.se'),
+      },
+      3,
+    );
+    expect(summary).toMatchObject({
+      steps: 3,
+      signed: 2,
+      tasksDone: 1,
+      lastSignedAt: '2026-11-23T12:00:00.000Z',
+      lastSignedInitials: 'LB',
+      latestRevision: 3,
+    });
+    expect(summary.taskProgress).toEqual([
+      { title: 'Task 1', steps: 2, signed: 1 },
+      { title: 'Task 2', steps: 1, signed: 1 },
+      { title: 'Empty', steps: 0, signed: 0 },
+    ]);
   });
 });
 

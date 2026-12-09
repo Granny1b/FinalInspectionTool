@@ -71,6 +71,14 @@
   /* A filled NOK (critical badge, the destructive button): white text on it at AA in both
      themes, where nok-fg becomes a light red for text. */
   --color-nok-solid: #b42318;
+  /* The dashboard's progress bars: red while under a third is done, amber up to two thirds,
+     green beyond. `-fg` is the same heat as text (the percent beside the bar), at AA on a card. */
+  --color-heat-low: #d5483c;
+  --color-heat-low-fg: #b42318;
+  --color-heat-mid: #e2a113;
+  --color-heat-mid-fg: #8a5a00;
+  --color-heat-high: #2f9a5c;
+  --color-heat-high-fg: #1e7044;
   --color-na-bg: #f1f3f5;
   --color-na-fg: #58616c;
   --color-na-border: #d6dbe0;
@@ -180,6 +188,12 @@
       --color-nok-fg: #f68174;
       --color-nok-border: #6e2c27;
       --color-nok-solid: #c4382b;
+      --color-heat-low: #dc5a4b;
+      --color-heat-low-fg: #f68174;
+      --color-heat-mid: #d99a14;
+      --color-heat-mid-fg: #efbf5a;
+      --color-heat-high: #3aa56a;
+      --color-heat-high-fg: #56c38a;
       --color-na-bg: #222830;
       --color-na-fg: #a7b0ba;
       --color-na-border: #3c444e;

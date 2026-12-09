@@ -4669,3 +4669,54 @@ the site as a shortcut on your phone if thats possible."
   generic icon.
 - **The icons are files, not a build step** (`app/public`): four PNGs made once from
   `modig-logo.png`; their proportions are in the README for when the logo changes.
+
+## The machines' dashboard (2026-12-09)
+
+The user: "Can we add a dashboard with a overview of the progress on all machines? Lets say on
+the machines panel, we can have a tab where we see all machines and a good visual dashboard
+where the over all progress can be seen. What QC checks have been done, how far its gone in the
+instruction progress etc." A first mock-up (a board grouped by model, each machine a pipeline)
+was set aside for the user's own picture: "a list of all machines, and a drop down on each row so
+you expand the full view of the progress of that machine. When its in list view, there could be a
+progression bar with color heat properties like red, yellow and green. Clicking and "opening" the
+row (the machine) you get a almost fullscreen view of that machine with all progress on all
+assigned insturctions, QC, deviations etc". The second mock-up was approved with four decisions
+("1. OK 2. progress is ok, new one can be red its fine 3. good, OK 4. Yes ok").
+
+- **One number: steps signed and rows filled in, of everything the machine has** (decision 1).
+  Each counts once; nothing is weighted, because nothing says a step is worth more than a row
+  and a weight would be one more thing to explain. A finalised check counts whole whatever was
+  left blank (it is done); a check not started counts nothing. It is rounded down, so 100 % is
+  only ever "everything", and shows at least 1 % once anything is done. Deviations are not in
+  it: a machine can be 100 % built and checked with deviations open, and its status badge and
+  the Open column say so.
+- **The colour is how far, not how late** (decision 2): red under a third, amber up to two
+  thirds, green beyond. There is no planned date per machine to measure lateness against, so a
+  new machine is red, which the user accepted ("new one can be red its fine"). What can be said
+  about time without a plan is said beside it: the last activity, with an hourglass after a week
+  of nothing.
+- **A row opens over nearly the whole window** (decision 3), not as an accordion under the row:
+  the opened machine has three columns of its own and would push the list off the screen. An
+  overlay keeps the list where it was. The opened machine is in the address (`?machine=`), so
+  Back closes it and a link opens it; Previous/Next replace it rather than stacking history.
+- **Only to read** (decision 4). Signing, filling in and closing deviations each have a page
+  built for it; the dashboard links there. That also keeps it safe to leave open on a wall
+  screen.
+- **Least done first** to start with: the machines with the most left are what one looks for;
+  the finished ones sink. The order can be changed and is kept in the address.
+- **A tab of the Machines page, not a sidebar entry**, as asked. The tabs are "List" and
+  "Dashboard" (not "Machines" twice in one view).
+- **The assembly numbers live in blob metadata.** The dashboard needs every instruction's signed
+  count for every machine; reading each copy and its sign-offs would be two downloads per
+  instruction on every refresh. The inspections' list and the machines' list already keep their
+  rows in metadata, so the assemblies do the same and the dashboard stays a handful of listings.
+  The sign-offs' numbers name the version of the copy they were counted against, so an update to
+  a newer revision can never leave a stale percent; anything missing or stale is counted from the
+  blobs and healed, so nothing had to be migrated.
+- **The existing `machines` route with `?view=dashboard`**, not a new function: the number of
+  functions is kept low, as for the other routes that share one, and the plain list stays as
+  light as it was.
+- **Where Assembly is switched off** (Settings), the progress is the checklist rows alone and
+  the assembly column, tile and panel are gone, as everywhere else in the app.
+- **The table's columns follow the list's own width** (a container query): beside the sidebar a
+  laptop's list is narrower than a tablet's, so window breakpoints picked the wrong columns.

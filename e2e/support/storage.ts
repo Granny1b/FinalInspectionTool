@@ -219,6 +219,46 @@ export async function createQualityCheck(
 }
 
 /**
+ * A published assembly instruction of `modelCode` (revision 1, and its draft), written straight
+ * into storage like createTemplate, so a test's throwaway model can have one: two tasks, three
+ * steps ("Base" with two timed steps, "Measuring" with one).
+ */
+export async function createAssemblyInstruction(
+  name: string,
+  modelCode: string,
+): Promise<Template> {
+  const draft: Template = {
+    id: newId(),
+    kind: 'assembly',
+    name,
+    modelCode,
+    revision: 2,
+    status: 'draft',
+    sections: [
+      {
+        id: newId(),
+        title: 'Base',
+        items: [
+          { id: newId(), text: 'Mount Pan 80069', assembly: { minutes: 10 } },
+          { id: newId(), text: 'Mount Coolant pipes in base', assembly: { minutes: 90 } },
+        ],
+      },
+      { id: newId(), title: 'Measuring', items: [{ id: newId(), text: 'Measure the base' }] },
+    ],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'e2e@modig.se',
+  };
+  await writeTemplate(blobNames.templateRevision(draft.id, 1), {
+    ...draft,
+    status: 'published',
+    revision: 1,
+    changeNote: 'First version',
+  });
+  await writeTemplate(blobNames.templateDraft(draft.id), draft);
+  return draft;
+}
+
+/**
  * Deletes every quality check of the machine whose machine template is `parentId`, with
  * its revisions and pictures (as deleteTemplate). Quality checks created in the UI are found by
  * their `parentId`.

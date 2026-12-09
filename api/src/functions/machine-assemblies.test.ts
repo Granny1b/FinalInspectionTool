@@ -6,8 +6,11 @@ import type * as AzureFunctions from '@azure/functions';
 import type { HttpRequest, HttpResponseInit, InvocationContext } from '@azure/functions';
 import {
   ApiErrorSchema,
+  blobNames,
+  CONTAINERS,
   MachineAssemblyDetailSchema,
   MachineAssemblyListSchema,
+  MachineDashboardSchema,
   MachineDetailSchema,
   newId,
   type Template,
@@ -21,7 +24,8 @@ import {
   useTestStorage,
   writeSettings,
 } from '../../test/storage';
-import { loadSignOffs } from '../lib/machineAssemblies';
+import { loadSignOffs, writeMachineAssembly } from '../lib/machineAssemblies';
+import { containerClient } from '../lib/storage';
 import {
   addMachineAssembly,
   getMachineAssembly,
@@ -31,7 +35,7 @@ import {
   unsignSteps,
   updateMachineAssembly,
 } from './machine-assemblies';
-import { createMachine, deleteMachine } from './machines';
+import { createMachine, deleteMachine, listMachines } from './machines';
 
 vi.mock('@azure/functions', async (importOriginal) => ({
   ...(await importOriginal<typeof AzureFunctions>()),
@@ -351,5 +355,127 @@ describe('a newer revision, and removing', () => {
     });
     expect(deleted.status).toBe(204);
     expect((await call(listMachineAssemblies, { id: machineId })).status).toBe(404);
+  });
+});
+
+describe('the assembly instructions on the dashboard', () => {
+  async function dashboard() {
+    const response = await listMachines(
+      request({ principal: sam, query: { view: 'dashboard' } }),
+      context(),
+    );
+    expect(response.status).toBe(200);
+    return MachineDashboardSchema.parse(response.jsonBody);
+  }
+  const blobOf = (name: string) =>
+    containerClient(CONTAINERS.machineAssemblies).getBlobClient(name);
+  const metadataOf = async (name: string) => (await blobOf(name).getProperties()).metadata ?? {};
+
+  it('lists each instruction with what is signed, from the first step to the last', async () => {
+    const { template, machineId, assembly, steps } = await bound();
+    const at = { id: machineId, assemblyId: assembly.id, method: 'POST' };
+    expect((await dashboard())[0]?.assemblies).toEqual([
+      {
+        id: assembly.id,
+        templateId: template.id,
+        templateRevision: 1,
+        name: 'RMMG build',
+        tasks: 2,
+        tasksDone: 0,
+        steps: 3,
+        signed: 0,
+        minutes: 100,
+        minutesSigned: 0,
+      },
+    ]);
+
+    const signed = detailOf(
+      await call(signSteps, { ...at, body: { itemIds: [steps[0], steps[1]], initials: 'SA' } }),
+    );
+    expect((await dashboard())[0]?.assemblies[0]).toMatchObject({
+      tasksDone: 1,
+      signed: 2,
+      minutesSigned: 100,
+      lastSignedAt: signed.signOffs[steps[1]!]?.at,
+    });
+
+    // Taken back: counted again.
+    await call(unsignSteps, { ...at, body: { itemIds: [steps[1]] } });
+    expect((await dashboard())[0]?.assemblies[0]).toMatchObject({
+      tasksDone: 0,
+      signed: 1,
+      minutesSigned: 10,
+    });
+  });
+
+  it('counts against the newer revision once the machine’s copy is updated', async () => {
+    const { template, machineId, assembly, steps } = await bound();
+    const at = { id: machineId, assemblyId: assembly.id, method: 'POST' };
+    await call(signSteps, { ...at, body: { itemIds: [steps[0], steps[1]], initials: 'SA' } });
+    // Revision 2 drops the second step (signed) and adds another.
+    const next: Template = {
+      ...template,
+      revision: 3,
+      sections: [
+        {
+          ...template.sections[0]!,
+          items: [template.sections[0]!.items[0]!, { id: newId(), text: 'Mount Hose reel' }],
+        },
+        template.sections[1]!,
+      ],
+    };
+    await storeTemplate(next, [1, 2]);
+    expect((await call(updateMachineAssembly, at)).status).toBe(200);
+    expect((await dashboard())[0]?.assemblies[0]).toMatchObject({
+      templateRevision: 2,
+      steps: 3,
+      signed: 1,
+      tasksDone: 0,
+      minutes: 10,
+      minutesSigned: 10,
+    });
+  });
+
+  it('reads an instruction in full when its numbers are missing or stale, and keeps them', async () => {
+    const { machineId, assembly, steps } = await bound();
+    const at = { id: machineId, assemblyId: assembly.id, method: 'POST' };
+    await call(signSteps, { ...at, body: { itemIds: steps.slice(0, 2), initials: 'SA' } });
+    const copy = blobNames.machineAssembly(machineId, assembly.id);
+    const signOffs = blobNames.machineAssemblySignOffs(machineId, assembly.id);
+    // As stored before the dashboard existed: no metadata on either blob.
+    await blobOf(copy).setMetadata({});
+    await blobOf(signOffs).setMetadata({});
+    expect((await dashboard())[0]?.assemblies[0]).toMatchObject({ steps: 3, signed: 2 });
+    expect(Object.keys(await metadataOf(copy))).toEqual(['assembly']);
+    expect(Object.keys(await metadataOf(signOffs))).toEqual(['signed']);
+
+    // The copy changed without its sign-offs being counted again: their numbers are of an
+    // older copy, and the dashboard counts for itself.
+    await writeMachineAssembly({
+      ...assembly,
+      sections: [assembly.sections[1]!],
+      updatedAt: new Date(Date.parse(assembly.updatedAt) + 1000).toISOString(),
+    });
+    expect((await dashboard())[0]?.assemblies[0]).toMatchObject({
+      tasks: 1,
+      steps: 1,
+      signed: 0,
+      tasksDone: 0,
+    });
+  });
+
+  it('keeps the instructions in the order they were bound, each under its own machine', async () => {
+    const { machineId, assembly } = await bound();
+    const second = instruction({ name: 'RMMG wiring' });
+    await storeTemplate(second, [1]);
+    const added = await call(addMachineAssembly, {
+      method: 'POST',
+      id: machineId,
+      body: { templateId: second.id },
+    });
+    expect(added.status).toBe(201);
+    const [entry] = await dashboard();
+    expect(entry?.assemblies.map((row) => row.name)).toEqual(['RMMG build', 'RMMG wiring']);
+    expect(entry?.assemblies[0]?.id).toBe(assembly.id);
   });
 });

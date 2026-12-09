@@ -346,7 +346,7 @@ async function changesOf(
  * which every quality check names as its parent (the first of its checks whose template still
  * exists says which). Empty when none was set, or none can be found.
  */
-async function qualityOrderOf(checks: readonly InspectionSummary[]): Promise<string[]> {
+export async function qualityOrderOf(checks: readonly InspectionSummary[]): Promise<string[]> {
   const templateIds = new Set(
     checks.filter((check) => check.kind === 'quality').map((check) => check.templateId),
   );

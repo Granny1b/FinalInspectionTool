@@ -16,6 +16,7 @@ export * from './deviationLog';
 export * from './checklistMerge';
 export * from './machines';
 export * from './machineAssembly';
+export * from './machineDashboard';
 export * from './changeRequests';
 export * from './publishRequests';
 export * from './templateDiff';
