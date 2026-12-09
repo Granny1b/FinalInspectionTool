@@ -824,6 +824,12 @@ rows.
   checklist shows _Add photo_ or _2 photos_ under Responsible; a click opens its card's photos
   (it is not a Tab stop, so transcribing is unchanged). Once finalised, the cards are read-only
   and a photo opens in a viewer.
+- **Zooming a picture.** Every picture shown large (a photo, a guide's image, an assembly step's
+  picture) can be zoomed, up to 800%: the wheel or a trackpad pinch zooms at the cursor, two
+  fingers pinch, a double-click or double-tap zooms in on that spot and back out, and the
+  buttons on the picture or `+` / `−` step through 150, 200, 300, 400, 600 and 800% (`0`, or a
+  click on the percentage, fits it again). A zoomed picture is moved by dragging it or with the
+  arrow keys. Pictures are stored at most 1600 px on the long edge, so far in it gets soft.
 - **Autosave and conflicts.** As in the template editor: saved about a second after you stop,
   _Saved_ in the header, failed saves retried, a warning before leaving with unsaved changes. If
   someone else saved the inspection in between, nothing is overwritten: the page shows "Someone
@@ -956,8 +962,8 @@ and drawn on with arrows, boxes and labels in the same editor as deviation photo
   like the rest of its checklist, so editing a guide later never changes an existing inspection.
 - **Reading one.** On an inspection the row's icon, or `G` on the row, opens the guide read-only:
   the description, then the images with their verdicts and captions. `←` / `→` move between the
-  images; `Enter` or a click shows one large, where `←` / `→` step through them; `Esc` closes
-  (the large view first, then the guide). The read-only template view and a revision page open
+  images; `Enter` or a click shows one large, where `←` / `→` step through them (while it is
+  zoomed they move the picture instead); `Esc` closes (the large view first, then the guide). The read-only template view and a revision page open
   the same viewer from the row's icon.
 
 **How they are stored.** `item.guide = { description?, images }` on a checklist row, each image
@@ -1662,7 +1668,8 @@ because it usually means the command that produced it failed.
   dropped on the dialog, one marked up, verdicts and captions, autosaved and the same after a
   reload, and text pasted from Excel kept as text; leaving with the guide editor open asks first;
   an inspection opens it read-only from the row's icon and with `G` (arrow keys, the
-  large view, `Esc` back to the row) and keeps it unchanged after the template publishes a new
+  large view zoomed with the buttons, the keys, the wheel and a double-click, `Esc` back to the
+  row) and keeps it unchanged after the template publishes a new
   version of it, which a new inspection gets. The smoke test of brief §9: an inspection created
   from the seeded RigiMill MG in the UI, marked from the keyboard, finalised, and its report
   printed from the Print menu. For insights (`e2e/insights.spec.ts`, each test with a model code

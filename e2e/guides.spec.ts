@@ -361,8 +361,49 @@ test('an inspection shows the guide as it was when it was created, from the rowâ
   await page.keyboard.press('Enter');
   await expect(largeView(page).getByRole('heading', { name: 'Image 1 of 2' })).toBeVisible();
   await expect(largeView(page).locator('[data-verdict]')).toHaveText('Good');
+  // It zooms with the buttons, + and âˆ’, and the wheel at the cursor. While it is zoomed the
+  // arrows move the picture; fitted again (0), they step to the next image, which starts fitted.
+  const zoom = largeView(page).getByRole('group', { name: 'Zoom' });
+  const level = zoom.getByRole('button', { name: /^Zoom \d+%, fit the picture$/ });
+  const stage = largeView(page).locator('[data-zoom-stage]');
+  const picture = stage.getByRole('img');
+  await expect(picture).toHaveJSProperty('complete', true);
+  const fitted = (await picture.boundingBox())!;
+  await expect(level).toHaveText('100%');
+  await expect(zoom.getByRole('button', { name: 'Zoom out' })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await zoom.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(level).toHaveText('150%');
+  await page.keyboard.press('+');
+  await expect(level).toHaveText('200%');
+  await expect
+    .poll(async () => Math.round((await picture.boundingBox())!.width))
+    .toBe(Math.round(fitted.width * 2));
+  await page.keyboard.press('ArrowRight');
+  await expect(largeView(page).getByRole('heading', { name: 'Image 1 of 2' })).toBeVisible();
+  await page.keyboard.press('-');
+  await expect(level).toHaveText('150%');
+  await stage.hover();
+  await page.mouse.wheel(0, -100);
+  await expect(level).toHaveText('187%');
+  await expect(stage).toHaveAttribute('data-zoomed', 'true');
+  await page.keyboard.press('0');
+  await expect(level).toHaveText('100%');
+  await expect
+    .poll(async () => Math.round((await picture.boundingBox())!.width))
+    .toBe(Math.round(fitted.width));
+  // A double-click zooms in on that spot, and back out.
+  await stage.dblclick();
+  await expect(level).toHaveText('250%');
+  await page.keyboard.press('ArrowRight');
+  await expect(largeView(page).getByRole('heading', { name: 'Image 1 of 2' })).toBeVisible();
+  await stage.dblclick();
+  await expect(level).toHaveText('100%');
   await page.keyboard.press('ArrowRight');
   await expect(largeView(page).getByRole('heading', { name: 'Image 2 of 2' })).toBeVisible();
+  await expect(level).toHaveText('100%');
   await expect(largeView(page).locator('[data-verdict]')).toHaveText('Bad');
   await expect(largeView(page).getByRole('button', { name: 'Next' })).toHaveAttribute(
     'aria-disabled',
