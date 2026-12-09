@@ -1,11 +1,12 @@
 import type { AnnotatedImage, FollowUp, FollowUpRequest, InspectionDeviation } from '@modig/shared';
 import { Plus } from 'lucide-react';
-import { memo, useEffect, useId, useRef, useState } from 'react';
+import { memo, useId, useRef, useState } from 'react';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DeviationCard } from './DeviationCard';
 import { asksBeforeRemoving, removalMessage } from './deviations';
 import type { ExtraDeviationPatch } from './extras';
+import { useIgnoreStrayDrops } from './useIgnoreStrayDrops';
 
 type Props = {
   /** NOK rows in checklist order, then extra deviations, numbered D-01… (deriveDeviations). */
@@ -144,24 +145,3 @@ export const DeviationSummary = memo(function DeviationSummary({
     </section>
   );
 });
-
-/**
- * A photo dropped beside a photo area would make the browser open it in place of the app. Once
- * the summary has been shown (it then stays rendered), files dropped anywhere but on a photo area
- * are ignored; the photo areas take theirs first and prevent the default themselves.
- */
-function useIgnoreStrayDrops() {
-  useEffect(() => {
-    const ignore = (event: DragEvent) => {
-      if (event.defaultPrevented || !event.dataTransfer?.types.includes('Files')) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = 'none';
-    };
-    window.addEventListener('dragover', ignore);
-    window.addEventListener('drop', ignore);
-    return () => {
-      window.removeEventListener('dragover', ignore);
-      window.removeEventListener('drop', ignore);
-    };
-  }, []);
-}

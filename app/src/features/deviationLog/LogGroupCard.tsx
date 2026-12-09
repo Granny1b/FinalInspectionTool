@@ -107,7 +107,7 @@ export function LogGroupCard({ kind, group, models, today, pending, onFollowUp }
         <thead className="text-[0.6875rem] tracking-wide text-ink-500 uppercase">
           <tr>
             <th scope="col" className="pt-3 pr-3 pb-1 pl-5 font-medium">
-              Deviation
+              {kind === 'spot' ? 'Finding' : 'Deviation'}
             </th>
             <th scope="col" className="w-28 px-3 pt-3 pb-1 font-medium">
               Responsible

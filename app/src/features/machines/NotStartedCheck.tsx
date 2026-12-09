@@ -1,4 +1,4 @@
-import { APP_NAME, hasRole, type Inspection } from '@modig/shared';
+import { APP_NAME, hasRole, type ChecklistKind, type Inspection } from '@modig/shared';
 import { LoaderCircle, Pencil, Play } from 'lucide-react';
 import { BackLink } from '../../components/BackLink';
 import { Button, ButtonLink } from '../../components/Button';
@@ -28,6 +28,8 @@ export function NotStartedCheck({ inspection }: { inspection: Inspection }) {
     templateName: inspection.templateSnapshot.name,
   });
   const { sections } = inspection.templateSnapshot;
+  // Only a check copied from a template waits to be started (a spot check starts as it is made).
+  const kind: ChecklistKind = inspection.kind === 'quality' ? 'quality' : 'final';
   const starting = flow.starting === inspection.id;
   return (
     <div>
@@ -53,7 +55,7 @@ export function NotStartedCheck({ inspection }: { inspection: Inspection }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && (
-            <ButtonLink variant="secondary" to={checklistHref(inspection.kind, inspection.id)}>
+            <ButtonLink variant="secondary" to={checklistHref(kind, inspection.id)}>
               <Pencil size={16} aria-hidden="true" />
               Edit checklist
             </ButtonLink>
@@ -77,16 +79,12 @@ export function NotStartedCheck({ inspection }: { inspection: Inspection }) {
         <p className="max-w-prose text-sm text-ink-600">
           Not started yet. Starting it gives it its number and fills in its front page from the
           machine: the Machine ID, model and serial number, today’s date, and you as{' '}
-          {inspection.kind === 'quality' ? 'Checked by' : 'a participant'}.
+          {kind === 'quality' ? 'Checked by' : 'a participant'}.
         </p>
       </div>
       <section aria-labelledby="checklist-title">
-        <ChecklistHeading
-          id="checklist-title"
-          sections={sections}
-          withTime={inspection.kind === 'quality'}
-        />
-        <TemplateDocument sections={sections} variant={inspection.kind} />
+        <ChecklistHeading id="checklist-title" sections={sections} withTime={kind === 'quality'} />
+        <TemplateDocument sections={sections} variant={kind} />
       </section>
       {flow.dialog}
     </div>

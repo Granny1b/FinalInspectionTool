@@ -20,7 +20,7 @@ describe('the deviation log the menu opens', () => {
   it('is the quality checks’ the first time: the first tab', () => {
     stubStorage(memoryStorage());
     expect(loadLastLog()).toBe('quality');
-    expect(LOG_TABS.map((tab) => tab.kind)).toEqual(['quality', 'final']);
+    expect(LOG_TABS.map((tab) => tab.kind)).toEqual(['quality', 'final', 'spot']);
   });
 
   it('is the one that was open last', () => {
@@ -29,6 +29,8 @@ describe('the deviation log the menu opens', () => {
     expect(loadLastLog()).toBe('final');
     saveLastLog('quality');
     expect(loadLastLog()).toBe('quality');
+    saveLastLog('spot');
+    expect(loadLastLog()).toBe('spot');
   });
 
   it('ignores a value it does not know, and storage that is blocked', () => {

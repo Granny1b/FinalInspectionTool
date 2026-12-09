@@ -138,6 +138,11 @@ export type QualityPrintModel = {
   deviations: { kind: 'cards'; cards: DeviationCard[] } | { kind: 'none' };
   /** The entire report ends with the check's instructions, as this check has them. */
   instructions: InstructionSection[] | null;
+  /**
+   * What the cards are called when they are not "Deviations": a spot check's findings (the
+   * heading of their pages, what it says without any, and the sign-off after the last).
+   */
+  words?: { deviations: string; empty: string; closing: string };
   /** Under "Print preview" and "Preview": number, title, machine ID and model. */
   subject: string;
   /** Bottom left of every page. */

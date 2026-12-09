@@ -1,4 +1,4 @@
-import type { InspectionKind } from '@modig/shared';
+import type { ChecklistKind } from '@modig/shared';
 import { useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router';
 import { LoadError, PageLoading } from '../components/PageStates';
@@ -12,9 +12,9 @@ import { errorMessage, isMissing } from '../lib/api';
 /**
  * /inspections/:id — fill in, finalise and (admins) reopen one inspection; /quality-checks/:id
  * the same for a quality check done on a machine. Each is sent to its own address when opened at
- * the other's. A machine's check that is not started yet shows what it will check, and Start.
+ * the other's, and a spot check to its page (/spot-checks/:id). A machine's check that is not started yet shows what it will check, and Start.
  */
-export function InspectionPage({ kind }: { kind: InspectionKind }) {
+export function InspectionPage({ kind }: { kind: ChecklistKind }) {
   const { id = '' } = useParams();
   const query = useInspection(id);
   // The deviation log opens the Deviations tab (?tab=deviations), at one deviation (&deviation=).
@@ -27,6 +27,7 @@ export function InspectionPage({ kind }: { kind: InspectionKind }) {
   // Once open, the page stays even if a background refetch fails: it may hold unsaved work.
   if (query.data) {
     const actual = query.data.inspection.kind;
+    // A spot check's findings are its page: the log's link to one keeps its `deviation`.
     if (actual !== kind) {
       const search = params.toString();
       const href = inspectionHref(actual, id);

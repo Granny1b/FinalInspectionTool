@@ -87,6 +87,18 @@ const data = (overrides: Partial<SearchData> = {}): SearchData => ({
       state: 'not_started',
       machineName: 'Magellan#1',
     } as InspectionSummary,
+    {
+      id: 'i3',
+      kind: 'spot',
+      number: 'SC-2026-0007',
+      machineName: 'Magellan#1',
+      serialNumber: '1001',
+      modelCode: 'HHV3',
+      date: '2026-12-09',
+      state: 'finalised',
+      templateName: 'Spot check',
+      spot: { about: 'Cable routing behind the cabinet', findings: 2, photos: [] },
+    } as unknown as InspectionSummary,
   ],
   templates: [
     summary({ id: 'ins1', kind: 'assembly', name: 'HHV-3 24-Tools scheme', modelCode: 'HHV3' }),
@@ -167,7 +179,17 @@ describe('the search', () => {
       hits: [{ title: 'QC-2026-0005', href: '/quality-checks/i1' }],
     });
     const checks = find('magellan').groups.find((group) => group.group === 'checks');
-    expect(checks?.total).toBe(1);
+    expect(checks?.total).toBe(2);
+  });
+
+  it('finds a spot check by its number and by what was looked at', () => {
+    const hit = {
+      title: 'SC-2026-0007',
+      detail: 'Spot check · Cable routing behind the cabinet · Magellan#1 · 2026-12-09 · Finalised',
+      href: '/spot-checks/i3',
+    };
+    expect(find('sc-2026-0007').groups[0]).toMatchObject({ group: 'checks', hits: [hit] });
+    expect(find('cable routing').groups[0]).toMatchObject({ group: 'checks', hits: [hit] });
   });
 
   it('shows drafts never published to admins only', () => {

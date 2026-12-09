@@ -30,6 +30,8 @@ type Props = {
   qualityMode?: Choice<QualityPrintMode>;
   /** A report's deviation cards: 2 or 4 to a page. */
   deviationsPerPage?: Choice<DeviationsPerPage>;
+  /** What the cards are called when they are not "Deviations": a spot check's "Findings". */
+  deviationsLabel?: string;
   /** "Include reference images"; `available` is false when no row has any. */
   appendix?: Choice<boolean> & { available: boolean };
   /**
@@ -64,6 +66,7 @@ export function PrintToolbar({
   mode,
   qualityMode,
   deviationsPerPage,
+  deviationsLabel = 'Deviations',
   appendix,
   choices,
   ready,
@@ -114,7 +117,7 @@ export function PrintToolbar({
           {choices}
           {deviationsPerPage && (
             <Segmented
-              label="Deviations"
+              label={deviationsLabel}
               showLabel
               options={DEVIATIONS_PER_PAGE.map((value) => ({ value, label: `${value} per page` }))}
               {...deviationsPerPage}

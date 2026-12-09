@@ -93,6 +93,11 @@ export type DeviationCard = {
   ref: string | null;
   /** The row's section; empty for a deviation that is not tied to a row. */
   sectionTitle: string;
+  /**
+   * What the card says where it was found, in place of the section (or "Extra finding"); '' for
+   * nothing: a spot check's finding belongs to no checklist.
+   */
+  place?: string;
   /** Checkpoint text, or the extra deviation's description. */
   text: string;
   comment: string;

@@ -8,6 +8,7 @@ import {
   machineStage,
   MACHINE_STAGES,
   qualityCheckShortName,
+  type ChecklistKind,
   type InspectionKind,
   type MachineCheck,
   type MachineModel,
@@ -96,11 +97,19 @@ export function matchingMachines<T extends MachineChoice>(
 // A machine's checks
 // ---------------------------------------------------------------------------------------------
 
-/** "Pre start up" for a quality check, "Final inspection" for the final inspection. */
+/**
+ * "Pre start up" for a quality check, "Final inspection" for the final inspection, "Spot check"
+ * for one of those.
+ */
 export function checkTitle(check: Pick<MachineCheck, 'kind' | 'templateName'>): string {
-  return check.kind === 'quality'
-    ? qualityCheckShortName(check.templateName) || 'Quality check'
-    : 'Final inspection';
+  switch (check.kind) {
+    case 'quality':
+      return qualityCheckShortName(check.templateName) || 'Quality check';
+    case 'spot':
+      return 'Spot check';
+    case 'final':
+      return 'Final inspection';
+  }
 }
 
 /** "Not started", "In progress · 12 / 20 rows", "Finalised". */
@@ -156,14 +165,15 @@ export function nextCheck(
   return final && !busy ? final.id : null;
 }
 
-/** A check's page: a final inspection's, or a quality check's. */
+/** A check's page: a final inspection's, a quality check's or a spot check's. */
 export const CHECK_PATHS: Record<InspectionKind, string> = {
   final: '/inspections',
   quality: '/quality-checks',
+  spot: '/spot-checks',
 };
 
 /** Where an admin edits a machine's check's own checklist. */
-export function checklistHref(kind: InspectionKind, id: string): string {
+export function checklistHref(kind: ChecklistKind, id: string): string {
   return `${CHECK_PATHS[kind]}/${id}/checklist`;
 }
 

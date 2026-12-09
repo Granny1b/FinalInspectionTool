@@ -181,6 +181,10 @@ export const linkMachine = endpoint({ role: 'admin' }, async (req, context, user
   if (current.data.state === 'not_started') {
     throw new ConflictError('A check that is not started belongs to its machine.');
   }
+  // Made on its machine, about that machine: it has nothing a front page could be changed to.
+  if (current.data.kind === 'spot') {
+    throw new ConflictError('A spot check belongs to its machine and can’t be moved.');
+  }
   if (machineRef === (current.data.machineRef ?? null)) {
     return json(200, current.data, etagHeader(current.etag));
   }
@@ -216,6 +220,9 @@ async function loadEditable(id: string, ifMatch: string): Promise<StoredInspecti
   if (!current) throw inspectionNotFound();
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
   const noun = INSPECTION_NOUNS[current.data.kind];
+  if (current.data.kind === 'spot') {
+    throw new ConflictError('A spot check has no checklist: it is what was found.');
+  }
   if (!current.data.machineRef) {
     throw new ConflictError(
       `Only a machine’s checks have a checklist of their own: link this ${noun} to a machine first.`,

@@ -46,9 +46,13 @@ function withEtag({ data, etag }: ApiResponse<Inspection>): LoadedInspection {
 const OF_KIND: Record<InspectionKind, (list: InspectionSummary[]) => InspectionSummary[]> = {
   final: (list) => list.filter((summary) => summary.kind === 'final'),
   quality: (list) => list.filter((summary) => summary.kind === 'quality'),
+  spot: (list) => list.filter((summary) => summary.kind === 'spot'),
 };
 
-/** Final inspections only, or the quality checks done on machines: one request for both lists. */
+/**
+ * Final inspections only, the quality checks done on machines, or the spot checks: one request
+ * for all the lists.
+ */
 export function useInspections(kind: InspectionKind) {
   return useQuery({
     queryKey: inspectionKeys.list,

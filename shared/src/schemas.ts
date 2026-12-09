@@ -411,6 +411,9 @@ export const ExtraDeviationSchema = z.object({
 });
 export type ExtraDeviation = z.infer<typeof ExtraDeviationSchema>;
 
+/** The longest "what was looked at" of a spot check. */
+export const MAX_SPOT_CHECK_ABOUT = 200;
+
 export const InspectionFrontSchema = z.object({
   /**
    * The Machine ID, as the ERP (Monitor) knows the machine: "Magellan#1". Called the machine name
@@ -425,6 +428,8 @@ export const InspectionFrontSchema = z.object({
   /** "YYYY-MM-DD" */
   date: IsoDate,
   photoId: IdSchema.optional(),
+  /** Spot checks only: what was looked at, in a line ("Cable routing behind the cabinet"). */
+  about: z.string().max(MAX_SPOT_CHECK_ABOUT).optional(),
 });
 export type InspectionFront = z.infer<typeof InspectionFrontSchema>;
 
@@ -438,16 +443,34 @@ export const InspectionStateSchema = z.enum(['not_started', 'in_progress', 'fina
 export type InspectionState = z.infer<typeof InspectionStateSchema>;
 
 /**
- * What was done: a final inspection before delivery, or a quality check along the build. It is
- * the kind of the template it was made from. Inspections stored before quality checks could be
- * done have none: they are final inspections.
+ * What was done: a final inspection before delivery, a quality check along the build, or a spot
+ * check: an inspection made on the fly on a machine, with no checklist, only what was found. The
+ * first two are the kind of the template they were made from. Inspections stored before quality
+ * checks could be done have none: they are final inspections.
  */
-export const INSPECTION_KINDS = ['final', 'quality'] as const;
+export const INSPECTION_KINDS = ['final', 'quality', 'spot'] as const;
 export const InspectionKindSchema = z.enum(INSPECTION_KINDS);
 export type InspectionKind = (typeof INSPECTION_KINDS)[number];
 
-/** "FI-2026-0042" for a final inspection, "QC-2026-0007" for a quality check. */
-export const INSPECTION_NUMBER_PATTERN = /^(FI|QC)-\d{4}-\d{4,}$/;
+/**
+ * The kinds that follow a checklist, made from a template: what the lists of inspections and of
+ * quality checks, the start pages and Insights are about. A spot check is none of them.
+ */
+export const CHECKLIST_KINDS = ['final', 'quality'] as const;
+export const ChecklistKindSchema = z.enum(CHECKLIST_KINDS);
+export type ChecklistKind = (typeof CHECKLIST_KINDS)[number];
+
+/**
+ * What a spot check has in place of a template: it is copied from none. No template can have
+ * this id (theirs are 16 random characters).
+ */
+export const SPOT_CHECK_TEMPLATE_ID = 'spotcheck';
+
+/**
+ * "FI-2026-0042" for a final inspection, "QC-2026-0007" for a quality check, "SC-2026-0003" for
+ * a spot check.
+ */
+export const INSPECTION_NUMBER_PATTERN = /^(FI|QC|SC)-\d{4}-\d{4,}$/;
 
 /**
  * A started inspection's number, or '' for a machine's check that is not started yet: numbers are
@@ -506,8 +529,9 @@ export const InspectionSchema = z.object({
 export type Inspection = z.infer<typeof InspectionSchema>;
 
 /**
- * `config/inspection-counter.json` (final inspections) and `config/quality-check-counter.json`
- * (quality checks) — the last number given out this year.
+ * `config/inspection-counter.json` (final inspections), `config/quality-check-counter.json`
+ * (quality checks) and `config/spot-check-counter.json` (spot checks) — the last number given
+ * out this year.
  */
 export const InspectionCounterSchema = z.object({
   year: z.number().int(),
@@ -526,8 +550,9 @@ export type InspectionCounter = z.infer<typeof InspectionCounterSchema>;
  */
 export const DeviationRowSchema = z.object({
   /**
-   * A final inspection's deviation or a quality check's. Rows written before quality checks could
-   * be done have none: they are final inspections'. Insights counts the two kinds apart.
+   * A final inspection's deviation, a quality check's or a spot check's. Rows written before
+   * quality checks could be done have none: they are final inspections'. Insights counts final
+   * inspections and quality checks apart, and spot checks not at all.
    */
   kind: InspectionKindSchema.default('final'),
   inspectionId: IdSchema,

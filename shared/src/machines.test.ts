@@ -28,6 +28,19 @@ describe('machine status', () => {
     expect(machineStatusText(progress)).toBe('No checks yet');
   });
 
+  it('counts no spot check among the checks, only what it found among the deviations', () => {
+    const spot = { kind: 'spot' as const, state: 'in_progress' as const };
+    const alone = machineProgress([spot], { open: 2, closed: 0 });
+    expect(alone.quality.total + alone.final.total).toBe(0);
+    expect(machineStage(alone)).toBe('no_checks');
+    const done = [...checks(['quality', 'finalised'], ['final', 'finalised']), spot];
+    expect(machineStage(machineProgress(done, NONE))).toBe('done');
+    // An open finding keeps a finished machine from reading Done.
+    const open = machineProgress(done, { open: 1, closed: 3 });
+    expect(machineStage(open)).toBe('open_deviations');
+    expect(open.quality).toEqual({ total: 1, started: 1, finalised: 1 });
+  });
+
   it('is in build while quality checks are not all finalised', () => {
     const progress = machineProgress(
       checks(
@@ -206,6 +219,24 @@ describe('compareMachineChecks', () => {
       '5',
       '2',
       '1',
+    ]);
+  });
+
+  it('puts spot checks last, the newest number first', () => {
+    const spot = { kind: 'spot' as const, templateId: 'spotcheck', templateName: 'Spot check' };
+    const list = [
+      { id: 's1', ...spot, number: 'SC-2026-0002' },
+      { id: 'f', kind: 'final' as const, templateId: 'F', templateName: 'Final inspection' },
+      { id: 's2', ...spot, number: 'SC-2026-0010' },
+      { id: 'q', kind: 'quality' as const, templateId: 'Q1', templateName: 'Quality check – A' },
+      { id: 's3', ...spot, number: 'SC-2025-0044' },
+    ];
+    expect(list.sort(compareMachineChecks(['Q1'])).map((check) => check.id)).toEqual([
+      'q',
+      'f',
+      's2',
+      's1',
+      's3',
     ]);
   });
 

@@ -143,6 +143,7 @@ describe('a machine’s checks', () => {
     expect(
       checkTitle(check({ kind: 'final', templateName: 'Final inspection – RigiMill MG' })),
     ).toBe('Final inspection');
+    expect(checkTitle(check({ kind: 'spot', templateName: 'Spot check' }))).toBe('Spot check');
     expect(checkStateText(check({}))).toBe('Not started');
     expect(checkStateText(check({ state: 'in_progress', filled: 4 }))).toBe(
       'In progress · 4 / 12 rows',

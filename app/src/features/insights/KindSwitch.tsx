@@ -1,8 +1,8 @@
-import type { InspectionKind } from '@modig/shared';
+import type { ChecklistKind } from '@modig/shared';
 import clsx from 'clsx';
 import { ClipboardCheck, ShieldCheck, type LucideIcon } from 'lucide-react';
 
-const KINDS: { kind: InspectionKind; label: string; icon: LucideIcon }[] = [
+const KINDS: { kind: ChecklistKind; label: string; icon: LucideIcon }[] = [
   { kind: 'final', label: 'Final inspections', icon: ClipboardCheck },
   { kind: 'quality', label: 'Quality checks', icon: ShieldCheck },
 ];
@@ -16,8 +16,8 @@ export function KindSwitch({
   kind,
   onChange,
 }: {
-  kind: InspectionKind;
-  onChange: (kind: InspectionKind) => void;
+  kind: ChecklistKind;
+  onChange: (kind: ChecklistKind) => void;
 }) {
   return (
     <div

@@ -177,7 +177,10 @@ function GroupTable({
 }
 
 function Row({ row }: { row: LogPrintRow }) {
-  const where = [row.check, row.ref ? row.sectionTitle : extraFindingPlace(row.sectionTitle)]
+  const where = [
+    row.check,
+    row.place ?? (row.ref ? row.sectionTitle : extraFindingPlace(row.sectionTitle)),
+  ]
     .filter(Boolean)
     .join(' · ');
   return (

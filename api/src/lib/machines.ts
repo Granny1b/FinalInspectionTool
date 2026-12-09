@@ -291,7 +291,7 @@ export async function deviationCounts(
 
 /**
  * A machine's checks for its page, in the order they are done (its model's quality check order,
- * then the final inspection): each with the template's latest revision (an update is available
+ * then the final inspection, then its spot checks, newest first): each with the template's latest revision (an update is available
  * when it is newer), what the machine changed in its copy since the revision it is based on, and
  * its deviations, open and closed.
  */
@@ -315,7 +315,8 @@ export async function machineChecks(
       return {
         ...check,
         latestRevision: latest,
-        changes: await changesOf(check, context),
+        // A spot check is copied from nothing: there is nothing it could have changed.
+        changes: check.kind === 'spot' ? null : await changesOf(check, context),
         deviations: counts.get(check.id) ?? { open: 0, closed: 0 },
       };
     }),

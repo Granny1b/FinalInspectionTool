@@ -1,8 +1,9 @@
 /**
  * The deviations table (brief §4), the KPI source: one row per deviation of every inspection,
- * final inspections and quality checks alike, denormalised so KPI queries need no joins. Each
- * row says which kind it is (`kind`; rows written before quality checks could be done have none
- * and are final), so Insights counts the two apart. Each row also carries the deviation's number
+ * final inspections, quality checks and spot checks alike, denormalised so KPI queries need no
+ * joins. Each row says which kind it is (`kind`; rows written before quality checks could be done
+ * have none and are final), so Insights counts final inspections and quality checks apart (and
+ * spot checks' findings, which are no measure of a checklist, not at all). Each row also carries the deviation's number
  * (D-03) and its follow-up (open or closed, the action, when and by whom) for the deviation log.
  * An inspection's rows are rewritten from its blob and its follow-ups' blob on every write
  * (`syncDeviations`), so the table always converges to what those two say.
@@ -64,6 +65,7 @@ export const QUALITY_DEVIATION_COLUMNS = DEVIATION_COLUMNS.flatMap((column) =>
 export const CSV_COLUMNS: Record<InspectionKind, readonly (keyof DeviationRow)[]> = {
   final: DEVIATION_COLUMNS,
   quality: QUALITY_DEVIATION_COLUMNS,
+  spot: DEVIATION_COLUMNS,
 };
 
 /**

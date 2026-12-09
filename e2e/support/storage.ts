@@ -306,6 +306,30 @@ export async function deleteInspectionsOf(templateIds: readonly string[]): Promi
   await Promise.all(ids.map((id) => deleteInspection(id)));
 }
 
+/**
+ * Deletes the spot checks made on these machines (a spot check has no template of its own to be
+ * found by), as deleteInspection does.
+ */
+export async function deleteSpotChecksOf(machineIds: readonly string[]): Promise<void> {
+  const ids: string[] = [];
+  for await (const blob of inspections.listBlobsFlat()) {
+    const content = await inspections
+      .getBlobClient(blob.name)
+      .downloadToBuffer()
+      .catch(() => null);
+    if (!content) continue;
+    let parsed;
+    try {
+      parsed = InspectionSchema.safeParse(JSON.parse(content.toString('utf8')));
+    } catch {
+      continue; // not JSON: no inspection
+    }
+    if (!parsed.success || parsed.data.kind !== 'spot') continue;
+    if (machineIds.includes(parsed.data.machineRef ?? '')) ids.push(parsed.data.id);
+  }
+  await Promise.all(ids.map((id) => deleteInspection(id)));
+}
+
 /** An inspection's follow-ups blob, or null when none was written (or it was deleted). */
 export async function storedFollowUps(inspectionId: string): Promise<unknown> {
   const blob = followUps.getBlobClient(blobNames.followUps(inspectionId));

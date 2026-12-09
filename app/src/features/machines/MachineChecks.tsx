@@ -1,4 +1,4 @@
-import type { InspectionKind, MachineCheck } from '@modig/shared';
+import { hasChecklist, type ChecklistKind, type MachineCheck } from '@modig/shared';
 import clsx from 'clsx';
 import {
   ArrowUpCircle,
@@ -19,8 +19,11 @@ import { inspectionHref } from '../inspections/listFilter';
 import { StateBadge } from '../inspections/StateBadge';
 import { basedOnText, checklistHref, checkTitle, updateAvailable, updateText } from './model';
 
+/** A final inspection or a quality check of a machine: one that follows a checklist. */
+type ChecklistCheck = MachineCheck & { kind: ChecklistKind };
+
 type Props = {
-  checks: readonly MachineCheck[];
+  checks: readonly ChecklistCheck[];
   /** Admins edit a check's checklist, update it, and remove or delete it. */
   isAdmin: boolean;
   /** The check being started, if any. */
@@ -74,7 +77,7 @@ export const CheckCards = memo(function CheckCards({
 });
 
 type CardProps = Omit<Props, 'checks' | 'starting' | 'manage' | 'nextId'> & {
-  check: MachineCheck;
+  check: ChecklistCheck;
   /** A quality check's place in the order they are done (1, 2…); null for the final inspection. */
   position: number | null;
   starting: boolean;
@@ -236,7 +239,8 @@ function Progress({ filled, total }: { filled: number; total: number }) {
 }
 
 type SectionProps = Omit<Props, 'checks'> & {
-  kind: InspectionKind;
+  kind: ChecklistKind;
+  /** Every check of the machine: the section shows those of its kind. */
   checks: readonly MachineCheck[];
   /** What to say without any. */
   empty: string;
@@ -249,7 +253,7 @@ type SectionProps = Omit<Props, 'checks'> & {
 /** "Quality checks (5)" over their cards; "Final inspection" over its card. */
 export function CheckSection({ kind, checks, empty, id, action, ...props }: SectionProps) {
   const titleId = useId();
-  const ofKind = checks.filter((check) => check.kind === kind);
+  const ofKind = checks.filter(hasChecklist).filter((check) => check.kind === kind);
   return (
     <section id={id} aria-labelledby={titleId} className="scroll-mt-24">
       <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-2">

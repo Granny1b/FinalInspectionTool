@@ -31,6 +31,11 @@ export function qualityCheckPrintHref(
   return `${printPath('quality', id)}?${query.toString()}`;
 }
 
+/** `/spot-checks/:id/print`; `autoprint` opens the print dialog once it has loaded. */
+export function spotCheckPrintHref(id: string, autoprint = false): string {
+  return `${printPath('spot', id)}${autoprint ? '?autoprint=1' : ''}`;
+}
+
 /** Each kind's print address, without a query: where the other kind's address sends it. */
 export function printPath(kind: InspectionKind, id: string): string {
   return `${LIST_PATHS[kind]}/${encodeURIComponent(id)}/print`;

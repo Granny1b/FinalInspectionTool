@@ -7,6 +7,7 @@ import {
   inspectionProgress,
   validateForFinalise,
   type AnnotatedImage,
+  type ChecklistKind,
   type FinaliseIssue,
   type FollowUpRequest,
   type Inspection,
@@ -157,8 +158,11 @@ export function InspectionEditor({
   initialDeviation,
 }: Props) {
   const { inspection } = loaded;
-  const { id, kind, number, templateSnapshot, templateRevision } = inspection;
-  const quality = kind === 'quality';
+  const { id, number, templateSnapshot, templateRevision } = inspection;
+  // A spot check has a page of its own (InspectionPage sends it there): this one fills in a
+  // checklist.
+  const quality = inspection.kind === 'quality';
+  const kind: ChecklistKind = quality ? 'quality' : 'final';
   /** "inspection", "quality check" */
   const noun = INSPECTION_NOUNS[kind];
   // The frozen checklist keeps its identity for the page's lifetime, so the sheet's memoised

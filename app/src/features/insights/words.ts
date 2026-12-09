@@ -3,10 +3,10 @@
  * machines. The numbers are worked out the same way for both; only the words differ, on the page
  * and on paper alike.
  */
-import type { InspectionKind } from '@modig/shared';
+import type { ChecklistKind } from '@modig/shared';
 
 export type InsightsWords = {
-  kind: InspectionKind;
+  kind: ChecklistKind;
   /** In a sentence: "inspection", "quality check". */
   one: string;
   many: string;
@@ -26,7 +26,7 @@ export type InsightsWords = {
   csvTitle: string;
 };
 
-export const INSIGHTS_WORDS: Record<InspectionKind, InsightsWords> = {
+export const INSIGHTS_WORDS: Record<ChecklistKind, InsightsWords> = {
   final: {
     kind: 'final',
     one: 'inspection',

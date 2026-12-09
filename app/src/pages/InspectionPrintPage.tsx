@@ -16,6 +16,7 @@ import { defaultDeviationsPerPage, inspectionPrint } from '../features/print/mod
 import { PrintLoadError, PrintLoading, PrintMessage } from '../features/print/PrintStates';
 import { PrintView } from '../features/print/PrintView';
 import { qualityCheckPrintout } from '../features/print/quality/model';
+import { spotCheckPrint } from '../features/print/spot/model';
 import { usePrintImages } from '../features/print/usePrintImages';
 import { isMissing } from '../lib/api';
 import { personName, usePeopleDirectory } from '../lib/usePeople';
@@ -33,7 +34,10 @@ const NO_PEOPLE: PeopleDirectory = [];
  *
  * /quality-checks/:id/print?mode=report|deviations[&deviationsPerPage=2|4][&autoprint=1] — a
  * quality check's entire report (the default) or only its deviations, cards as for a report.
- * Each address sends the other kind to its own, with the same query.
+ *
+ * /spot-checks/:id/print[?deviationsPerPage=2|4][&autoprint=1] — a spot check's findings, cards
+ * as for a report.
+ * Each address sends the other kinds to their own, with the same query.
  */
 export function InspectionPrintPage({ kind }: { kind: InspectionKind }) {
   const { id = '' } = useParams();
@@ -60,11 +64,14 @@ export function InspectionPrintPage({ kind }: { kind: InspectionKind }) {
   // the emails.
   if (!inspection || people.isPending) return <PrintLoading />;
   const directory = people.data ?? NO_PEOPLE;
-  return inspection.kind === 'quality' ? (
-    <QualityCheckPrint inspection={inspection} directory={directory} />
-  ) : (
-    <FinalInspectionPrint inspection={inspection} directory={directory} />
-  );
+  switch (inspection.kind) {
+    case 'quality':
+      return <QualityCheckPrint inspection={inspection} directory={directory} />;
+    case 'spot':
+      return <SpotCheckPrint inspection={inspection} directory={directory} />;
+    case 'final':
+      return <FinalInspectionPrint inspection={inspection} directory={directory} />;
+  }
 }
 
 type PrintProps = { inspection: Inspection; directory: PeopleDirectory };
@@ -166,6 +173,47 @@ function QualityCheckPrint({ inspection, directory }: PrintProps) {
       revision={model.revisionLabel}
       back={{ to: inspectionHref('quality', inspection.id), label: 'Back to the quality check' }}
       qualityMode={{ value: mode, onChange: (value) => setParam('mode', value) }}
+      deviationsPerPage={{
+        value: perPage,
+        onChange: (value) => setParam('deviationsPerPage', String(value)),
+      }}
+      autoprint={params.get('autoprint') === '1'}
+      onAutoprinted={dropAutoprint}
+    />
+  );
+}
+
+/** A spot check's findings, as cards with their photos: printed or saved as PDF. */
+function SpotCheckPrint({ inspection, directory }: PrintProps) {
+  const settings = useSettings();
+  const { params, setParam, dropAutoprint } = useAddressChoices();
+  // Closed findings print how they were closed. Waited for, so the cards are laid out once, but
+  // not needed: if they can't be read, every card has its lines to fill in.
+  const followUps = useFollowUps(inspection.id);
+
+  const model = useMemo(
+    () =>
+      settings.data && !followUps.isPending
+        ? spotCheckPrint(inspection, {
+            companyName: settings.data.companyName,
+            modelLabel: modelName(settings.data.machineModels, inspection.front.modelCode),
+            personName: (email) => personName(directory, email),
+            followUps: followUps.data?.followUps,
+          })
+        : null,
+    [inspection, settings.data, directory, followUps.isPending, followUps.data],
+  );
+  const images = usePrintImages(model, settings.data?.logoImageId, { appendix: false });
+  if (!model || images.loading) return <PrintLoading />;
+
+  const perPage =
+    parseDeviationsPerPage(params.get('deviationsPerPage')) ?? defaultDeviationsPerPage(model);
+  return (
+    <PrintView
+      model={model}
+      images={images}
+      subject={model.subject}
+      back={{ to: inspectionHref('spot', inspection.id), label: 'Back to the spot check' }}
       deviationsPerPage={{
         value: perPage,
         onChange: (value) => setParam('deviationsPerPage', String(value)),

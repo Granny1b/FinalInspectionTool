@@ -45,6 +45,7 @@ export function parseLogLayout(value: string | null): LogPrintLayout | null {
 export const LOG_PRINT_TITLES: Record<InspectionKind, string> = {
   final: 'Final inspection deviations',
   quality: 'Quality check deviations',
+  spot: 'Spot check deviations',
 };
 
 export type LogPrintRow = {
@@ -57,8 +58,16 @@ export type LogPrintRow = {
   text: string;
   /** The row's section; '' for one not on the checklist. */
   sectionTitle: string;
-  /** "Pre start up": the quality check it was found in ('' for a final inspection's). */
+  /**
+   * "Pre start up": the quality check it was found in ('' for a final inspection's and a spot
+   * check's).
+   */
   check: string;
+  /**
+   * What it says where it was found, in place of its section (or "Extra finding"): '' for a spot
+   * check's finding, which belongs to no checklist.
+   */
+  place?: string;
   comment: string;
   resp: string;
   category: string;
@@ -228,7 +237,8 @@ function printRow(entry: DeviationLogEntry): LogPrintRow {
     ref: entry.itemId ? entry.displayRef : null,
     text: entry.checkpointText.trim(),
     sectionTitle: entry.sectionTitle.trim(),
-    check: qualityCheckShortName(entry.checkName),
+    check: entry.kind === 'spot' ? '' : qualityCheckShortName(entry.checkName),
+    ...(entry.kind === 'spot' && { place: '' }),
     comment: entry.comment.trim(),
     resp: entry.resp.trim(),
     category: entry.category.trim(),
@@ -254,6 +264,7 @@ function logCard(
     number: row.id,
     ref: row.ref,
     sectionTitle: row.sectionTitle,
+    ...(row.place !== undefined && { place: row.place }),
     text: row.text,
     comment: row.comment,
     severity: row.severity,

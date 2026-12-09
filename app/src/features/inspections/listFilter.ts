@@ -5,18 +5,23 @@
  */
 import {
   InspectionStateSchema,
+  type ChecklistKind,
   type InspectionKind,
   type InspectionState,
   type InspectionSummary,
 } from '@modig/shared';
 
-/** Each kind's list: final inspections, and the quality checks done on machines. */
+/**
+ * Each kind's list: final inspections, and the quality checks done on machines. Spot checks have
+ * no list of their own (they are on their machine's page and in the deviation log), only pages.
+ */
 export const LIST_PATHS: Record<InspectionKind, string> = {
   final: '/inspections',
   quality: '/quality-checks',
+  spot: '/spot-checks',
 };
 
-/** One inspection's page, or one quality check's. */
+/** One inspection's page, one quality check's or one spot check's. */
 export function inspectionHref(kind: InspectionKind, id: string): string {
   return `${LIST_PATHS[kind]}/${id}`;
 }
@@ -60,7 +65,7 @@ export function filterToParams({
 }
 
 /** Each list remembers its own search. */
-const LIST_SEARCH_KEYS: Record<InspectionKind, string> = {
+const LIST_SEARCH_KEYS: Record<ChecklistKind, string> = {
   final: 'inspections.listSearch',
   quality: 'qualityChecks.listSearch',
 };
@@ -69,7 +74,7 @@ const LIST_SEARCH_KEYS: Record<InspectionKind, string> = {
  * Remembers the list's search and filters for this tab (`filterToParams(…).toString()`), so the
  * pages' own links back to the list return to them, as the browser's Back does.
  */
-export function rememberListSearch(search: string, kind: InspectionKind = 'final'): void {
+export function rememberListSearch(search: string, kind: ChecklistKind = 'final'): void {
   try {
     sessionStorage.setItem(LIST_SEARCH_KEYS[kind], search);
   } catch {
@@ -81,7 +86,7 @@ export function rememberListSearch(search: string, kind: InspectionKind = 'final
  * The list as last shown in this tab: `/inspections` (or `/quality-checks`), with its search and
  * filters if any.
  */
-export function inspectionsListHref(kind: InspectionKind = 'final'): string {
+export function inspectionsListHref(kind: ChecklistKind = 'final'): string {
   let search: string | null = null;
   try {
     search = sessionStorage.getItem(LIST_SEARCH_KEYS[kind]);

@@ -110,6 +110,16 @@ export const router = createBrowserRouter([
           return { element: <ChecklistEditPage kind="quality" /> };
         },
       },
+      // A spot check: an inspection made on the fly on a machine, started on the machine's page.
+      // They have no list of their own: the address without an id opens what they found.
+      { path: 'spot-checks', element: <Navigate to="/deviations/spot" replace /> },
+      {
+        path: 'spot-checks/:id',
+        lazy: async () => {
+          const { SpotCheckPage } = await import('./pages/SpotCheckPage');
+          return { element: <SpotCheckPage /> };
+        },
+      },
       // The Deviations page, for everyone: a tab to each kind of check, each with an address of its
       // own; the menu's entry opens the one that was open last. Keyed, so switching starts afresh.
       {
@@ -131,6 +141,13 @@ export const router = createBrowserRouter([
         lazy: async () => {
           const { DeviationLogPage } = await import('./pages/DeviationLogPage');
           return { element: <DeviationLogPage key="quality" kind="quality" /> };
+        },
+      },
+      {
+        path: 'deviations/spot',
+        lazy: async () => {
+          const { DeviationLogPage } = await import('./pages/DeviationLogPage');
+          return { element: <DeviationLogPage key="spot" kind="spot" /> };
         },
       },
       {
@@ -325,6 +342,14 @@ export const router = createBrowserRouter([
           return { element: <InspectionPrintPage kind="quality" /> };
         },
       },
+      // A spot check's findings, with their photos.
+      {
+        path: 'spot-checks/:id/print',
+        lazy: async () => {
+          const { InspectionPrintPage } = await import('./pages/InspectionPrintPage');
+          return { element: <InspectionPrintPage kind="spot" /> };
+        },
+      },
       {
         path: 'templates/:id/print',
         lazy: async () => {
@@ -345,6 +370,13 @@ export const router = createBrowserRouter([
         lazy: async () => {
           const { DeviationLogPrintPage } = await import('./pages/DeviationLogPrintPage');
           return { element: <DeviationLogPrintPage key="quality" kind="quality" /> };
+        },
+      },
+      {
+        path: 'deviations/spot/print',
+        lazy: async () => {
+          const { DeviationLogPrintPage } = await import('./pages/DeviationLogPrintPage');
+          return { element: <DeviationLogPrintPage key="spot" kind="spot" /> };
         },
       },
       // The Insights report, admins only like Insights.

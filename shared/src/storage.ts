@@ -64,6 +64,8 @@ export const blobNames = {
   inspectionCounter: 'inspection-counter.json',
   /** The quality checks' own series, QC-YYYY-NNNN, counted like the inspections'. */
   qualityCheckCounter: 'quality-check-counter.json',
+  /** The spot checks' series, SC-YYYY-NNNN. */
+  spotCheckCounter: 'spot-check-counter.json',
   /** In `follow-ups/`: whether each of the inspection's deviations is open or closed, and how. */
   followUps: (inspectionId: string) => `${inspectionId}.json`,
   /** In `machines/`. */

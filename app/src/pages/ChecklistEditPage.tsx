@@ -7,7 +7,7 @@ import {
   resultIdsOf,
   sameTemplateContent,
   validateForPublish,
-  type InspectionKind,
+  type ChecklistKind,
   type PublishIssue,
   type Section,
 } from '@modig/shared';
@@ -49,7 +49,7 @@ import { useScrollPaddingBelow } from '../lib/useScrollPaddingBelow';
  * pictures) and autosaved to the check, for this machine only. The check's page saves before
  * leaving for here and loads afresh after, so the two never save over each other.
  */
-export function ChecklistEditPage({ kind }: { kind: InspectionKind }) {
+export function ChecklistEditPage({ kind }: { kind: ChecklistKind }) {
   const { id = '' } = useParams();
   const isAdmin = hasRole(useCurrentUser().roles, 'admin');
   const query = useInspection(id);
@@ -72,6 +72,8 @@ export function ChecklistEditPage({ kind }: { kind: InspectionKind }) {
   }
   if (query.data) {
     const { inspection } = query.data;
+    // A spot check has no checklist to edit: its own page.
+    if (inspection.kind === 'spot') return <Navigate to={inspectionHref('spot', id)} replace />;
     if (inspection.kind !== kind) {
       return <Navigate to={checklistHref(inspection.kind, id)} replace />;
     }
@@ -103,6 +105,7 @@ export function ChecklistEditPage({ kind }: { kind: InspectionKind }) {
     return (
       <ChecklistEditor
         key={`${id}:${opened}`}
+        kind={kind}
         loaded={query.data}
         onReload={async () => {
           const result = await query.refetch();
@@ -128,14 +131,17 @@ export function ChecklistEditPage({ kind }: { kind: InspectionKind }) {
 const NO_ISSUES: PublishIssue[] = [];
 
 function ChecklistEditor({
+  kind,
   loaded,
   onReload,
 }: {
+  /** The check's kind (the page sends any other away). */
+  kind: ChecklistKind;
   loaded: LoadedInspection;
   onReload: () => Promise<boolean>;
 }) {
   const { inspection } = loaded;
-  const { id, kind } = inspection;
+  const { id } = inspection;
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [sections, setSections] = useState<Section[]>(inspection.templateSnapshot.sections);
@@ -281,7 +287,7 @@ function ChecklistEditor({
 }
 
 /** What a checklist needs, as when publishing a template: every row its text, each section a title. */
-function checklistIssues(sections: Section[], kind: InspectionKind): PublishIssue[] {
+function checklistIssues(sections: Section[], kind: ChecklistKind): PublishIssue[] {
   // Only the rows and sections: the name and front page are the template's.
   return validateForPublish({ name: 'x', sections, kind }).filter(
     (issue) => issue.target.kind !== 'template',

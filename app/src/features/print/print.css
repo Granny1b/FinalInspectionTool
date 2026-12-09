@@ -585,6 +585,8 @@
 .paper-card-comment {
   margin-top: 1mm;
   overflow-wrap: anywhere;
+  /* A spot check's description is written over several lines: they stay lines. */
+  white-space: pre-line;
 }
 
 /* Label and value on one baseline, the values of Category and Responsible lined up one above the

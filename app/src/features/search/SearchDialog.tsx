@@ -12,6 +12,7 @@ import {
   ListOrdered,
   LoaderCircle,
   Package,
+  ScanSearch,
   Search,
   Wrench,
   type LucideIcon,
@@ -49,6 +50,7 @@ const RECENT_ICONS: Record<RecentKind, LucideIcon> = {
   instruction: Wrench,
   final: ClipboardCheck,
   quality: ClipboardCheck,
+  spot: ScanSearch,
   template: LayoutTemplate,
 };
 
@@ -81,6 +83,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
   const machines = useMachines();
   const finals = useInspections('final');
   const quality = useInspections('quality');
+  const spot = useInspections('spot');
   const templates = useTemplates();
   const settings = useSettings();
   // The published instructions, to look inside them. A revision never changes, so each is
@@ -129,7 +132,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     }
     return buildHits({
       machines: machines.data ?? [],
-      inspections: [...(finals.data ?? []), ...(quality.data ?? [])],
+      inspections: [...(finals.data ?? []), ...(quality.data ?? []), ...(spot.data ?? [])],
       templates: templates.data ?? [],
       instructions,
       models: settings.data?.machineModels,
@@ -140,6 +143,7 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
     machines.data,
     finals.data,
     quality.data,
+    spot.data,
     templates.data,
     instructions,
     settings.data,
