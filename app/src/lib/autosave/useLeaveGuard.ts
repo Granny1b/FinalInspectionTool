@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useBlocker } from 'react-router';
+import { useBlocker, type Blocker } from 'react-router';
 
 /** Why leaving asks first: an open editor's changes, or a save that failed. */
 export type LeaveQuestion = 'editor' | 'unsaved';
@@ -19,6 +19,14 @@ export function useLeaveGuard(dirty: boolean, flush: () => Promise<boolean>, edi
   const [discarding, setDiscarding] = useState(false);
   const blocked = blocker.state === 'blocked';
   const keepsEditor = editorDirty && !discarding;
+  // The router tells React about a block at low priority, so Cancel and then Back at once can
+  // reach React as one change: blocked before, blocked after. Counting the blocks keeps the two
+  // questions apart.
+  const [asked, setAsked] = useState<{ blocker: Blocker | null; count: number }>({
+    blocker: null,
+    count: 0,
+  });
+  if (blocked && asked.blocker !== blocker) setAsked({ blocker, count: asked.count + 1 });
 
   useEffect(() => {
     if (!dirty && !editorDirty) return;
@@ -51,6 +59,11 @@ export function useLeaveGuard(dirty: boolean, flush: () => Promise<boolean>, edi
   return {
     /** The "leave without saving?" question to show, if any. */
     question,
+    /**
+     * Which stopped navigation the question is about. Key the dialog on it: an answered dialog
+     * has closed itself, and only a new one opens for the next question.
+     */
+    asked: asked.count,
     leave: () => {
       // Past the editor, leaving saves the document as any link does (and asks if that fails).
       if (question === 'editor') return setDiscarding(true);

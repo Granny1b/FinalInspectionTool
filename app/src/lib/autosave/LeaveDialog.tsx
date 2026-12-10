@@ -16,6 +16,7 @@ export function LeaveDialog({ guard, conflict, noun }: LeaveProps) {
   if (!guard.question) return null;
   return (
     <ConfirmDialog
+      key={guard.asked}
       title="Leave without saving?"
       message={
         guard.question === 'editor'

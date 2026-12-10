@@ -4834,3 +4834,23 @@ prototype first, then kept.
   labels; hidden on a narrow sheet, where the title needs the room.
 - **Duplicate and delete stay on hover and focus** (the ⋯ menu on touch): they are rare, and
   ninety rows of them would be noise.
+
+## Back straight after Cancel asks again (2026-12-10)
+
+Pressing Back in an editor with unsaved changes asks "Leave without saving?". After **Cancel**, a
+second Back within a moment was stopped as it should be, but no question came up: the page sat
+there, the next Back seemingly doing nothing. Found through the guide browser test, which failed
+about one run in three.
+
+- **Why.** The router hands a stopped navigation to React at low priority. Cancel (the block is
+  lifted) and Back (a new block) could so arrive as one change, blocked before and blocked after,
+  and the dialog, which opens when it is mounted and had closed itself on Cancel, was never
+  mounted anew.
+- **Each stopped navigation is its own question.** The leave guard counts the blocks it is given
+  (`asked`) and the dialog is keyed on the count, so a new block always mounts, and so opens, a
+  new dialog. The same for the settings page, which has its own wording of the question.
+- **`ConfirmDialog` is unchanged.** Making it stay open for as long as it is mounted would cover
+  this too, but changes when the dialog disappears in the twenty-odd other places it is used
+  (several keep it mounted while the confirmed action runs).
+- **The test presses Back at once after Cancel** instead of waiting two frames first. That fails
+  every time without the fix, where the old wait only made the failure rarer.

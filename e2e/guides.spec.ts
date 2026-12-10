@@ -527,9 +527,16 @@ test('leaving the template editor while the guide editor has changes asks first'
   await expect(leave).toBeHidden();
   await expect(description).toHaveValue('Rails clean, no chips.');
 
-  // Leave: back on the machine template's Final inspection tab, without the guide.
-  await nextFrames(page);
+  // Back again straight after Cancel, before the page has caught up with the answer: it asks
+  // again all the same.
   await page.goBack();
+  await expect(leave).toBeVisible();
+  await leave.getByRole('button', { name: 'Cancel' }).click();
+  await expect(leave).toBeHidden();
+  await page.goBack();
+  await expect(leave).toBeVisible();
+
+  // Leave: back on the machine template's Final inspection tab, without the guide.
   await leave.getByRole('button', { name: 'Leave' }).click();
   await expect(page).toHaveURL(new RegExp(`/templates/${template.id}/final-inspection$`));
   expect(

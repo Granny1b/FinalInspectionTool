@@ -300,6 +300,7 @@ export function SettingsForm({ loaded, onReload }: Props) {
       {reload.dialog}
       {leaveGuard.question && (
         <ConfirmDialog
+          key={leaveGuard.asked}
           title="Leave without saving?"
           message="Your changes to the settings aren’t saved. They are lost if you leave now."
           confirmLabel="Leave"
