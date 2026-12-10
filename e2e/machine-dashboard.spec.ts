@@ -224,6 +224,13 @@ test('the dashboard shows how far each machine has come, and a row opens the mac
   await expect(next.getByRole('button', { name: 'Close' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(opened).toBeVisible();
+  // The same from a link further down, which goes with its machine: the keys keep working.
+  await instructions.getByRole('link', { name: instruction }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(next).toContainText('2 of 2');
+  await expect(next.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(opened).toBeVisible();
 
   // Escape closes it: the list is where it was, filters and order kept.
   await page.keyboard.press('Escape');
