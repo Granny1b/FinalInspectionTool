@@ -32,8 +32,11 @@ export type TemplateDocumentProps = {
 };
 
 /**
- * The checklist as one sheet that looks like the printed document (brief §5.2), edited in place.
- * A row's guide opens from its guide icon: in the guide editor when editable, else in the viewer.
+ * The checklist as one sheet, edited in place (brief §5.2). A final inspection's is a list of its
+ * checkpoints with each row's guide at the end of its line (its pictures small, or an offer to add
+ * some): what a template holds. The comment, status and responsible an inspector fills in are
+ * not drawn; the print preview shows the paper. A row's guide opens from there: in the guide
+ * editor when editable, else in the viewer.
  *
  * DOM hooks for the page: each section root has `id="section-{sectionId}"` and (when editable)
  * its title input `data-section-title={sectionId}`; each row root has `id="row-{itemId}"` and its

@@ -2,12 +2,12 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { rowLetter, rowRef, type Item } from '@modig/shared';
 import clsx from 'clsx';
-import { Copy, Images, Trash2 } from 'lucide-react';
+import { Copy, Info, Trash2 } from 'lucide-react';
 import { memo, useId, type KeyboardEvent } from 'react';
 import { ActionMenu } from '../../../components/ActionMenu';
 import { rowDndId, type DragData } from './dnd';
 import { GRID, ISSUE_OUTLINE, REF_CELL, ROW_CONTROLS, ROW_LINE, TEXT_CELL } from './layout';
-import { DragHandle, GuideMark, IconButton, IssueNote, PaperCells } from './parts';
+import { DragHandle, GuidePictures, IconButton, IssueNote } from './parts';
 import { caretAtEdge, swallowHeldBackspace } from './rowKeys';
 import type { DocumentActions } from './useDocumentActions';
 import type { DragKind } from './useDocumentDnd';
@@ -94,7 +94,7 @@ export const EditableRow = memo(function EditableRow({
         {...attributes}
         {...listeners}
         label={`Move row ${ref}`}
-        className={clsx('top-1.5', dragging ? 'opacity-0' : REVEAL)}
+        className={clsx('top-2.5', dragging ? 'opacity-0' : REVEAL)}
       />
       <div
         className={clsx(
@@ -103,14 +103,14 @@ export const EditableRow = memo(function EditableRow({
           issues ? 'bg-inherit' : clsx('bg-surface', !dragging && 'hover:bg-ink-50'),
         )}
       >
-        <span aria-hidden="true" className={clsx(REF_CELL, 'leading-10 text-ink-500')}>
+        <span aria-hidden="true" className={clsx(REF_CELL, 'leading-12 text-ink-500')}>
           {rowLetter(rowIndex)}
         </span>
-        <div className={clsx(TEXT_CELL, 'items-start')}>
+        <div className={TEXT_CELL}>
           {/* An invisible copy of the text sizes the grid cell, so the textarea grows with it. */}
           <div
             data-value={item.text}
-            className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] text-sm leading-6 after:invisible after:col-start-1 after:row-start-1 after:px-2 after:py-2 after:wrap-break-word after:whitespace-pre-wrap after:content-[attr(data-value)_'_']"
+            className="grid min-w-0 grid-cols-[minmax(0,1fr)] text-sm leading-6 after:invisible after:col-start-1 after:row-start-1 after:px-2 after:py-3 after:wrap-break-word after:whitespace-pre-wrap after:content-[attr(data-value)_'_']"
           >
             <textarea
               data-item-text={item.id}
@@ -123,30 +123,39 @@ export const EditableRow = memo(function EditableRow({
               value={item.text}
               onChange={(event) => actions.setText(item.id, event.target.value)}
               onKeyDown={onKeyDown}
-              className="col-start-1 row-start-1 resize-none overflow-hidden rounded-sm bg-transparent px-2 py-2 text-ink-900 placeholder:text-ink-500 focus:bg-surface focus-visible:outline-1 focus-visible:-outline-offset-1"
+              className="col-start-1 row-start-1 resize-none overflow-hidden rounded-sm bg-transparent px-2 py-3 text-ink-900 placeholder:text-ink-500 focus:bg-surface focus-visible:outline-1 focus-visible:-outline-offset-1"
             />
           </div>
-          {item.guide && (
-            <GuideMark
-              guide={item.guide}
-              rowRef={ref}
-              onOpen={() => actions.openGuide(item.id)}
-              inTabOrder={false}
-            />
+          {/* What the guide says, under the checkpoint. A click opens the guide; the keyboard's
+              way in is the guide button at the end of the line. */}
+          {item.guide?.description && (
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => actions.openGuide(item.id)}
+              title="Edit guide"
+              data-row-guide-description=""
+              className="-mt-2 mb-2 flex max-w-full items-start gap-1.5 rounded-sm px-2 text-left text-xs leading-5 text-ink-500 hover:text-brand-700"
+            >
+              <Info size={13} aria-hidden="true" className="mt-[3px] shrink-0" />
+              <span className="line-clamp-1 min-w-0">{item.guide.description}</span>
+            </button>
           )}
         </div>
-        <PaperCells />
-        {/* Inherits the row background so it covers the cell borders it floats over. */}
-        <div
-          className={clsx(ROW_CONTROLS, 'bg-inherit pt-1.5 pr-1', dragging ? 'opacity-0' : REVEAL)}
-        >
-          {/* Mouse and keyboard: the three actions as icons. */}
-          <div className="flex gap-0.5 pointer-coarse:hidden">
-            <IconButton
-              icon={Images}
-              label={`${guideAction} guide, row ${ref}`}
-              onClick={() => actions.openGuide(item.id)}
-            />
+        <div className={clsx(ROW_CONTROLS, 'pt-1 pr-1')}>
+          <GuidePictures
+            guide={item.guide}
+            label={`${guideAction} guide, row ${ref}`}
+            onOpen={() => actions.openGuide(item.id)}
+            editable
+          />
+          {/* Mouse and keyboard: duplicate and delete as icons, shown on the row in use. */}
+          <div
+            className={clsx(
+              'flex h-10 items-center gap-0.5 pointer-coarse:hidden',
+              dragging ? 'opacity-0' : REVEAL,
+            )}
+          >
             <IconButton
               icon={Copy}
               label={`Duplicate row ${ref}`}
@@ -160,15 +169,10 @@ export const EditableRow = memo(function EditableRow({
             />
           </div>
           {/* Touch: one ⋯ menu instead of a row of small icons on every line. */}
-          <div className="hidden pointer-coarse:flex">
+          <div className="hidden h-10 items-center pointer-coarse:flex">
             <ActionMenu
               label={`Row ${ref} actions`}
               items={[
-                {
-                  label: `${guideAction} guide`,
-                  icon: Images,
-                  onSelect: () => actions.openGuide(item.id),
-                },
                 { label: 'Duplicate', icon: Copy, onSelect: () => actions.duplicateRow(item.id) },
                 {
                   label: 'Delete',

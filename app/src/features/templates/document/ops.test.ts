@@ -18,6 +18,7 @@ import {
   renameSection,
   restoreRow,
   restoreSection,
+  guideCountText,
   rowCountText,
   setRowFields,
   setRowGuide,
@@ -392,6 +393,16 @@ describe('focus', () => {
 describe('rowCountText', () => {
   it('says how many rows a folded section has, "No rows" for an empty one', () => {
     expect([0, 1, 2, 90].map(rowCountText)).toEqual(['No rows', '1 row', '2 rows', '90 rows']);
+  });
+});
+
+describe('guideCountText', () => {
+  it('says how many rows have a guide, after the row count, and nothing when none has', () => {
+    const guide = { images: [] };
+    expect(guideCountText([{}, {}])).toBe('');
+    expect(guideCountText([{ guide }, {}])).toBe(' · 1 guide');
+    expect(guideCountText([{ guide }, {}, { guide }])).toBe(' · 2 guides');
+    expect(guideCountText([])).toBe('');
   });
 });
 

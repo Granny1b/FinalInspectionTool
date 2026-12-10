@@ -1,34 +1,27 @@
 /**
- * Column geometry shared by section headers and rows, so everything lines up like the printed
- * table: ref | checkpoint | Comment | Status | Resp.
- *
- * The paper-only columns (Comment, Status, Resp) just hint at the print layout. They appear when
- * the sheet itself is wide enough (a container query, `@min-[52rem]`), so not on tablets; there
- * the third column holds the edit controls instead. On a wide sheet the row controls float over
- * the empty Status/Resp cells, so they never take width from the checkpoint text. Every cell is
- * placed explicitly (column and row 1) because of that overlap.
+ * Column geometry shared by section headers and rows: ref | checkpoint | its guide and controls.
+ * The checklist is edited as a list: what the inspector fills in (comment, status, responsible)
+ * is not part of a template, so it is not drawn here; the print preview shows the paper.
  */
-export const GRID =
-  'grid grid-cols-[2.25rem_minmax(0,1fr)_auto] @min-[52rem]:grid-cols-[2.25rem_minmax(0,1fr)_10rem_4.5rem_4.5rem]';
+export const GRID = 'grid grid-cols-[2.25rem_minmax(0,1fr)_auto]';
 
 /** Ref and checkpoint cells. */
 export const REF_CELL = 'col-start-1 row-start-1 pl-2 text-sm tabular-nums';
-export const TEXT_CELL = 'col-start-2 row-start-1 flex min-w-0';
+export const TEXT_CELL = 'col-start-2 row-start-1 min-w-0';
 
-/** Where row controls go: the third column on narrow sheets, over Status/Resp on wide ones. */
-export const ROW_CONTROLS =
-  'col-start-3 row-start-1 self-start justify-self-end @min-[52rem]:col-span-2 @min-[52rem]:col-start-4';
+/** The row's guide pictures and its controls, at the end of the line. */
+export const ROW_CONTROLS = 'col-start-3 row-start-1 flex items-start gap-1 self-start';
 
 /** The white sheet; its left padding is the gutter the drag handles sit in. */
 export const SHEET =
   'rounded-lg border border-ink-200 bg-surface px-8 py-8 shadow-xs @min-[52rem]:px-12 @min-[52rem]:py-10';
 
-/** Header row of a section; filled light grey like the print (`HEADER_FILL`) unless it has an issue. */
-export const SECTION_HEADER = 'min-h-11 items-center border-y border-ink-300';
+/** Header band of a section; filled light grey (`HEADER_FILL`) unless it has an issue. */
+export const SECTION_HEADER = 'min-h-11 items-center rounded-md border border-ink-200';
 export const HEADER_FILL = 'bg-ink-50';
 
 /** One checklist line. */
-export const ROW_LINE = 'min-h-10 border-b border-ink-200';
+export const ROW_LINE = 'min-h-12 border-b border-ink-200';
 
 /**
  * Publish problem on a section or row (brief §5.2): red outline and tint. Backgrounds are opaque

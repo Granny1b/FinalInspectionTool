@@ -179,7 +179,12 @@ test('an admin writes a guide with pasted and dropped images, marks one up and s
   await expect(
     page.getByRole('heading', { level: 1, name: `Final inspection – ${template.name}` }),
   ).toBeVisible();
-  await page.locator(`#row-${row.id}`).hover();
+  // The checklist is a list of what the template holds: no Comment, Status or Resp columns of
+  // the paper. A row without a guide offers one at the end of its line, without hovering.
+  const section = page.locator(`#section-${template.sections[0]!.id}`);
+  await expect(section).toContainText('3 rows');
+  await expect(section.getByText(/^(Comment|Status|Resp)$/i)).toHaveCount(0);
+  const rowElement = page.locator(`#row-${row.id}`);
   await page.getByRole('button', { name: 'Add guide, row 1.b' }).click();
   const dialog = guideEditor(page);
   await expect(dialog.getByRole('heading', { name: `Guide · 1.b ${row.text}` })).toBeVisible();
@@ -239,7 +244,18 @@ test('an admin writes a guide with pasted and dropped images, marks one up and s
 
   // Into the draft, autosaved: verdicts, trimmed captions, the marks as fractions and the
   // flattened copy of the marked image only.
-  await expect(page.getByRole('button', { name: 'Guide for row 1.b (2 images)' })).toBeVisible();
+  // The row shows it: the pictures small with their verdicts, the description under the text,
+  // and its section counts it.
+  const rowGuide = page.getByRole('button', { name: 'Edit guide, row 1.b (2 images)' });
+  await expect(rowGuide).toBeVisible();
+  await expect(rowGuide.locator('img')).toHaveCount(2);
+  await expect(rowGuide.locator('[data-verdict]')).toHaveCount(2);
+  await expect(rowGuide.locator('[data-verdict="good"]')).toHaveCount(1);
+  await expect(rowGuide.locator('[data-verdict="bad"]')).toHaveCount(1);
+  await expect(rowElement.locator('[data-row-guide-description]')).toHaveText(
+    'Every screw has an unbroken paint mark from head to plate.',
+  );
+  await expect(section).toContainText('3 rows · 1 guide');
   await expect(saveStatus(page)).toHaveText('Unsaved changes');
   await expect(saveStatus(page)).toHaveText('Saved');
   const guide = (await savedDraft(page.request, template.id)).sections[0]!.items[1]!.guide;
@@ -269,7 +285,7 @@ test('an admin writes a guide with pasted and dropped images, marks one up and s
 
   // After a reload the guide opens again as saved, the marked image as its flattened copy.
   await page.reload();
-  await page.getByRole('button', { name: 'Guide for row 1.b (2 images)' }).click();
+  await page.getByRole('button', { name: 'Edit guide, row 1.b (2 images)' }).click();
   await expect(description).toHaveValue(guide!.description!);
   await expect(
     dialog.getByRole('button', { name: 'Edit image 1: All four screws marked' }).locator('img'),
@@ -511,9 +527,16 @@ test('leaving the template editor while the guide editor has changes asks first'
   await expect(leave).toBeHidden();
   await expect(description).toHaveValue('Rails clean, no chips.');
 
-  // Leave: back on the machine template's Final inspection tab, without the guide.
-  await nextFrames(page);
+  // Back again straight after Cancel, before the page has caught up with the answer: it asks
+  // again all the same.
   await page.goBack();
+  await expect(leave).toBeVisible();
+  await leave.getByRole('button', { name: 'Cancel' }).click();
+  await expect(leave).toBeHidden();
+  await page.goBack();
+  await expect(leave).toBeVisible();
+
+  // Leave: back on the machine template's Final inspection tab, without the guide.
   await leave.getByRole('button', { name: 'Leave' }).click();
   await expect(page).toHaveURL(new RegExp(`/templates/${template.id}/final-inspection$`));
   expect(

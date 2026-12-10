@@ -517,9 +517,9 @@ The calls with product, security or data impact. Each is explained in its sectio
 
 ### Checklist document
 
-- **One sheet laid out like the printed checklist.** The Comment / Status / Resp columns appear
-  when the sheet is at least 52rem wide (a container query, not a viewport breakpoint), so they
-  are hidden on tablets.
+- _Superseded: see 'The template editor is a list, not the paper'._ **One sheet laid out like
+  the printed checklist.** The Comment / Status / Resp columns appear when the sheet is at least
+  52rem wide (a container query, not a viewport breakpoint), so they are hidden on tablets.
 - **Rows show only their letter; the section number is in the header.** Labels and screen reader
   announcements use the full ref ("Row 3.c text").
 - _Superseded: spare lines were removed, see 'Spare lines removed'._ **Spare rows are previewed
@@ -4804,3 +4804,53 @@ each) were hard to read fitted in the window.
 - **Double-tap is detected by hand** (two taps within 320 ms and 32 px, neither a drag or a
   pinch) for mouse and fingers alike, rather than `dblclick`, which touch browsers deliver
   inconsistently once `touch-action: none` is set.
+
+## The template editor is a list, not the paper (2026-12-10)
+
+Asked for: the final inspection's template editor drew empty Comment, Status and Resp columns
+beside every row, which "does not make any sense here". Shown as screenshots of a working
+prototype first, then kept.
+
+- **The editor shows what a template holds.** A final inspection's template is checkpoints and
+  their guides. The three columns are what an inspector fills in; in the editor they were empty
+  boxes that could not be typed in and took a third of the width. They are gone from the editor
+  and from the read-only views of a template (a published revision, an inspector's view), which
+  share the layout. The print preview keeps them, because there they are real.
+- **Each row ends with its guide.** The first three pictures small (48 × 36 px) with a ✓ or ✗
+  for Good and Bad, "+2" for more, an ⓘ for a guide of words only. Before, a row with a guide had
+  a 15 px camera icon and adding one was behind a hover; pictures are the point of a guide, so
+  they are what is shown. A narrow sheet (a phone) shows the first picture and "+N".
+- **A row without a guide shows a faint add-picture icon in the same place**, always, not on
+  hover. The column of thumbnails and faint icons reads as "which rows have pictures", which is
+  the question when a template is being written. It is a Tab stop, so the keyboard reaches a
+  row's guide without the hover controls; the guide's entry in the touch ⋯ menu went with it.
+- **The description is one grey line under the checkpoint**, clamped to a line: enough to see
+  that there is one and what it is about, without making a 90-row checklist long. A click opens
+  the guide; it is not a Tab stop (the guide button is).
+- **A compact list, not a card per row.** The quality check editor's cards (one large picture
+  each) would make a final inspection of 45 to 90 rows about three times as long, and most rows
+  have no picture. Offered as the alternative; the list was chosen.
+- **The section header is a band with its size**, "6 rows · 4 guides", in place of the column
+  labels; hidden on a narrow sheet, where the title needs the room.
+- **Duplicate and delete stay on hover and focus** (the ⋯ menu on touch): they are rare, and
+  ninety rows of them would be noise.
+
+## Back straight after Cancel asks again (2026-12-10)
+
+Pressing Back in an editor with unsaved changes asks "Leave without saving?". After **Cancel**, a
+second Back within a moment was stopped as it should be, but no question came up: the page sat
+there, the next Back seemingly doing nothing. Found through the guide browser test, which failed
+about one run in three.
+
+- **Why.** The router hands a stopped navigation to React at low priority. Cancel (the block is
+  lifted) and Back (a new block) could so arrive as one change, blocked before and blocked after,
+  and the dialog, which opens when it is mounted and had closed itself on Cancel, was never
+  mounted anew.
+- **Each stopped navigation is its own question.** The leave guard counts the blocks it is given
+  (`asked`) and the dialog is keyed on the count, so a new block always mounts, and so opens, a
+  new dialog. The same for the settings page, which has its own wording of the question.
+- **`ConfirmDialog` is unchanged.** Making it stay open for as long as it is mounted would cover
+  this too, but changes when the dialog disappears in the twenty-odd other places it is used
+  (several keep it mounted while the confirmed action runs).
+- **The test presses Back at once after Cancel** instead of waiting two frames first. That fails
+  every time without the fix, where the old wait only made the failure rarer.
