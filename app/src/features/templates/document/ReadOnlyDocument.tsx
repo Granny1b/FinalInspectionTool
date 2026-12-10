@@ -1,19 +1,22 @@
 import { rowLetter, rowRef, sectionNumber, type Section } from '@modig/shared';
+import { Info } from 'lucide-react';
 import clsx from 'clsx';
 import { useState } from 'react';
 import { guideRow } from '../../guides/guide';
 import { GuideViewer } from '../../guides/GuideViewer';
 import type { IssueIndex } from './issues';
+import { rowCountText } from './ops';
 import {
   GRID,
   HEADER_FILL,
   ISSUE_OUTLINE,
   REF_CELL,
+  ROW_CONTROLS,
   ROW_LINE,
   SECTION_HEADER,
   TEXT_CELL,
 } from './layout';
-import { ColumnLabels, GuideMark, IssueNote, PaperCells } from './parts';
+import { GuidePictures, IssueNote, guideCountText } from './parts';
 
 type Props = {
   sections: Section[];
@@ -67,7 +70,10 @@ function Sections({
             >
               {section.title || <span className="font-normal text-ink-500">Untitled section</span>}
             </h2>
-            <ColumnLabels />
+            <span className="col-start-3 row-start-1 hidden px-3 text-xs text-ink-500 tabular-nums @min-[36rem]:inline">
+              {rowCountText(section.items.length)}
+              {guideCountText(section.items.filter((item) => item.guide).length)}
+            </span>
           </div>
           {sectionIssues && <IssueNote id={`issues-${section.id}`} messages={sectionIssues} />}
         </div>
@@ -87,22 +93,27 @@ function Sections({
                   className={clsx(itemIssues && ISSUE_OUTLINE)}
                 >
                   <div className={clsx(GRID, ROW_LINE)}>
-                    <span className={clsx(REF_CELL, 'leading-10 text-ink-500')}>
+                    <span className={clsx(REF_CELL, 'leading-12 text-ink-500')}>
                       {rowLetter(rowIndex)}
                     </span>
-                    <div className={clsx(TEXT_CELL, 'items-start')}>
-                      <p className="min-w-0 flex-1 px-2 py-2 text-sm leading-6 wrap-break-word text-ink-900">
+                    <div className={TEXT_CELL}>
+                      <p className="px-2 py-3 text-sm leading-6 wrap-break-word text-ink-900">
                         {item.text || <span className="text-ink-500">Empty row</span>}
                       </p>
-                      {item.guide && (
-                        <GuideMark
-                          guide={item.guide}
-                          rowRef={rowRef(index, rowIndex)}
-                          onOpen={() => onOpenGuide(item.id)}
-                        />
+                      {item.guide?.description && (
+                        <p className="-mt-2 mb-2 flex items-start gap-1.5 px-2 text-xs leading-5 text-ink-500">
+                          <Info size={13} aria-hidden="true" className="mt-[3px] shrink-0" />
+                          <span className="line-clamp-1 min-w-0">{item.guide.description}</span>
+                        </p>
                       )}
                     </div>
-                    <PaperCells />
+                    <div className={clsx(ROW_CONTROLS, 'pt-1 pr-1')}>
+                      <GuidePictures
+                        guide={item.guide}
+                        label={`Guide for row ${rowRef(index, rowIndex)}`}
+                        onOpen={() => onOpenGuide(item.id)}
+                      />
+                    </div>
                   </div>
                   {itemIssues && <IssueNote id={`issues-${item.id}`} messages={itemIssues} />}
                 </li>

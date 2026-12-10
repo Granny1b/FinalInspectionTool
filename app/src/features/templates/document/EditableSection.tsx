@@ -25,7 +25,7 @@ import { bodyDndId, rowDndId, sectionDndId, type DragData } from './dnd';
 import { EditableRow } from './EditableRow';
 import { GRID, HEADER_FILL, ISSUE_OUTLINE, REF_CELL, SECTION_HEADER, TEXT_CELL } from './layout';
 import { rowCountText } from './ops';
-import { ColumnLabels, DragHandle, IssueNote } from './parts';
+import { DragHandle, IssueNote, guideCountText } from './parts';
 import type { DocumentActions } from './useDocumentActions';
 import type { DragKind } from './useDocumentDnd';
 
@@ -225,17 +225,14 @@ export const EditableSection = memo(function EditableSection({
         ) : (
           <div className={clsx(GRID, SECTION_HEADER, issues ? 'bg-inherit' : HEADER_FILL)}>
             <span className={clsx(REF_CELL, 'font-semibold text-ink-900')}>{number}</span>
-            {/* On a wide sheet the ⋯ button sits at the end of this cell, before the labels. */}
-            <div className={clsx(TEXT_CELL, 'items-center @min-[52rem]:pr-9')}>
-              {titleInput}
-              {collapsed && (
-                <span className="shrink-0 px-2 text-xs text-ink-500">{rowCountText(rowCount)}</span>
-              )}
-            </div>
-            <div className="col-start-3 row-start-1 flex justify-end pr-1 @min-[52rem]:col-start-2 @min-[52rem]:justify-self-end">
+            <div className={clsx(TEXT_CELL, 'flex items-center')}>{titleInput}</div>
+            <div className="col-start-3 row-start-1 flex items-center gap-1 pr-1">
+              <span className="hidden px-2 text-xs text-ink-500 tabular-nums @min-[36rem]:inline">
+                {rowCountText(rowCount)}
+                {guideCountText(section.items.filter((item) => item.guide).length)}
+              </span>
               {menu}
             </div>
-            <ColumnLabels />
           </div>
         )}
         {issues && <IssueNote id={issueId} messages={issues} />}

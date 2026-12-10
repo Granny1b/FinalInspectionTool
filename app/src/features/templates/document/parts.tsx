@@ -1,44 +1,18 @@
-import type { Guide } from '@modig/shared';
+import type { Guide, GuideImage } from '@modig/shared';
 import clsx from 'clsx';
-import { Camera, CircleAlert, GripVertical, Info, type LucideIcon } from 'lucide-react';
+import {
+  CircleAlert,
+  GripVertical,
+  ImageOff,
+  ImagePlus,
+  Info,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ButtonHTMLAttributes, Ref } from 'react';
+import { useImageUrl } from '../../../lib/images';
+import { shownImageId } from '../../annotate/photos';
 import { imageCountText } from '../../guides/guide';
-
-/** The paper-only columns, each pinned to its grid column (see layout.ts). */
-const PAPER_COLUMNS = [
-  { label: 'Comment', column: 'col-start-3' },
-  { label: 'Status', column: 'col-start-4' },
-  { label: 'Resp', column: 'col-start-5' },
-] as const;
-const WIDE_ONLY = 'row-start-1 hidden @min-[52rem]:block';
-
-/** Empty Comment / Status / Resp cells: where the inspector writes on paper. */
-export function PaperCells() {
-  return PAPER_COLUMNS.map(({ label, column }) => (
-    <span
-      key={label}
-      aria-hidden="true"
-      className={clsx(WIDE_ONLY, column, 'border-l border-ink-100')}
-    />
-  ));
-}
-
-/** The column labels of a section header row, as in the Excel and the print. */
-export function ColumnLabels() {
-  return PAPER_COLUMNS.map(({ label, column }) => (
-    <span
-      key={label}
-      aria-hidden="true"
-      className={clsx(
-        WIDE_ONLY,
-        column,
-        'self-stretch border-l border-ink-200 px-3 text-[0.6875rem] leading-11 font-medium tracking-wide text-ink-500 uppercase',
-      )}
-    >
-      {label}
-    </span>
-  ));
-}
+import { VERDICT_ICONS, VERDICT_TONES } from '../../guides/verdicts';
 
 /** Publish problems under a section header or row (red, with an icon so it isn't colour only). */
 export function IssueNote({ id, messages }: { id: string; messages: string[] }) {
@@ -54,33 +28,132 @@ export function IssueNote({ id, messages }: { id: string; messages: string[] }) 
   );
 }
 
-type GuideMarkProps = {
-  guide: Guide;
-  /** "3.c" */
-  rowRef: string;
+type GuidePicturesProps = {
+  guide: Guide | undefined;
+  /** What a click does, for screen readers: "Edit guide, row 3.c". */
+  label: string;
   /** Opens the guide: the viewer, or the guide editor in the template editor. */
   onOpen: () => void;
-  /** False in the editor, where the row's Guide action is the keyboard's way in. */
+  /** Editable: a row without a guide offers to add one. */
+  editable?: boolean;
+  /** False in the editor's hover-only add button, which the row's keys reach another way. */
   inTabOrder?: boolean;
 };
 
-/** Marks a row that has a guide (a camera when it has images, otherwise an info icon) and opens it. */
-export function GuideMark({ guide, rowRef, onOpen, inTabOrder = true }: GuideMarkProps) {
-  const images = guide.images.length;
-  const Icon = images > 0 ? Camera : Info;
-  const label = `Guide for row ${rowRef}${images > 0 ? ` (${imageCountText(images)})` : ''}`;
+/** How many pictures a row shows before "+2". */
+const SHOWN = 3;
+
+/**
+ * A row's guide at the end of its line: its first pictures small, with their verdicts, and "+2"
+ * when there are more. A guide of words only is an info mark; a row without one offers, to an
+ * admin, to add pictures. A click opens the guide.
+ */
+export function GuidePictures({
+  guide,
+  label,
+  onOpen,
+  editable = false,
+  inTabOrder = true,
+}: GuidePicturesProps) {
+  const images = guide?.images ?? [];
+  const base = 'flex h-10 shrink-0 items-center gap-1.5 rounded-md px-1 transition-colors';
+  if (images.length === 0) {
+    if (!guide && !editable) return null;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        title={guide ? 'Guide: description only. Click to add pictures' : 'Add pictures'}
+        tabIndex={inTabOrder ? undefined : -1}
+        data-row-guide=""
+        onClick={onOpen}
+        className={clsx(
+          base,
+          'px-2',
+          guide
+            ? 'text-brand-600 hover:bg-brand-50 hover:text-brand-800'
+            : 'text-ink-400 hover:bg-brand-50 hover:text-brand-700',
+        )}
+      >
+        {guide ? <Info size={16} aria-hidden="true" /> : <ImagePlus size={16} aria-hidden="true" />}
+      </button>
+    );
+  }
+  const more = images.length - SHOWN;
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
+      title={`${imageCountText(images.length)}. Click to open`}
       tabIndex={inTabOrder ? undefined : -1}
+      data-row-guide=""
       onClick={onOpen}
-      className="mt-1.5 mr-0.5 ml-1 flex size-7 shrink-0 items-center justify-center rounded-md text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-800 pointer-coarse:mt-0 pointer-coarse:size-10"
+      className={clsx(base, 'hover:bg-ink-100')}
     >
-      <Icon size={15} aria-hidden="true" />
+      {images.slice(0, SHOWN).map((image, index) => (
+        <GuideThumb
+          key={`${index}-${image.imageId}`}
+          image={image}
+          // A narrow sheet shows the first one only.
+          className={index > 0 ? 'hidden @min-[36rem]:flex' : undefined}
+        />
+      ))}
+      {/* A narrow sheet shows the first one and how many more; a wide one the first three. */}
+      {images.length > 1 && (
+        <span className="text-xs font-medium text-ink-500 tabular-nums @min-[36rem]:hidden">
+          +{images.length - 1}
+        </span>
+      )}
+      {more > 0 && (
+        <span className="hidden text-xs font-medium text-ink-500 tabular-nums @min-[36rem]:inline">
+          +{more}
+        </span>
+      )}
     </button>
   );
+}
+
+/** One picture of a guide, small, with its verdict as a dot of its colour and symbol. */
+function GuideThumb({ image, className }: { image: GuideImage; className?: string | undefined }) {
+  const url = useImageUrl(shownImageId(image));
+  const Icon = VERDICT_ICONS[image.verdict];
+  return (
+    <span
+      className={clsx(
+        'relative flex h-9 w-12 items-center justify-center rounded border border-ink-200 bg-ink-50',
+        className,
+      )}
+    >
+      {url.data ? (
+        <img
+          src={url.data}
+          loading="lazy"
+          decoding="async"
+          crossOrigin="anonymous"
+          alt=""
+          className="size-full rounded-[3px] object-cover"
+        />
+      ) : url.isError ? (
+        <ImageOff size={13} aria-hidden="true" className="text-ink-400" />
+      ) : null}
+      {image.verdict !== 'info' && (
+        <span
+          data-verdict={image.verdict}
+          className={clsx(
+            'absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full ring-1 ring-inset',
+            VERDICT_TONES[image.verdict],
+          )}
+        >
+          <Icon size={9} strokeWidth={3.5} aria-hidden="true" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "2 rows with a guide", for a section's band: nothing when there is none. */
+export function guideCountText(count: number): string {
+  return count === 0 ? '' : count === 1 ? ' · 1 guide' : ` · ${count} guides`;
 }
 
 type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
