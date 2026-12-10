@@ -36,8 +36,6 @@ type GuidePicturesProps = {
   onOpen: () => void;
   /** Editable: a row without a guide offers to add one. */
   editable?: boolean;
-  /** False in the editor's hover-only add button, which the row's keys reach another way. */
-  inTabOrder?: boolean;
 };
 
 /** How many pictures a row shows before "+2". */
@@ -48,13 +46,7 @@ const SHOWN = 3;
  * when there are more. A guide of words only is an info mark; a row without one offers, to an
  * admin, to add pictures. A click opens the guide.
  */
-export function GuidePictures({
-  guide,
-  label,
-  onOpen,
-  editable = false,
-  inTabOrder = true,
-}: GuidePicturesProps) {
+export function GuidePictures({ guide, label, onOpen, editable = false }: GuidePicturesProps) {
   const images = guide?.images ?? [];
   const name = images.length > 0 ? `${label} (${imageCountText(images.length)})` : label;
   const base = 'flex h-10 shrink-0 items-center gap-1.5 rounded-md px-1 transition-colors';
@@ -65,7 +57,6 @@ export function GuidePictures({
         type="button"
         aria-label={name}
         title={guide ? 'Guide without pictures' : 'Add a guide: pictures and a description'}
-        tabIndex={inTabOrder ? undefined : -1}
         data-row-guide=""
         onClick={onOpen}
         className={clsx(
@@ -86,7 +77,6 @@ export function GuidePictures({
       type="button"
       aria-label={name}
       title={`Guide: ${imageCountText(images.length)}`}
-      tabIndex={inTabOrder ? undefined : -1}
       data-row-guide=""
       onClick={onOpen}
       className={clsx(base, 'hover:bg-ink-100')}
