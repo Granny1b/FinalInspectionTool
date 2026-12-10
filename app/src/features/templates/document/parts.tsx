@@ -30,7 +30,7 @@ export function IssueNote({ id, messages }: { id: string; messages: string[] }) 
 
 type GuidePicturesProps = {
   guide: Guide | undefined;
-  /** What a click does, for screen readers: "Edit guide, row 3.c". */
+  /** What a click does, for screen readers: "Edit guide, row 3.c"; its size is added. */
   label: string;
   /** Opens the guide: the viewer, or the guide editor in the template editor. */
   onOpen: () => void;
@@ -56,14 +56,15 @@ export function GuidePictures({
   inTabOrder = true,
 }: GuidePicturesProps) {
   const images = guide?.images ?? [];
+  const name = images.length > 0 ? `${label} (${imageCountText(images.length)})` : label;
   const base = 'flex h-10 shrink-0 items-center gap-1.5 rounded-md px-1 transition-colors';
   if (images.length === 0) {
     if (!guide && !editable) return null;
     return (
       <button
         type="button"
-        aria-label={label}
-        title={guide ? 'Guide: description only. Click to add pictures' : 'Add pictures'}
+        aria-label={name}
+        title={guide ? 'Guide without pictures' : 'Add a guide: pictures and a description'}
         tabIndex={inTabOrder ? undefined : -1}
         data-row-guide=""
         onClick={onOpen}
@@ -83,8 +84,8 @@ export function GuidePictures({
   return (
     <button
       type="button"
-      aria-label={label}
-      title={`${imageCountText(images.length)}. Click to open`}
+      aria-label={name}
+      title={`Guide: ${imageCountText(images.length)}`}
       tabIndex={inTabOrder ? undefined : -1}
       data-row-guide=""
       onClick={onOpen}
@@ -149,11 +150,6 @@ function GuideThumb({ image, className }: { image: GuideImage; className?: strin
       )}
     </span>
   );
-}
-
-/** "2 rows with a guide", for a section's band: nothing when there is none. */
-export function guideCountText(count: number): string {
-  return count === 0 ? '' : count === 1 ? ' · 1 guide' : ` · ${count} guides`;
 }
 
 type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {

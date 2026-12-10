@@ -40,6 +40,12 @@ export function rowCountText(count: number): string {
   return count === 0 ? 'No rows' : count === 1 ? '1 row' : `${count} rows`;
 }
 
+/** " · 2 guides" after a section's row count: nothing when no row has a guide. */
+export function guideCountText(items: readonly Pick<Item, 'guide'>[]): string {
+  const count = items.filter((item) => item.guide).length;
+  return count === 0 ? '' : count === 1 ? ' · 1 guide' : ` · ${count} guides`;
+}
+
 export function findSection(sections: Section[], sectionId: string): number {
   return sections.findIndex((section) => section.id === sectionId);
 }

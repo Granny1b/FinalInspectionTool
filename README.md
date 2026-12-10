@@ -24,8 +24,8 @@ Working now:
   Responsible and deviation category lists, the default location and the company name and logo
   there (see [Settings](#settings)).
 - **Templates (phase 2).** The template list; a new template for a machine model that has none;
-  the template editor, which looks like the printed checklist and is edited in place (sections and
-  rows, drag and drop, automatic 1.a numbering, cover photo); autosave of the draft with conflict
+  the template editor, a list of the checkpoints edited in place (sections and rows, each row's
+  guide pictures in its line, drag and drop, automatic 1.a numbering, cover photo); autosave of the draft with conflict
   detection; publishing immutable revisions with a change note; the revision history; and
   read-only views of any published revision. Inspectors see the latest published
   revision of each template, read-only. See [Editing templates](#editing-templates).
@@ -545,6 +545,7 @@ In the checklist:
 | Undo or redo any change                     | `Ctrl+Z`; `Ctrl+Y` or `Ctrl+Shift+Z`; the ↶ ↷ buttons in the header |
 | Put back the last deleted row or section    | **Undo** at the bottom of the window, until the next such change    |
 | Move between rows                           | `↑` / `↓` from the first or last line of a row                      |
+| Add or edit a row's guide                   | The pictures (or the add-picture icon) at the end of its line       |
 | Duplicate or delete a row                   | The icons that appear on hover or focus; on a tablet, its **⋯**     |
 | Rename, duplicate, move or delete a section | Its **⋯** menu (deleting a section with rows asks first)            |
 | Move a row or section                       | Drag its handle (⠿, left of it), also between sections              |
@@ -940,10 +941,14 @@ and up to six reference images, each marked **✓ Good**, **✗ Bad** or **ⓘ I
 and drawn on with arrows, boxes and labels in the same editor as deviation photos (see
 [Deviation photos](#deviation-photos)).
 
-- **Writing one (admins).** In the template editor, a row's **Add guide** (**Edit guide** once it
-  has one) opens the guide editor: one of the icons that appear on hover or focus, on a tablet in
-  the row's **⋯**. A row with a guide also shows its icon (a camera when it has images), which
-  opens it too. Type the description, then add images with **Add image** (file picker; a tablet
+- **Writing one (admins).** In the template editor every row ends with its guide: the first
+  three images small, each with a ✓ or ✗ for Good or Bad, and "+2" when there are more; an ⓘ
+  for a guide of words only; and a faint add-picture icon for a row without one, so the rows
+  that still lack pictures show at a glance. A click on any of them opens the guide editor
+  (**Add guide**, or **Edit guide** once it has one). The guide's description shows as one grey
+  line under the checkpoint, and the section's header counts its guides ("6 rows · 4 guides").
+  The editor does not draw the paper's Comment, Status and Resp columns, which an inspector
+  fills in and a template does not hold; **Print preview** shows them. Type the description, then add images with **Add image** (file picker; a tablet
   offers its camera), `Ctrl+V` of an image on the clipboard, or by dropping an image file anywhere
   on the dialog, also while typing. Text pasted into the description or a caption stays text, also
   when it comes from Excel or Word with a picture of itself. A new image opens in the photo editor straight away; a click
@@ -963,8 +968,8 @@ and drawn on with arrows, boxes and labels in the same editor as deviation photo
 - **Reading one.** On an inspection the row's icon, or `G` on the row, opens the guide read-only:
   the description, then the images with their verdicts and captions. `←` / `→` move between the
   images; `Enter` or a click shows one large, where `←` / `→` step through them (while it is
-  zoomed they move the picture instead); `Esc` closes (the large view first, then the guide). The read-only template view and a revision page open
-  the same viewer from the row's icon.
+  zoomed they move the picture instead); `Esc` closes (the large view first, then the guide). The read-only template view and a revision page show a row's guide as the editor does (its
+  images small at the end of the line), and a click opens the same viewer.
 
 **How they are stored.** `item.guide = { description?, images }` on a checklist row, each image
 `{ imageId, caption?, annotations, renderedImageId?, verdict }` (`good`, `bad` or `info`): a
@@ -1664,7 +1669,9 @@ because it usually means the command that produced it failed.
   editor whose code can't load says so and keeps the page; and in the editor the focus coming
   back after the first opening and staying after the bin, a colour picked while typing a label,
   and a save whose upload hangs stopped with Cancel and then saved. For guides: an admin
-  writes one in the template editor, with an image pasted while typing the description and one
+  writes one in the template editor (a list without the paper's Comment, Status and Resp
+  columns, whose row then shows the two images small with their verdicts, the description under
+  it and "3 rows · 1 guide" in its section), with an image pasted while typing the description and one
   dropped on the dialog, one marked up, verdicts and captions, autosaved and the same after a
   reload, and text pasted from Excel kept as text; leaving with the guide editor open asks first;
   an inspection opens it read-only from the row's icon and with `G` (arrow keys, the

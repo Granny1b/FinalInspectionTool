@@ -24,8 +24,8 @@ import { documentWords, type DocumentVariant } from './variant';
 import { bodyDndId, rowDndId, sectionDndId, type DragData } from './dnd';
 import { EditableRow } from './EditableRow';
 import { GRID, HEADER_FILL, ISSUE_OUTLINE, REF_CELL, SECTION_HEADER, TEXT_CELL } from './layout';
-import { rowCountText } from './ops';
-import { DragHandle, IssueNote, guideCountText } from './parts';
+import { guideCountText, rowCountText } from './ops';
+import { DragHandle, IssueNote } from './parts';
 import type { DocumentActions } from './useDocumentActions';
 import type { DragKind } from './useDocumentDnd';
 
@@ -229,7 +229,7 @@ export const EditableSection = memo(function EditableSection({
             <div className="col-start-3 row-start-1 flex items-center gap-1 pr-1">
               <span className="hidden px-2 text-xs text-ink-500 tabular-nums @min-[36rem]:inline">
                 {rowCountText(rowCount)}
-                {guideCountText(section.items.filter((item) => item.guide).length)}
+                {guideCountText(section.items)}
               </span>
               {menu}
             </div>

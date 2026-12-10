@@ -2,7 +2,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { rowLetter, rowRef, type Item } from '@modig/shared';
 import clsx from 'clsx';
-import { Copy, Images, Info, Trash2 } from 'lucide-react';
+import { Copy, Info, Trash2 } from 'lucide-react';
 import { memo, useId, type KeyboardEvent } from 'react';
 import { ActionMenu } from '../../../components/ActionMenu';
 import { rowDndId, type DragData } from './dnd';
@@ -94,7 +94,7 @@ export const EditableRow = memo(function EditableRow({
         {...attributes}
         {...listeners}
         label={`Move row ${ref}`}
-        className={clsx('top-1.5', dragging ? 'opacity-0' : REVEAL)}
+        className={clsx('top-2.5', dragging ? 'opacity-0' : REVEAL)}
       />
       <div
         className={clsx(
@@ -126,13 +126,15 @@ export const EditableRow = memo(function EditableRow({
               className="col-start-1 row-start-1 resize-none overflow-hidden rounded-sm bg-transparent px-2 py-3 text-ink-900 placeholder:text-ink-500 focus:bg-surface focus-visible:outline-1 focus-visible:-outline-offset-1"
             />
           </div>
-          {/* What the guide says, under the checkpoint: a click opens the guide. */}
+          {/* What the guide says, under the checkpoint. A click opens the guide; the keyboard's
+              way in is the guide button at the end of the line. */}
           {item.guide?.description && (
             <button
               type="button"
               tabIndex={-1}
               onClick={() => actions.openGuide(item.id)}
               title="Edit guide"
+              data-row-guide-description=""
               className="-mt-2 mb-2 flex max-w-full items-start gap-1.5 rounded-sm px-2 text-left text-xs leading-5 text-ink-500 hover:text-brand-700"
             >
               <Info size={13} aria-hidden="true" className="mt-[3px] shrink-0" />
@@ -167,15 +169,10 @@ export const EditableRow = memo(function EditableRow({
             />
           </div>
           {/* Touch: one ⋯ menu instead of a row of small icons on every line. */}
-          <div className="hidden pointer-coarse:flex">
+          <div className="hidden h-10 items-center pointer-coarse:flex">
             <ActionMenu
               label={`Row ${ref} actions`}
               items={[
-                {
-                  label: `${guideAction} guide`,
-                  icon: Images,
-                  onSelect: () => actions.openGuide(item.id),
-                },
                 { label: 'Duplicate', icon: Copy, onSelect: () => actions.duplicateRow(item.id) },
                 {
                   label: 'Delete',

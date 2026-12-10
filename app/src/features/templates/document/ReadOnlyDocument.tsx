@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { guideRow } from '../../guides/guide';
 import { GuideViewer } from '../../guides/GuideViewer';
 import type { IssueIndex } from './issues';
-import { rowCountText } from './ops';
+import { guideCountText, rowCountText } from './ops';
 import {
   GRID,
   HEADER_FILL,
@@ -16,7 +16,7 @@ import {
   SECTION_HEADER,
   TEXT_CELL,
 } from './layout';
-import { GuidePictures, IssueNote, guideCountText } from './parts';
+import { GuidePictures, IssueNote } from './parts';
 
 type Props = {
   sections: Section[];
@@ -72,7 +72,7 @@ function Sections({
             </h2>
             <span className="col-start-3 row-start-1 hidden px-3 text-xs text-ink-500 tabular-nums @min-[36rem]:inline">
               {rowCountText(section.items.length)}
-              {guideCountText(section.items.filter((item) => item.guide).length)}
+              {guideCountText(section.items)}
             </span>
           </div>
           {sectionIssues && <IssueNote id={`issues-${section.id}`} messages={sectionIssues} />}
