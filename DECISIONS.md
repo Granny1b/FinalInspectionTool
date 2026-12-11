@@ -4293,7 +4293,7 @@ require any data here."
   is its checklist.** The name, model and cover in a `rev-n.json` are what they were that day and
   are no longer read; everywhere a revision is used (a new inspection, a machine's check, Update
   to latest, the list, the read-only pages and prints) the template's current ones are put over
-  it (`withMachineTemplate` in the API, `underItsTemplate` in the app).
+  it (`withMachineTemplate` in the API, since renamed `underHolder`; `underItsTemplate` in the app).
   - So `hasUnpublishedChanges` compares a final inspection's checklist only: renaming a template
     or changing its picture no longer says "Unpublished changes", which would have brought Publish
     back to a page that has none.
