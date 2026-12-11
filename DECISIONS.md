@@ -5002,3 +5002,24 @@ inspection tab (2026-12-11)_.
   `search/hits.test.ts`); the seed (`seed/lib/*.test.ts`). End to end (`e2e/templates.spec.ts`):
   a second final inspection is added and the first deleted from its ⋯ menu, Import JSON on the
   tab adds another, a new template starts one from its tab, and the old addresses redirect.
+
+## Recorded statuses are tinted on paper (2026-12-11)
+
+A report's checklist showed a recorded status as its mark over its name, in black, in the status's
+column. Asked for: colour, so a NOK is found at once on a page of ticks.
+
+- **The status's cell is tinted**: light green for OK, light red for NOK, amber for N/A, with the
+  mark and its name in a dark ink of the same colour. The whole cell rather than a chip around the
+  mark (both were shown): a filled cell is what the eye catches down a column.
+- **In a final report and in a quality check's**, from one rule (`data-mark` on the cell,
+  print.css). A quality check's NOK keeps its box, now in that ink, and its N/A is amber in place
+  of grey.
+- **Still readable without colour.** The mark and the name are unchanged, and the tints print as
+  light greys on a black-and-white printer (checked in greyscale).
+- **Nothing recorded, nothing tinted**: the empty boxes of an open row and the blank printout to
+  fill in by hand are as before.
+
+## The New row of a template's tab is only its label (2026-12-11)
+
+The last row of each tab's list explained what another document would be ("Another checklist this
+machine is inspected against, such as Start-up."). Asked to go: the label says it.

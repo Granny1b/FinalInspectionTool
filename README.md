@@ -1086,8 +1086,10 @@ default, or 4 when no deviation has a photo (an address choice always wins).
 On a phone or tablet the print route and the Preview fit the sheets to the screen; paper is always
 printed 1:1.
 
-Everything is laid out for black and white: statuses and severities in words, light grey fills
-only, thin rules. Inter is bundled with the app, so a printout looks the same offline.
+Everything is laid out for black and white: statuses and severities in words, light grey fills,
+thin rules. The one colour is a light tint behind a recorded status in a checklist (green for OK,
+red for NOK, amber for N/A), in a final report and in a quality check's; its mark and name say the
+same without it, and the tints print as light greys. Inter is bundled with the app, so a printout looks the same offline.
 
 ### Printing a quality check
 

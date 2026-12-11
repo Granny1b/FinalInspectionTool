@@ -21,6 +21,13 @@
   --paper-rule: #8c8c8c;
   --paper-fill: #e4e4e4;
   --paper-fill-light: #f3f3f3;
+  /* A recorded status in a checklist: a light tint with a dark ink of the same colour. */
+  --paper-ok-fill: #d9f2e2;
+  --paper-ok-ink: #17603a;
+  --paper-nok-fill: #fbd5d0;
+  --paper-nok-ink: #a11d13;
+  --paper-na-fill: #fdebc0;
+  --paper-na-ink: #7a4f00;
   /* A page's content box is 267 mm (297 − 14 − 16); 2 mm less never spills onto the next page.
      The front page and each page of cards are this tall, and useCardPages measures it. */
   --paper-content-height: 265mm;
@@ -457,6 +464,22 @@
 .paper-mark svg {
   width: 3.4mm;
   height: 3.4mm;
+}
+
+/* The recorded status's cell is tinted too (green, red, amber), in a final report and in a
+   quality check's, so a NOK is found at a glance down the columns. The mark and its name still
+   say it without colour, and the tints print as light greys. */
+.paper-table .paper-mark-cell[data-mark='OK'] {
+  background: var(--paper-ok-fill);
+  color: var(--paper-ok-ink);
+}
+.paper-table .paper-mark-cell[data-mark='NOK'] {
+  background: var(--paper-nok-fill);
+  color: var(--paper-nok-ink);
+}
+.paper-table .paper-mark-cell[data-mark='NA'] {
+  background: var(--paper-na-fill);
+  color: var(--paper-na-ink);
 }
 
 .paper-severity {
