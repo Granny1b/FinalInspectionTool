@@ -8,11 +8,11 @@ import { EmptyState } from '../components/EmptyState';
 import { LoadError, PageLoading } from '../components/PageStates';
 import { CreateAssemblyDialog } from '../features/assembly/CreateAssemblyDialog';
 import { ImportAssemblyDialog } from '../features/assembly/ImportAssemblyDialog';
-import { InstructionCard } from '../features/assembly/InstructionCard';
+import { InstructionRow } from '../features/assembly/InstructionRow';
 import type { AssemblyMachine } from '../features/assembly/models';
 import { readAssemblyFiles, type PickedFile } from '../features/assembly/transfer';
 import type { TemplatesPageState } from '../features/templates/listView';
-import { DocumentCards, NewDocumentCard } from '../features/templates/DocumentCard';
+import { DocumentList, NewDocumentRow } from '../features/templates/DocumentList';
 import { MachineHeader } from '../features/templates/MachineHeader';
 import {
   assemblyEditorHref,
@@ -147,9 +147,9 @@ export function TemplateAssemblyPage() {
             action={canWrite ? newButton : undefined}
           />
         ) : (
-          <DocumentCards>
+          <DocumentList>
             {instructions.map((instruction) => (
-              <InstructionCard
+              <InstructionRow
                 key={instruction.id}
                 instruction={instruction}
                 canWrite={canWrite}
@@ -160,13 +160,13 @@ export function TemplateAssemblyPage() {
               />
             ))}
             {canWrite && (
-              <NewDocumentCard
+              <NewDocumentRow
                 label="New instruction"
                 hint="Another assembly instruction for this model, such as an option or a sub-assembly."
                 onClick={() => setCreating(true)}
               />
             )}
-          </DocumentCards>
+          </DocumentList>
         )}
       </div>
 

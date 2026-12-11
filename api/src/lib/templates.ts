@@ -433,16 +433,19 @@ export async function deleteQualityCheck(id: string, context: InvocationContext)
 /**
  * Every section and row id any template uses, in its draft or in any published revision
  * (inspections and KPIs know rows by these ids, so an imported template must not reuse one).
+ * `except` leaves one template out: a checklist imported into it may keep the ids it has there.
  */
-export async function usedChecklistIds(): Promise<Set<string>> {
+export async function usedChecklistIds(except?: string): Promise<Set<string>> {
   const revisionsById = await listRevisions();
   const documents = await Promise.all(
-    [...revisionsById].flatMap(([id, revisions]) => [
-      readJson(templates, blobNames.templateDraft(id), TemplateSchema).then(
-        (stored) => stored?.data ?? null,
-      ),
-      ...revisions.map((revision) => loadRevision(id, revision)),
-    ]),
+    [...revisionsById]
+      .filter(([id]) => id !== except)
+      .flatMap(([id, revisions]) => [
+        readJson(templates, blobNames.templateDraft(id), TemplateSchema).then(
+          (stored) => stored?.data ?? null,
+        ),
+        ...revisions.map((revision) => loadRevision(id, revision)),
+      ]),
   );
   return new Set(
     documents.flatMap((template) => (template ? checklistIds(template.sections) : [])),

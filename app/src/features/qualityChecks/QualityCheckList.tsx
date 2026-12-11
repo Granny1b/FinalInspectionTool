@@ -10,10 +10,10 @@ import {
 } from '@dnd-kit/core';
 import {
   arrayMove,
-  rectSortingStrategy,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
+  verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { formatHours, sectionNumber, type TemplateSummary } from '@modig/shared';
@@ -21,29 +21,29 @@ import { GripVertical } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { formatDate } from '../../lib/format';
 import { usePersonName } from '../../lib/usePeople';
-import { DocumentCard, DocumentCards, NewDocumentCard } from '../templates/DocumentCard';
+import { DocumentList, DocumentRow, NewDocumentRow } from '../templates/DocumentList';
 import { qualityCheckHref } from '../templates/queries';
 
 type Props = {
   /** In the order they are done. */
   checks: TemplateSummary[];
-  /** Those who write them also see which drafts have unpublished changes, and the New card. */
+  /** Those who write them also see which drafts have unpublished changes, and the New row. */
   canWrite: boolean;
   onNew: () => void;
   /**
-   * Admins: the new order after a card was dragged (or moved with the keyboard) by its handle.
-   * Without it the cards stay where they are.
+   * Admins: the new order after a row was dragged (or moved with the keyboard) by its handle.
+   * Without it the rows stay where they are.
    */
   onReorder?: (ids: string[]) => void;
 };
 
 /**
- * A machine's quality checks as cards, numbered in the order they are done on a machine: the
- * title ("Quality check – Pre start up"), who owns and wrote it, its revision, its sections, and
- * its rows, time and last edit. The whole card opens it. Those who write them get a dashed card
- * for another one at the end; admins drag a card by its handle to change the order.
+ * A machine's quality checks as a list, numbered in the order they are done on a machine: the
+ * title ("Quality check – Pre start up"), who owns it, its revision, its sections, and its rows,
+ * time and last edit. The whole row opens it. Those who write them get a row for another one at
+ * the end; admins drag a row by its handle to change the order.
  */
-export function QualityCheckCards({ checks, canWrite, onNew, onReorder }: Props) {
+export function QualityCheckList({ checks, canWrite, onNew, onReorder }: Props) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -65,10 +65,10 @@ export function QualityCheckCards({ checks, canWrite, onNew, onReorder }: Props)
     onReorder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
   }
 
-  const cards = (
-    <DocumentCards>
+  const rows = (
+    <DocumentList>
       {checks.map((check, index) => (
-        <QualityCheckCard
+        <QualityCheckRow
           key={check.id}
           check={check}
           number={index + 1}
@@ -77,15 +77,15 @@ export function QualityCheckCards({ checks, canWrite, onNew, onReorder }: Props)
         />
       ))}
       {canWrite && (
-        <NewDocumentCard
+        <NewDocumentRow
           label="New quality check"
           hint="Another in-process check along the build of this machine, such as Pre start up."
           onClick={onNew}
         />
       )}
-    </DocumentCards>
+    </DocumentList>
   );
-  if (!onReorder) return cards;
+  if (!onReorder) return rows;
   return (
     <DndContext
       sensors={sensors}
@@ -95,18 +95,18 @@ export function QualityCheckCards({ checks, canWrite, onNew, onReorder }: Props)
         announcements,
         screenReaderInstructions: {
           draggable:
-            'To change the order, press Space or Enter on the handle, move the card with the arrow keys, then press Space or Enter to drop it, or Escape to cancel.',
+            'To change the order, press Space or Enter on the handle, move the row with the arrow keys, then press Space or Enter to drop it, or Escape to cancel.',
         },
       }}
     >
-      <SortableContext items={ids} strategy={rectSortingStrategy}>
-        {cards}
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+        {rows}
       </SortableContext>
     </DndContext>
   );
 }
 
-type CardProps = {
+type RowProps = {
   check: TemplateSummary;
   /** Its place in the order they are done (1, 2…). */
   number: number;
@@ -114,12 +114,12 @@ type CardProps = {
   sortable: boolean;
 };
 
-function QualityCheckCard({ check, number, canWrite, sortable }: CardProps) {
-  if (!sortable) return <CardBody check={check} number={number} canWrite={canWrite} />;
-  return <SortableCard check={check} number={number} canWrite={canWrite} />;
+function QualityCheckRow({ check, number, canWrite, sortable }: RowProps) {
+  if (!sortable) return <RowBody check={check} number={number} canWrite={canWrite} />;
+  return <SortableRow check={check} number={number} canWrite={canWrite} />;
 }
 
-function SortableCard({ check, number, canWrite }: Omit<CardProps, 'sortable'>) {
+function SortableRow({ check, number, canWrite }: Omit<RowProps, 'sortable'>) {
   const {
     attributes,
     listeners,
@@ -130,7 +130,7 @@ function SortableCard({ check, number, canWrite }: Omit<CardProps, 'sortable'>) 
     isDragging,
   } = useSortable({ id: check.id });
   return (
-    <CardBody
+    <RowBody
       check={check}
       number={number}
       canWrite={canWrite}
@@ -138,7 +138,7 @@ function SortableCard({ check, number, canWrite }: Omit<CardProps, 'sortable'>) 
       style={{ transform: CSS.Translate.toString(transform), transition }}
       dragging={isDragging}
       handle={
-        // Above the title's link, which covers the card. `touch-none` lets a finger drag it.
+        // Above the title's link, which covers the row. `touch-none` lets a finger drag it.
         <button
           ref={setActivatorNodeRef}
           type="button"
@@ -154,18 +154,18 @@ function SortableCard({ check, number, canWrite }: Omit<CardProps, 'sortable'>) 
   );
 }
 
-type BodyProps = Omit<CardProps, 'sortable'> & {
+type BodyProps = Omit<RowProps, 'sortable'> & {
   itemRef?: (element: HTMLElement | null) => void;
   style?: CSSProperties;
   dragging?: boolean;
   handle?: ReactNode;
 };
 
-function CardBody({ check, number, canWrite, itemRef, style, dragging, handle }: BodyProps) {
+function RowBody({ check, number, canWrite, itemRef, style, dragging, handle }: BodyProps) {
   const personName = usePersonName();
   const sections = check.sectionTitles ?? [];
   return (
-    <DocumentCard
+    <DocumentRow
       href={qualityCheckHref(check.parentId ?? '', check.id)}
       title={check.name || 'Untitled quality check'}
       {...(check.quality?.department && { subtitle: check.quality.department })}
@@ -174,7 +174,7 @@ function CardBody({ check, number, canWrite, itemRef, style, dragging, handle }:
           {handle}
           <span
             aria-hidden="true"
-            // Round and in the brand colour, apart from the sections' grey numbered chips.
+            // Round and in the brand colour, apart from the sections' plain numbers.
             className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 tabular-nums ring-1 ring-brand-200 ring-inset"
           >
             {number}

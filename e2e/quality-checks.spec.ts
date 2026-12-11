@@ -207,14 +207,14 @@ test.describe('an admin', () => {
       .getByRole('navigation', { name: 'Breadcrumb' })
       .getByRole('link', { name: 'Quality checks' })
       .click();
-    const card = page.getByRole('listitem').filter({
+    const row = page.getByRole('listitem').filter({
       has: page.getByRole('link', { name: 'Quality check – Pre start-up' }),
     });
-    await expect(card).toContainText('Quality');
-    await expect(card).not.toContainText('document');
-    await expect(card).toContainText('Rev 1');
-    await expect(card.getByRole('list', { name: 'Sections' })).toHaveText('1Safety features');
-    await expect(card).toContainText('0.3 h');
+    await expect(row).toContainText('Quality');
+    await expect(row).not.toContainText('document');
+    await expect(row).toContainText('Rev 1');
+    await expect(row.getByRole('list', { name: 'Sections' })).toHaveText('1Safety features');
+    await expect(row).toContainText('0.3 h');
     await expect(tabs(page).getByRole('link', { name: 'Quality checks (1)' })).toBeVisible();
 
     await page.goto('/templates');
