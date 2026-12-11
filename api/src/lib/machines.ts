@@ -135,8 +135,12 @@ export async function checkTemplate(
   if (template.draft.kind === 'assembly') {
     throw new BadRequestError('An assembly instruction is not a check of a machine.');
   }
+  if (template.draft.kind === 'machine') {
+    throw new BadRequestError(
+      'A machine template is not a check of a machine: its final inspections and quality checks are.',
+    );
+  }
   const revision = await loadLatestPublished(template);
-  // A machine template's check is its final inspection, named after it.
   const name =
     template.draft.kind === 'quality'
       ? template.draft.name || 'the quality check'

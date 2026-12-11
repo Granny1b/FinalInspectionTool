@@ -1,12 +1,12 @@
 import { ChevronRight, ClipboardCheck, ShieldCheck, Wrench, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import { hasFinalInspection } from './finalInspection';
 import {
   assemblyInstructionsOf,
+  finalInspectionsHref,
+  finalInspectionsOf,
   qualityChecksHref,
   qualityChecksOf,
   templateAssemblyHref,
-  templateFinalHref,
   useTemplates,
 } from './queries';
 
@@ -18,13 +18,12 @@ type Props = {
 
 /**
  * What a machine template holds, on its landing page: its assembly instructions, its quality
- * checks and its final inspection, each with how many there are and how many are published, and
+ * checks and its final inspections, each with how many there are and how many are published, and
  * a link to its tab. In the order of a build.
  */
 export function MachineTemplateTiles({ templateId, modelCode }: Props) {
   const templates = useTemplates();
   const list = templates.data ?? [];
-  const final = list.find((template) => template.id === templateId);
   const published = (entries: { publishedRevision: number | null }[]) =>
     entries.filter((entry) => entry.publishedRevision !== null).length;
   const count = (entries: { publishedRevision: number | null }[], one: string, many: string) =>
@@ -33,6 +32,7 @@ export function MachineTemplateTiles({ templateId, modelCode }: Props) {
       : `${entries.length} ${entries.length === 1 ? one : many} · ${published(entries)} published`;
   const instructions = assemblyInstructionsOf(list, modelCode);
   const checks = qualityChecksOf(list, templateId);
+  const finals = finalInspectionsOf(list, templateId);
   const tiles: { to: string; icon: LucideIcon; label: string; text: string }[] = [
     {
       to: templateAssemblyHref(templateId),
@@ -47,16 +47,10 @@ export function MachineTemplateTiles({ templateId, modelCode }: Props) {
       text: count(checks, 'quality check', 'quality checks'),
     },
     {
-      to: templateFinalHref(templateId),
+      to: finalInspectionsHref(templateId),
       icon: ClipboardCheck,
-      label: 'Final inspection',
-      text: !final
-        ? ''
-        : !hasFinalInspection(final)
-          ? 'No final inspection yet'
-          : `${final.itemCount} ${final.itemCount === 1 ? 'row' : 'rows'} · ${
-              final.publishedRevision === null ? 'not published' : `Rev ${final.publishedRevision}`
-            }`,
+      label: 'Final inspections',
+      text: count(finals, 'final inspection', 'final inspections'),
     },
   ];
   return (

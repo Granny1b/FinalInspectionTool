@@ -9,11 +9,15 @@ export type TemplateView = (typeof TEMPLATE_VIEWS)[number];
 const VIEW_KEY = 'templates.view';
 
 /**
- * Router state for the Templates page (or a machine's Quality checks tab): the editor just
- * deleted the template or quality check with this name, and with a template this many quality
- * checks.
+ * Router state for the Templates page (or a machine template's tab): the editor just deleted the
+ * template or the document with this name, and with a template this many of the quality checks
+ * and final inspections it held.
  */
-export type TemplatesPageState = { deleted?: string; qualityChecks?: number };
+export type TemplatesPageState = {
+  deleted?: string;
+  qualityChecks?: number;
+  finalInspections?: number;
+};
 
 export function loadTemplateView(): TemplateView {
   try {

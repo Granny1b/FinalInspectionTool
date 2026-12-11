@@ -40,7 +40,7 @@ const test = base.extend<{ published: Template; tracked: string[] }>({
   published: async ({}, use) => {
     const template = await createTemplate('E2E annotate', true);
     await use(template);
-    await deleteTemplate(template.id);
+    await deleteTemplate(template);
   },
   // eslint-disable-next-line no-empty-pattern -- as above
   tracked: async ({}, use) => {

@@ -1,7 +1,8 @@
 /**
  * Writes the seed into blob/table storage. Idempotent, so `npm run dev` can run it every time:
- * containers, the table and the settings are created when missing, and the RigiMill MG template
- * is imported once. Nothing that already exists is changed. Assumes a single writer.
+ * containers, the table and the settings are created when missing, and the RigiMill MG machine
+ * template with its final inspection is imported once. Nothing that already exists is changed.
+ * Assumes a single writer.
  *
  * Uses the Azure SDKs directly — the API's storage helpers live in another workspace.
  */
@@ -26,6 +27,7 @@ import {
   buildSettings,
   buildTemplateDocuments,
   draftOf,
+  machineTemplateOf,
   TEMPLATE_MODEL_CODE,
 } from './build-documents';
 import type { ParsedWorkbook } from './parse-workbook';
@@ -37,12 +39,16 @@ export type SeedReport = {
   settings: { action: 'created'; modelCodes: string[] } | { action: 'unchanged' };
   template:
     | {
-        /** `resumed`: an earlier run stopped between the revision and the draft; now completed. */
+        /** `resumed`: an earlier run stopped between its writes; now completed. */
         action: 'created' | 'resumed';
+        /** The final inspection. */
         templateId: string;
+        /** The machine template it is kept under; none for one from before there were any. */
+        machineTemplateId?: string;
         publishedRevision: number;
         draftRevision: number;
       }
+    /** `templateId`: the model's final inspection, or its machine template when it has none. */
     | { action: 'skipped'; templateId: string };
 };
 
@@ -113,7 +119,10 @@ async function seedSettings(
   return { action: 'created', modelCodes: settings.machineModels.map((m) => m.code) };
 }
 
-/** Import the template unless a RigiMill MG template already exists (whatever its content). */
+/**
+ * Import the machine template and its final inspection unless the model has a template already
+ * (whatever its content). An import that stopped between its writes is completed.
+ */
 async function seedTemplate(
   templates: ContainerClient,
   parsed: ParsedWorkbook,
@@ -122,21 +131,35 @@ async function seedTemplate(
 ): Promise<SeedReport['template']> {
   const create = { ifNoneMatch: '*' };
   const existing = await findTemplate(templates, TEMPLATE_MODEL_CODE);
-  if (existing?.revisionWithoutDraft) {
-    // Built from the stored revision, not the workbook: parsing again would mint new item ids.
-    const published = existing.revisionWithoutDraft;
-    const draft = draftOf(published);
-    await writeJson(templates.getBlockBlobClient(blobNames.templateDraft(draft.id)), draft, create);
+  if (existing?.unfinished) {
+    // Built from what is stored, not the workbook: parsing again would mint new item ids.
+    const { published, draft, machine } = existing.unfinished;
+    if (published) {
+      await writeJson(
+        templates.getBlockBlobClient(blobNames.templateDraft(draft.id)),
+        draft,
+        create,
+      );
+    }
+    if (machine) {
+      await writeJson(
+        templates.getBlockBlobClient(blobNames.templateDraft(machine.id)),
+        machine,
+        create,
+      );
+    }
     return {
       action: 'resumed',
       templateId: draft.id,
-      publishedRevision: published.revision,
+      ...(draft.parentId && { machineTemplateId: draft.parentId }),
+      publishedRevision: draft.revision - 1,
       draftRevision: draft.revision,
     };
   }
   if (existing) return { action: 'skipped', templateId: existing.templateId };
 
-  const { published, draft } = buildTemplateDocuments(parsed, {
+  const { machine, published, draft } = buildTemplateDocuments(parsed, {
+    machineTemplateId: newId(),
     templateId: newId(),
     sourceFile,
     now,
@@ -146,26 +169,44 @@ async function seedTemplate(
     published,
     create,
   );
-  // Written last: an existing draft is what marks the import as done (see findTemplate).
   await writeJson(templates.getBlockBlobClient(blobNames.templateDraft(draft.id)), draft, create);
+  // Written last: the machine template is what marks the import as done (see findTemplate).
+  await writeJson(
+    templates.getBlockBlobClient(blobNames.templateDraft(machine.id)),
+    machine,
+    create,
+  );
   return {
     action: 'created',
     templateId: published.id,
+    machineTemplateId: machine.id,
     publishedRevision: published.revision,
     draftRevision: draft.revision,
   };
 }
 
+type Found = {
+  templateId: string;
+  /**
+   * What an import that stopped left to write: the final inspection's draft (when only its
+   * `published` revision is there) and the machine template it is kept under.
+   */
+  unfinished?: { published?: Template; draft: Template; machine?: Template };
+};
+
 /**
- * The template for `modelCode`: normally one with a draft for that model, or whose first published
- * revision was for it (an admin may have moved the seeded template to another model since; its
- * revisions never change). Failing that, a published revision whose template has no draft, which
- * is an import that stopped between its two writes.
+ * The model's template. Normally its final inspection: one with a draft for that model, or whose
+ * first published revision was for it (an admin may have moved the seeded template to another
+ * model since; its revisions never change), whose machine template is there too. One from before
+ * a final inspection was kept under a machine template has none and needs none: the app makes it
+ * when the template is first read. Failing that, the model's machine template (an admin's own,
+ * or the seeded one after its final inspection was deleted). Failing that too, a published
+ * revision whose template has no draft, which is an import that stopped between its writes.
  */
 async function findTemplate(
   templates: ContainerClient,
   modelCode: string,
-): Promise<{ templateId: string; revisionWithoutDraft?: Template } | undefined> {
+): Promise<Found | undefined> {
   const drafts: string[] = [];
   const firstRevision = new Map<string, number>();
   const latestRevision = new Map<string, number>();
@@ -180,16 +221,35 @@ async function findTemplate(
   }
 
   // A quality check has its machine's model too, but it is not the model's template.
-  const modelOf = async (blobName: string) => {
+  const modelOf = async (blobName: string, kind: Template['kind']) => {
     const parsed = TemplateSchema.pick({ modelCode: true, kind: true }).safeParse(
       (await readJson(templates.getBlockBlobClient(blobName)))?.json,
     );
-    return parsed.success && parsed.data.kind === 'final' ? parsed.data.modelCode : undefined;
+    return parsed.success && parsed.data.kind === kind ? parsed.data.modelCode : undefined;
   };
+  /** The machine template a final inspection still lacks, if its import stopped before it. */
+  const missingMachine = (draft: Template): Template | undefined =>
+    draft.parentId && !drafts.includes(draft.parentId)
+      ? machineTemplateOf(draft, draft.parentId)
+      : undefined;
+
   for (const templateId of drafts) {
-    if ((await modelOf(blobNames.templateDraft(templateId))) === modelCode) return { templateId };
     const first = firstRevision.get(templateId);
-    if (first && (await modelOf(blobNames.templateRevision(templateId, first))) === modelCode) {
+    const isFinal =
+      (await modelOf(blobNames.templateDraft(templateId), 'final')) === modelCode ||
+      (first !== undefined &&
+        (await modelOf(blobNames.templateRevision(templateId, first), 'final')) === modelCode);
+    if (!isFinal) continue;
+    const draft = TemplateSchema.safeParse(
+      (await readJson(templates.getBlockBlobClient(blobNames.templateDraft(templateId))))?.json,
+    );
+    const machine = draft.success ? missingMachine(draft.data) : undefined;
+    return machine && draft.success
+      ? { templateId, unfinished: { draft: draft.data, machine } }
+      : { templateId };
+  }
+  for (const templateId of drafts) {
+    if ((await modelOf(blobNames.templateDraft(templateId), 'machine')) === modelCode) {
       return { templateId };
     }
   }
@@ -203,7 +263,12 @@ async function findTemplate(
       parsed.data.id === templateId &&
       parsed.data.modelCode === modelCode
     ) {
-      return { templateId, revisionWithoutDraft: parsed.data };
+      const draft = draftOf(parsed.data);
+      const machine = missingMachine(draft);
+      return {
+        templateId,
+        unfinished: { published: parsed.data, draft, ...(machine && { machine }) },
+      };
     }
   }
   return undefined;

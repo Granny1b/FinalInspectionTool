@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   basedOnText,
   checkChoices,
+  contentsText,
   checklistHref,
   checkStateText,
   checkTitle,
@@ -142,7 +143,12 @@ describe('a machine’s checks', () => {
     expect(checkTitle(check({}))).toBe('Pre start up');
     expect(
       checkTitle(check({ kind: 'final', templateName: 'Final inspection – RigiMill MG' })),
-    ).toBe('Final inspection');
+    ).toBe('Final inspection – RigiMill MG');
+    // A model can have several: each is told apart by its name.
+    expect(checkTitle(check({ kind: 'final', templateName: 'Start-up' }))).toBe(
+      'Final inspection – Start-up',
+    );
+    expect(checkTitle(check({ kind: 'final', templateName: '' }))).toBe('Final inspection');
     expect(checkTitle(check({ kind: 'spot', templateName: 'Spot check' }))).toBe('Spot check');
     expect(checkStateText(check({}))).toBe('Not started');
     expect(checkStateText(check({ state: 'in_progress', filled: 4 }))).toBe(
@@ -189,13 +195,22 @@ describe('a machine’s checks', () => {
 });
 
 describe('checkChoices', () => {
-  const final = template({});
+  const machine = template({
+    id: 'M1',
+    kind: 'machine',
+    name: 'RigiMill MG',
+    publishedRevision: null,
+    publishedName: null,
+    publishedModelCode: null,
+  });
+  const final = template({ parentId: machine.id });
   const templates = [
+    machine,
     final,
     template({
       id: 'Q2',
       kind: 'quality',
-      parentId: final.id,
+      parentId: machine.id,
       name: 'Quality check – Frame',
       publishedName: 'Quality check – Frame',
       publishedRevision: 1,
@@ -205,7 +220,7 @@ describe('checkChoices', () => {
     template({
       id: 'Q1',
       kind: 'quality',
-      parentId: final.id,
+      parentId: machine.id,
       name: 'Quality check – Pre start up (draft title)',
       publishedName: 'Quality check – Pre start up',
       publishedRevision: 3,
@@ -215,25 +230,68 @@ describe('checkChoices', () => {
     template({
       id: 'Q3',
       kind: 'quality',
-      parentId: final.id,
+      parentId: machine.id,
       name: 'Quality check – Covers',
       publishedRevision: null,
       publishedName: null,
     }),
-    template({ id: 'X', modelCode: 'IM', publishedModelCode: 'IM', name: 'Final – IM8' }),
+    { ...machine, id: 'M2', modelCode: 'IM', name: 'IM8' },
+    template({
+      id: 'X',
+      parentId: 'M2',
+      modelCode: 'IM',
+      publishedModelCode: 'IM',
+      name: 'IM8',
+      publishedName: 'IM8',
+    }),
   ];
 
-  it('offers the model’s published quality checks in their order, then its final inspection', () => {
+  it('offers the model’s published quality checks in their order, then its final inspections', () => {
     expect(checkChoices(templates, 'RMMG')).toEqual([
       { templateId: 'Q1', kind: 'quality', title: 'Pre start up', revision: 3 },
       { templateId: 'Q2', kind: 'quality', title: 'Frame', revision: 1 },
-      { templateId: final.id, kind: 'final', title: 'Final inspection', revision: 2 },
+      {
+        templateId: final.id,
+        kind: 'final',
+        title: 'Final inspection – RigiMill MG',
+        revision: 2,
+      },
     ]);
     expect(choicesText(checkChoices(templates, 'RMMG'))).toBe(
       '2 quality checks and the final inspection',
     );
     expect(choicesText(checkChoices(templates, 'IM'))).toBe('The final inspection');
     expect(checkChoices(templates, 'NONE')).toEqual([]);
+  });
+
+  it('offers every published final inspection of the model, by name', () => {
+    const several = [
+      ...templates,
+      template({ id: 'F2', parentId: machine.id, name: 'Start-up', publishedName: 'Start-up' }),
+      // One of another machine template is not this model's.
+      template({
+        id: 'F3',
+        parentId: 'M2',
+        modelCode: 'IM',
+        name: 'Extra',
+        publishedName: 'Extra',
+      }),
+    ];
+    const choices = checkChoices(several, 'RMMG');
+    expect(choices.filter((choice) => choice.kind === 'final')).toEqual([
+      {
+        templateId: final.id,
+        kind: 'final',
+        title: 'Final inspection – RigiMill MG',
+        revision: 2,
+      },
+      { templateId: 'F2', kind: 'final', title: 'Final inspection – Start-up', revision: 2 },
+    ]);
+    expect(choicesText(choices)).toBe('2 quality checks and 2 final inspections');
+    expect(choicesText(checkChoices(several, 'IM'))).toBe('2 final inspections');
+    expect(contentsText(1, choices)).toBe(
+      '1 assembly instruction, 2 quality checks and 2 final inspections',
+    );
   });
 
   it('leaves out a final inspection never published', () => {
@@ -252,13 +310,18 @@ describe('checkChoices', () => {
       { code: 'IM', name: 'IM8' },
       { code: 'RMMG', name: 'RigiMill MG' },
     ]);
-    const draftOnly = template({
-      id: 'D',
-      modelCode: 'NEW',
-      publishedModelCode: null,
-      publishedRevision: null,
-    });
-    expect(machineModels([...templates, draftOnly], MODELS).map((model) => model.code)).toEqual([
+    // A machine template with nothing published under it has nothing for a machine to get.
+    const draftOnly = [
+      { ...machine, id: 'M3', modelCode: 'NEW' },
+      template({
+        id: 'D',
+        parentId: 'M3',
+        modelCode: 'NEW',
+        publishedModelCode: null,
+        publishedRevision: null,
+      }),
+    ];
+    expect(machineModels([...templates, ...draftOnly], MODELS).map((model) => model.code)).toEqual([
       'IM',
       'RMMG',
     ]);

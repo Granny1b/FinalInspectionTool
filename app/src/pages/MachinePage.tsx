@@ -295,7 +295,7 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
           kind="final"
           empty={
             canAdd.final
-              ? 'No final inspection on this machine yet. Add it with Add final inspection.'
+              ? 'No final inspection on this machine yet. Add one with Add final inspection.'
               : 'No final inspection on this machine, and none is published for its model yet.'
           }
           action={

@@ -4,6 +4,7 @@
  */
 import {
   checklistChangesText,
+  finalInspectionTitle,
   compareQualityChecks,
   machineStage,
   MACHINE_STAGES,
@@ -98,8 +99,8 @@ export function matchingMachines<T extends MachineChoice>(
 // ---------------------------------------------------------------------------------------------
 
 /**
- * "Pre start up" for a quality check, "Final inspection" for the final inspection, "Spot check"
- * for one of those.
+ * "Pre start up" for a quality check, "Final inspection – RigiMill MG" for a final inspection
+ * (a model can have several: its name tells them apart), "Spot check" for one of those.
  */
 export function checkTitle(check: Pick<MachineCheck, 'kind' | 'templateName'>): string {
   switch (check.kind) {
@@ -108,7 +109,7 @@ export function checkTitle(check: Pick<MachineCheck, 'kind' | 'templateName'>): 
     case 'spot':
       return 'Spot check';
     case 'final':
-      return 'Final inspection';
+      return finalInspectionTitle(check.templateName);
   }
 }
 
@@ -152,8 +153,8 @@ export function updateText(check: Pick<MachineCheck, 'latestRevision' | 'templat
 
 /**
  * The check to do next on a machine, whose Start stands out: its first quality check not started
- * (in their order), else its final inspection once nothing is in progress; null when there is
- * none to start.
+ * (in their order), else its first final inspection not started once no quality check is in
+ * progress; null when there is none to start.
  */
 export function nextCheck(
   checks: readonly Pick<MachineCheck, 'id' | 'kind' | 'state'>[],
@@ -181,39 +182,37 @@ export function checklistHref(kind: ChecklistKind, id: string): string {
 // The templates a machine of a model gets copies of
 // ---------------------------------------------------------------------------------------------
 
-/** A published template a machine can have a copy of: a quality check, or the final inspection. */
+/** A published document a machine can have a copy of: a quality check or a final inspection. */
 export type CheckChoice = {
   templateId: string;
   kind: InspectionKind;
-  /** "Pre start up", "Final inspection". */
+  /** "Pre start up", "Final inspection – RigiMill MG". */
   title: string;
   /** The revision a copy is made of now. */
   revision: number;
 };
 
 /**
- * What a machine of `modelCode` can have copies of: the model's published quality checks in their
- * order, then its machine template if it is published. A check copies the latest
- * published revision; a quality check whose machine's template is gone is offered nowhere else,
- * so not here either.
+ * What a machine of `modelCode` can have copies of: the published quality checks of the model's
+ * machine template in their order, then its published final inspections by name. A check copies
+ * the latest published revision.
  */
 export function checkChoices(
   templates: readonly TemplateSummary[],
   modelCode: string,
 ): CheckChoice[] {
-  const final = templates.find(
-    (template) =>
-      template.kind === 'final' &&
-      (template.publishedModelCode ?? template.modelCode) === modelCode,
+  const machine = templates.find(
+    (template) => template.kind === 'machine' && template.modelCode === modelCode,
   );
-  if (!final) return [];
-  const quality = templates
-    .filter(
+  if (!machine) return [];
+  const published = (kind: 'quality' | 'final') =>
+    templates.filter(
       (template) =>
-        template.kind === 'quality' &&
-        template.parentId === final.id &&
+        template.kind === kind &&
+        template.parentId === machine.id &&
         template.publishedRevision !== null,
-    )
+    );
+  const quality = published('quality')
     .sort(compareQualityChecks)
     .map((template): CheckChoice => ({
       templateId: template.id,
@@ -221,17 +220,15 @@ export function checkChoices(
       title: qualityCheckShortName(template.publishedName ?? template.name),
       revision: template.publishedRevision!,
     }));
-  return final.publishedRevision === null
-    ? quality
-    : [
-        ...quality,
-        {
-          templateId: final.id,
-          kind: 'final',
-          title: 'Final inspection',
-          revision: final.publishedRevision,
-        },
-      ];
+  const final = published('final')
+    .map((template): CheckChoice => ({
+      templateId: template.id,
+      kind: 'final',
+      title: finalInspectionTitle(template.publishedName ?? template.name),
+      revision: template.publishedRevision!,
+    }))
+    .sort((a, b) => BY_NAME.compare(a.title, b.title));
+  return [...quality, ...final];
 }
 
 /** A published assembly instruction a machine can be bound to. */
@@ -259,7 +256,7 @@ export function assemblyChoices(
 
 /**
  * The machine models a machine can be made of, by name: those with something published for a
- * machine to get (an assembly instruction, a quality check or the final inspection).
+ * machine to get (an assembly instruction, a quality check or a final inspection).
  */
 export function machineModels(
   templates: readonly TemplateSummary[],
@@ -267,8 +264,12 @@ export function machineModels(
 ): MachineModel[] {
   const codes = new Set(
     templates
-      .filter((template) => template.kind === 'final' || template.kind === 'assembly')
-      .map((template) => template.publishedModelCode ?? template.modelCode),
+      .filter((template) => template.kind === 'machine' || template.kind === 'assembly')
+      .map((template) =>
+        template.kind === 'assembly'
+          ? (template.publishedModelCode ?? template.modelCode)
+          : template.modelCode,
+      ),
   );
   return [...codes]
     .filter(
@@ -280,6 +281,12 @@ export function machineModels(
 }
 
 const BY_NAME = new Intl.Collator('sv', { sensitivity: 'base', numeric: true });
+
+/** "the final inspection" for one, "2 final inspections" for more; false for none. */
+function finalsText(checks: readonly Pick<CheckChoice, 'kind'>[]): string | false {
+  const finals = checks.filter((choice) => choice.kind === 'final').length;
+  return finals > 0 && (finals === 1 ? 'the final inspection' : `${finals} final inspections`);
+}
 
 /**
  * "1 assembly instruction, 3 quality checks and the final inspection": what a machine of a model
@@ -293,7 +300,7 @@ export function contentsText(
   const parts = [
     assemblies > 0 && `${assemblies} assembly instruction${assemblies === 1 ? '' : 's'}`,
     quality > 0 && `${quality} quality check${quality === 1 ? '' : 's'}`,
-    checks.some((choice) => choice.kind === 'final') && 'the final inspection',
+    finalsText(checks),
   ].filter((part) => part !== false);
   if (parts.length === 0) return 'Nothing published yet';
   const text =
@@ -304,8 +311,8 @@ export function contentsText(
 /** "3 quality checks and the final inspection", for a machine's checks as a sentence. */
 export function choicesText(choices: readonly Pick<CheckChoice, 'kind'>[]): string {
   const quality = choices.filter((choice) => choice.kind === 'quality').length;
-  const final = choices.some((choice) => choice.kind === 'final');
+  const final = finalsText(choices);
   const qualityText = quality === 1 ? '1 quality check' : `${quality} quality checks`;
-  if (quality === 0) return final ? 'The final inspection' : 'No checks';
-  return final ? `${qualityText} and the final inspection` : qualityText;
+  if (quality === 0) return final ? final.charAt(0).toUpperCase() + final.slice(1) : 'No checks';
+  return final ? `${qualityText} and ${final}` : qualityText;
 }

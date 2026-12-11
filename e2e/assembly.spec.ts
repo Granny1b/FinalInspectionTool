@@ -56,7 +56,7 @@ function file(name: string): AssemblyExportInput {
 /** The machine template of RigiMill MG (seeded): its instructions are written under it. */
 async function machineTemplate(page: Page): Promise<string> {
   const list = TemplateListSchema.parse(await (await page.request.get('/api/templates')).json());
-  const template = list.find((entry) => entry.kind === 'final' && entry.modelCode === 'RMMG');
+  const template = list.find((entry) => entry.kind === 'machine' && entry.modelCode === 'RMMG');
   expect(template, 'the seeded RigiMill MG template').toBeDefined();
   return template!.id;
 }

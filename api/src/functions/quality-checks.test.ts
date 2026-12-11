@@ -26,6 +26,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { context, principal, request } from '../../test/requests';
 import {
   draftTemplate,
+  machineTemplate,
   resetStorage,
   storePeople,
   storeTemplate,
@@ -110,10 +111,10 @@ async function blobsOf(id: string): Promise<string[]> {
   return names;
 }
 
-/** RigiMill MG's machine template, published once. */
+/** RigiMill MG's machine template. */
 async function machine(overrides: Partial<Template> = {}) {
-  const template = draftTemplate({ revision: 2, ...overrides });
-  const etag = await storeTemplate(template, [1]);
+  const template = machineTemplate(overrides);
+  const etag = await storeTemplate(template);
   return { template, etag };
 }
 
@@ -224,7 +225,7 @@ describe('POST /api/templates with kind quality', () => {
     // A quality check doesn't make its model taken once its machine moves to another model.
     const moved = await put(
       template.id,
-      { name: template.name, modelCode: 'RMMT', sections: template.sections },
+      { name: template.name, modelCode: 'RMMT', sections: [] },
       (await storeTemplate(template))!,
     );
     expect(moved.status).toBe(200);
@@ -239,7 +240,7 @@ describe('POST /api/templates with kind quality', () => {
       inspector,
     );
     expect(response.status).toBe(403);
-    expect(await blobsOf(template.id)).toHaveLength(2);
+    expect(await blobsOf(template.id)).toHaveLength(1);
   });
 });
 
@@ -253,7 +254,7 @@ describe('GET /api/templates', () => {
     const response = await listTemplates(request({ principal: inspector }), context());
     const list = TemplateListSchema.parse(response.jsonBody);
     expect(list.find((summary) => summary.id === template.id)).toEqual(
-      expect.objectContaining({ kind: 'final' }),
+      expect.objectContaining({ kind: 'machine' }),
     );
     expect(list.find((summary) => summary.id === template.id)).not.toHaveProperty('parentId');
     expect(list.find((summary) => summary.id === draft.id)).toEqual({
@@ -317,12 +318,18 @@ describe('PUT /api/templates/{id} of a quality check', () => {
     const { template } = await machine();
     const response = await put(
       template.id,
-      { name: template.name, modelCode: 'RMMG', quality: front, sections: template.sections },
+      { name: template.name, modelCode: 'RMMG', quality: front, sections: [] },
       (await storeTemplate(template))!,
     );
     const saved = SaveTemplateResponseSchema.parse(response.jsonBody).draft;
-    expect(saved.kind).toBe('final');
+    expect(saved.kind).toBe('machine');
     expect(saved).not.toHaveProperty('quality');
+    // Nor a final inspection.
+    const inspection = draftTemplate({ parentId: template.id });
+    const etag = await storeTemplate(inspection);
+    const { name, modelCode, sections } = inspection;
+    const again = await put(inspection.id, { name, modelCode, quality: front, sections }, etag);
+    expect(SaveTemplateResponseSchema.parse(again.jsonBody).draft).not.toHaveProperty('quality');
   });
 
   it('400 for a blank reference or a negative time', async () => {
@@ -404,7 +411,7 @@ describe('DELETE /api/templates/{id}', () => {
     );
     expect((await publish(first.draft.id, etagOf(fixed))).status).toBe(200);
     // Another machine's quality check stays.
-    const other = await machine({ name: 'Final inspection – IM8', modelCode: 'IM' });
+    const other = await machine({ name: 'IM8', modelCode: 'IM' });
     const kept = await newCheck(other.template.id, 'Run in');
 
     expect((await remove(template.id, etag)).status).toBe(204);
@@ -425,7 +432,7 @@ describe('DELETE /api/templates/{id}', () => {
     const { draft, etag } = await newCheck(template.id);
     expect((await remove(draft.id, etag)).status).toBe(204);
     expect(await blobsOf(draft.id)).toEqual([]);
-    expect(await blobsOf(template.id)).toHaveLength(2);
+    expect(await blobsOf(template.id)).toHaveLength(1);
     const detail = await getTemplate(
       request({ principal: admin, params: { id: draft.id } }),
       context(),

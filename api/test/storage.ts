@@ -7,6 +7,7 @@ import {
   DEFAULT_DEVIATION_CATEGORIES,
   DEFAULT_RESPONSIBLES,
   CONTAINERS,
+  machineTemplateName,
   newId,
   snapshotTemplate,
   STORAGE_CONNECTION_STRING_ENV,
@@ -19,6 +20,7 @@ import {
   type Template,
 } from '@modig/shared';
 import { inject } from 'vitest';
+import { ConflictError } from '../src/lib/http';
 import { forgetCachedPeople } from '../src/lib/people';
 import { forgetRevisions } from '../src/lib/templates';
 import {
@@ -112,11 +114,33 @@ export async function writeSettings(machineModels = MODELS): Promise<Settings> {
   return settings;
 }
 
-/** A small valid draft: two sections, three rows. */
+/** A machine template: the holder of a model's final inspections and quality checks. */
+export function machineTemplate(overrides: Partial<Template> = {}): Template {
+  return {
+    id: newId(),
+    kind: 'machine',
+    name: 'RigiMill MG',
+    modelCode: 'RMMG',
+    revision: 1,
+    status: 'draft',
+    sections: [],
+    updatedAt: '2026-10-01T08:00:00.000Z',
+    updatedBy: 'seed',
+    ...overrides,
+  };
+}
+
+/**
+ * A small valid draft of a final inspection: two sections, three rows. It names a machine
+ * template of its own (`parentId`), which `storeTemplate` stores along with it unless the test
+ * stored one.
+ */
 export function draftTemplate(overrides: Partial<Template> = {}): Template {
   return {
     id: newId(),
     kind: 'final',
+    // Only a final inspection gets a machine template without being given one.
+    ...((overrides.kind ?? 'final') === 'final' && { parentId: newId() }),
     name: 'Final inspection – RigiMill MG',
     modelCode: 'RMMG',
     revision: 1,
@@ -143,6 +167,16 @@ export function draftTemplate(overrides: Partial<Template> = {}): Template {
 }
 
 /**
+ * A document as it was stored when a machine template and its final inspection were one: kind
+ * `final` without a parent, with the template's name, model and picture and the final
+ * inspection's checklist. The API splits it when it first reads it (templateSplit.ts).
+ */
+export function legacyTemplate(overrides: Partial<Template> = {}): Template {
+  const { parentId: _none, ...template } = draftTemplate(overrides);
+  return template;
+}
+
+/**
  * A template, or an inspection's template snapshot, as an earlier version stored it, before spare
  * lines were removed: with print settings, and sections with spare lines of their own. Storage
  * still holds such documents, and so do template files exported then.
@@ -159,7 +193,8 @@ export function withSpareLines<T extends { sections: Section[] }>(
 
 /**
  * Stores `draft` as is, plus a published copy of it for each number in `revisions`, the way the
- * seed does. Returns the draft's ETag.
+ * seed does. Returns the draft's ETag. A final inspection whose machine template isn't stored
+ * gets one: for its model, with its picture, named after it.
  */
 export async function storeTemplate(draft: Template, revisions: number[] = []): Promise<string> {
   for (const revision of revisions) {
@@ -176,7 +211,39 @@ export async function storeTemplate(draft: Template, revisions: number[] = []): 
       published,
     );
   }
+  if (draft.kind === 'final' && draft.parentId) {
+    const { coverImageId, modelCode, name } = draft;
+    const holder = machineTemplate({
+      id: draft.parentId,
+      name: machineTemplateName(name) || name,
+      modelCode,
+      ...(coverImageId && { coverImageId }),
+    });
+    await writeJson(CONTAINERS.templates, blobNames.templateDraft(holder.id), holder, {
+      ifNoneMatch: '*',
+    }).catch((error: unknown) => {
+      if (!(error instanceof ConflictError)) throw error;
+    });
+  }
   return writeJson(CONTAINERS.templates, blobNames.templateDraft(draft.id), draft);
+}
+
+/** Stores a legacy document (`legacyTemplate`) exactly as it is, with its revisions. */
+export async function storeLegacyTemplate(
+  draft: Template,
+  revisions: number[] = [],
+): Promise<string> {
+  const { parentId: _none, ...legacy } = draft;
+  for (const revision of revisions) {
+    await writeJson(CONTAINERS.templates, blobNames.templateRevision(draft.id, revision), {
+      ...legacy,
+      status: 'published',
+      revision,
+      changeNote: `Revision ${revision}`,
+      updatedBy: 'publisher@modig.se',
+    });
+  }
+  return writeJson(CONTAINERS.templates, blobNames.templateDraft(draft.id), legacy);
 }
 
 /** An in-progress inspection, nothing filled in, of `template` (default: published revision 2). */

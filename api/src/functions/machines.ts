@@ -205,7 +205,7 @@ export const createMachine = endpoint({ role: 'inspector' }, async (req, context
     settings?.machineModels.some((model) => model.code === body.modelCode) ||
     templates.some(
       (template) =>
-        (template.draft.kind === 'final' || template.draft.kind === 'assembly') &&
+        (template.draft.kind === 'machine' || template.draft.kind === 'assembly') &&
         template.draft.modelCode === body.modelCode,
     );
   if (!known) throw new BadRequestError(`Unknown machine model "${body.modelCode}".`);

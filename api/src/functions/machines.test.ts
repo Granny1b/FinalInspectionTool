@@ -31,6 +31,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { context, principal, request } from '../../test/requests';
 import {
   draftTemplate,
+  machineTemplate,
   resetStorage,
   sampleInspection,
   storeTemplate,
@@ -112,13 +113,18 @@ function call(
   );
 }
 
-/** RigiMill MG: its machine template (published rev 1) and two quality checks. */
+/**
+ * RigiMill MG: its machine template, with a final inspection (published rev 1) and two quality
+ * checks under it.
+ */
 async function model() {
-  const final = draftTemplate({ revision: 2 });
+  const machine = machineTemplate();
+  await storeTemplate(machine);
+  const final = draftTemplate({ parentId: machine.id, revision: 2 });
   await storeTemplate(final, [1]);
-  const preStart = await qualityCheck(final, 'Pre start up');
-  const frame = await qualityCheck(final, 'Frame');
-  return { final, preStart, frame };
+  const preStart = await qualityCheck(machine, 'Pre start up');
+  const frame = await qualityCheck(machine, 'Frame');
+  return { machine, final, preStart, frame };
 }
 
 async function qualityCheck(parent: Template, name: string, published = [1]): Promise<Template> {
@@ -319,11 +325,13 @@ describe('POST /api/machines', () => {
     expect(errorOf(response).message).toBe('Publish “Final inspection – Mill-Ex2” first.');
   });
 
-  it('names the final inspection after the machine template as it is saved now', async () => {
-    const { final } = await model();
-    // Renamed and given a picture after revision 1 was published: neither is ever published.
+  it('gives a final inspection its published name and its machine template’s picture as it is saved now', async () => {
+    const { machine, final } = await model();
+    // The machine template got a picture after revision 1 was published: it is never published.
     const coverImageId = newId();
-    await storeTemplate({ ...final, name: 'RigiMill MG', coverImageId });
+    await storeTemplate({ ...machine, coverImageId });
+    // Renamed since, and not published again: the machine's copy is of what is published.
+    await storeTemplate({ ...final, name: 'Start-up' });
     const { detail } = await newMachine([final.id]);
     const { inspection } = await loaded(detail.checks[0]!.id);
     expect(inspection.templateRevision).toBe(1);
@@ -333,6 +341,29 @@ describe('POST /api/machines', () => {
     });
     // The template's picture is the photo the front page starts with.
     expect(inspection.front.photoId).toBe(coverImageId);
+  });
+
+  it('takes several final inspections of its model, each a check of its own', async () => {
+    const { machine, final } = await model();
+    const startUp = draftTemplate({ parentId: machine.id, name: 'Start-up', revision: 2 });
+    await storeTemplate(startUp, [1]);
+    const { detail } = await newMachine([final.id, startUp.id]);
+    expect(
+      detail.checks.map((check) => [check.kind, check.templateId, check.templateName]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['final', final.id, 'Final inspection – RigiMill MG'],
+        ['final', startUp.id, 'Final inspection – Start-up'],
+      ]),
+    );
+    expect(detail.checks).toHaveLength(2);
+    // The machine template itself is no check.
+    const refused = await call(createMachine, {
+      method: 'POST',
+      body: { machineName: 'M9', modelCode: 'RMMG', serialNumber: 'S', templateIds: [machine.id] },
+    });
+    expect(refused.status).toBe(400);
+    expect(errorOf(refused).message).toMatch(/machine template is not a check/);
   });
 
   it('may have no checks yet', async () => {
@@ -413,12 +444,12 @@ describe('GET /api/machines and the lists', () => {
 
 describe('GET /api/machines?view=dashboard', () => {
   it('gives each machine its checks in the order they are done, with rows and deviations', async () => {
-    const { final, preStart, frame } = await model();
+    const { machine, final, preStart, frame } = await model();
     // Frame before Pre start up, whatever order they were ticked in.
     const order = await saveQualityCheckOrder(
       request({
         principal: admin,
-        params: { id: final.id },
+        params: { id: machine.id },
         body: JSON.stringify({ order: [frame.id, preStart.id] }),
         headers: { 'If-None-Match': '*' },
       }),
@@ -689,8 +720,8 @@ describe('POST /api/machines/{id}/checks', () => {
 
 describe('the order of a model’s quality checks', () => {
   it('is read by everyone, set by admins, and orders a machine’s checks', async () => {
-    const { final, preStart, frame } = await model();
-    const empty = await call(getQualityCheckOrder, { id: final.id });
+    const { machine, final, preStart, frame } = await model();
+    const empty = await call(getQualityCheckOrder, { id: machine.id });
     expect(empty.status).toBe(200);
     expect(empty.jsonBody).toEqual({ order: [] });
     expect(new Headers(empty.headers).get('ETag')).toBeNull();
@@ -698,28 +729,28 @@ describe('the order of a model’s quality checks', () => {
     const order = [frame.id, preStart.id];
     const byInspector = await call(saveQualityCheckOrder, {
       method: 'PUT',
-      id: final.id,
+      id: machine.id,
       body: { order },
     });
     expect(byInspector.status).toBe(403);
     const first = await saveQualityCheckOrder(
       request({
         principal: admin,
-        params: { id: final.id },
+        params: { id: machine.id },
         body: JSON.stringify({ order }),
         headers: { 'If-None-Match': '*' },
       }),
       context(),
     );
     expect(first.status).toBe(200);
-    const stored = await call(getQualityCheckOrder, { id: final.id });
+    const stored = await call(getQualityCheckOrder, { id: machine.id });
     expect(QualityCheckOrderSchema.parse(stored.jsonBody)).toEqual({ order });
 
     // Every quality check once, nothing else; over the version read.
     const missing = await call(saveQualityCheckOrder, {
       who: admin,
       method: 'PUT',
-      id: final.id,
+      id: machine.id,
       body: { order: [frame.id] },
       ifMatch: etagOf(first),
     });
@@ -727,7 +758,7 @@ describe('the order of a model’s quality checks', () => {
     const stale = await call(saveQualityCheckOrder, {
       who: admin,
       method: 'PUT',
-      id: final.id,
+      id: machine.id,
       body: { order: [preStart.id, frame.id] },
       ifMatch: '"0x1"',
     });
@@ -977,15 +1008,15 @@ describe('POST /api/inspections/{id}/template-update', () => {
     expect(await tableRows(updated.id)).toEqual([]);
   });
 
-  it('brings a final inspection up to date under its machine template’s name as it is now', async () => {
+  it('brings a final inspection up to date under the name it was published with', async () => {
     const { final } = await model();
     const { detail } = await newMachine([final.id]);
     const started = await start(detail.checks[0]!.id);
     expect(started.inspection.templateSnapshot.name).toBe('Final inspection – RigiMill MG');
     const added = { id: newId(), title: 'Covers', items: [{ id: newId(), text: 'Covers fitted' }] };
-    const rev2 = await publish(final, 2, [...final.sections, added]);
-    // The template is renamed afterwards, which publishes nothing.
-    await storeTemplate({ ...rev2, status: 'draft', revision: 3, name: 'RigiMill MG 2' });
+    // Renamed in the revision that adds the section; renamed again afterwards, unpublished.
+    const rev2 = await publish({ ...final, name: 'RigiMill MG 2' }, 2, [...final.sections, added]);
+    await storeTemplate({ ...rev2, status: 'draft', revision: 3, name: 'Not yet' });
     const response = await call(updateToTemplate, {
       who: admin,
       method: 'POST',

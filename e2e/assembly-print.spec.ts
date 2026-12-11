@@ -306,7 +306,7 @@ test('the editor previews the draft, marked as one; an inspector prints what is 
   expect(saved.status()).toBe(200);
 
   const list = TemplateListSchema.parse(await (await page.request.get('/api/templates')).json());
-  const machine = list.find((entry) => entry.kind === 'final' && entry.modelCode === 'RMMG')!;
+  const machine = list.find((entry) => entry.kind === 'machine' && entry.modelCode === 'RMMG')!;
   const editor = `/templates/${machine.id}/assembly/${id}`;
   await page.goto(editor);
   await page.getByRole('link', { name: 'Print preview' }).click();

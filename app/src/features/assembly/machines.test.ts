@@ -39,11 +39,13 @@ const MODELS: MachineModel[] = [
 const TEMPLATES = [
   summary({
     id: 'machineRmmg',
-    kind: 'final',
+    kind: 'machine',
     name: 'Final inspection – RigiMill MG',
     coverImageId: 'cover1',
   }),
-  summary({ id: 'machineMillex', kind: 'final', name: 'Mill-Ex2', modelCode: 'MILLEX' }),
+  summary({ id: 'machineMillex', kind: 'machine', name: 'Mill-Ex2', modelCode: 'MILLEX' }),
+  // A final inspection under it names no machine.
+  summary({ id: 'finalRmmg', kind: 'final', parentId: 'machineRmmg', name: 'Start-up' }),
 ];
 
 describe('instructionMachines', () => {

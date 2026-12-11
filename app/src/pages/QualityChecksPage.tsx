@@ -13,7 +13,12 @@ import { QualityCheckList } from '../features/qualityChecks/QualityCheckList';
 import { readQualityCheckFile } from '../features/qualityChecks/transfer';
 import type { TemplatesPageState } from '../features/templates/listView';
 import { MachineHeader } from '../features/templates/MachineHeader';
-import { qualityChecksHref, qualityChecksOf, useTemplates } from '../features/templates/queries';
+import {
+  qualityChecksHref,
+  qualityChecksOf,
+  templateHref,
+  useTemplates,
+} from '../features/templates/queries';
 import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { TemplateFileError } from '../features/templates/transfer';
@@ -74,14 +79,16 @@ export function QualityChecksPage() {
     );
   }
   if (!machine) return <TemplateNotFound />;
-  // A quality check's id: its machine's tab.
-  if (machine.kind === 'quality') {
+  // A quality check's id, or a final inspection's (from when it and its machine template were
+  // one): the machine template's tab.
+  if (machine.kind === 'quality' || machine.kind === 'final') {
     return machine.parentId ? (
       <Navigate to={qualityChecksHref(machine.parentId)} replace />
     ) : (
       <TemplateNotFound />
     );
   }
+  if (machine.kind !== 'machine') return <Navigate to={templateHref(machine)} replace />;
   const machineName = modelName(settings.data?.machineModels, machine.modelCode);
 
   async function pickFile(event: ChangeEvent<HTMLInputElement>) {

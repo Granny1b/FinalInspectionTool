@@ -1,17 +1,24 @@
 import { APP_NAME, finalInspectionTitle, type TemplateExport } from '@modig/shared';
-import { ClipboardCheck, FileUp, Plus, Printer } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
-import { Navigate, useParams } from 'react-router';
-import { Button, ButtonLink } from '../components/Button';
+import { ClipboardCheck, FileUp, Plus } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import { Button } from '../components/Button';
 import { Callout } from '../components/Callout';
 import { EmptyState } from '../components/EmptyState';
 import { LoadError, PageLoading } from '../components/PageStates';
-import { templatePrintHref } from '../features/print/links';
-import { DocumentList, DocumentRow } from '../features/templates/DocumentList';
-import { hasFinalInspection } from '../features/templates/finalInspection';
-import { ImportFinalInspectionDialog } from '../features/templates/ImportFinalInspectionDialog';
+import { CreateFinalInspectionDialog } from '../features/finalInspections/CreateFinalInspectionDialog';
+import { ImportFinalInspectionDialog } from '../features/finalInspections/ImportFinalInspectionDialog';
+import { DocumentList, DocumentRow, NewDocumentRow } from '../features/templates/DocumentList';
+import type { TemplatesPageState } from '../features/templates/listView';
 import { MachineHeader } from '../features/templates/MachineHeader';
-import { finalInspectionHref, templateHref, useTemplates } from '../features/templates/queries';
+import {
+  finalInspectionHref,
+  finalInspectionsHref,
+  finalInspectionsOf,
+  machineTemplateFor,
+  templateHref,
+  useTemplates,
+} from '../features/templates/queries';
 import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { readTemplateFile, TemplateFileError } from '../features/templates/transfer';
@@ -21,12 +28,18 @@ import { useAccess } from '../lib/useMe';
 import { usePersonName } from '../lib/usePeople';
 import { modelName, useSettings } from '../lib/useSettings';
 
+/** /templates/:id/final-inspection — the tab's address when a machine template had only one. */
+export function OldFinalTabRedirect() {
+  const { id = '' } = useParams();
+  return <Navigate to={finalInspectionsHref(id)} replace />;
+}
+
 /**
- * /templates/:id/final-inspection — a machine template's Final inspection tab, laid out as its
- * Assembly and Quality checks tabs: what the tab holds, then the final inspection as a row that
- * opens it. A model has one final inspection at most, and none until someone who writes starts its
- * checklist or imports one (Import JSON, as on the other two tabs): a machine template needs none
- * to exist.
+ * /templates/:id/final-inspections — a machine template's Final inspections tab, as its Assembly
+ * and Quality checks tabs: the final inspections kept under it as a list, and for those who write
+ * them New final inspection and Import JSON. A machine template has as many as its model needs
+ * (one for most; a start-up inspection beside the mechanical one for some), and needs none to
+ * exist.
  */
 export function TemplateFinalPage() {
   const { id = '' } = useParams();
@@ -34,31 +47,42 @@ export function TemplateFinalPage() {
   const templates = useTemplates();
   const settings = useSettings();
   const personName = usePersonName();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState<{ file: TemplateExport; fileName: string } | null>(
     null,
   );
   const [fileError, setFileError] = useState<string | null>(null);
-  const template = templates.data?.find((entry) => entry.id === id);
+  const deleted = (location.state as TemplatesPageState | null)?.deleted;
+  const inspections = useMemo(
+    () => (templates.data ? finalInspectionsOf(templates.data, id) : []),
+    [templates.data, id],
+  );
+  const taken = useMemo(() => inspections.map(({ name }) => ({ name })), [inspections]);
 
-  if (templates.isPending) return <PageLoading label="Loading the final inspection…" />;
+  if (templates.isPending) return <PageLoading label="Loading the final inspections…" />;
   if (templates.isError) {
     return (
       <LoadError
-        title="We couldn't load the final inspection"
+        title="We couldn't load the final inspections"
         message={errorMessage(templates.error)}
         onRetry={() => void templates.refetch()}
         retrying={templates.isFetching}
       />
     );
   }
-  if (!template) return <TemplateNotFound />;
-  // A quality check's or an instruction's id: its own page.
-  if (template.kind !== 'final') return <Navigate to={templateHref(template)} replace />;
+  const found = machineTemplateFor(templates.data, id);
+  if (!found) {
+    // A quality check's or an instruction's id: its own page.
+    const other = templates.data.find((entry) => entry.id === id);
+    return other ? <Navigate to={templateHref(other)} replace /> : <TemplateNotFound />;
+  }
+  // A final inspection's id, from when it and its machine template were one.
+  if (found.redirected) return <Navigate to={finalInspectionsHref(found.template.id)} replace />;
+  const template = found.template;
   const machineName = modelName(settings.data?.machineModels, template.modelCode);
-  const sections = template.sectionTitles ?? [];
-  // Inspectors work from what is published; a draft is the business of those who write.
-  const shown = canWrite ? hasFinalInspection(template) : template.publishedRevision !== null;
 
   async function pickFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -76,9 +100,15 @@ export function TemplateFinalPage() {
     }
   }
 
+  const newButton = (
+    <Button onClick={() => setCreating(true)}>
+      <Plus size={16} aria-hidden="true" />
+      New final inspection
+    </Button>
+  );
   return (
     <>
-      <title>{`Final inspection – ${machineName} · ${APP_NAME}`}</title>
+      <title>{`Final inspections – ${machineName} · ${APP_NAME}`}</title>
       <MachineHeader
         templateId={id}
         modelCode={template.modelCode}
@@ -87,97 +117,120 @@ export function TemplateFinalPage() {
       />
       <TabIntro
         actions={
-          (shown || canWrite) && (
+          canWrite && (
             <>
-              {shown && (
-                <ButtonLink variant="secondary" to={templatePrintHref(id)}>
-                  <Printer size={16} aria-hidden="true" />
-                  Print preview
-                </ButtonLink>
-              )}
-              {canWrite && (
-                <>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".json,application/json"
-                    hidden
-                    onChange={(event) => void pickFile(event)}
-                  />
-                  <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
-                    <FileUp size={16} aria-hidden="true" />
-                    Import JSON
-                  </Button>
-                </>
-              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                onChange={(event) => void pickFile(event)}
+              />
+              <Button variant="secondary" onClick={() => fileInputRef.current?.click()}>
+                <FileUp size={16} aria-hidden="true" />
+                Import JSON
+              </Button>
+              {newButton}
             </>
           )
         }
       >
-        The checklist a finished {machineName} is inspected against before delivery, published in
-        revisions. A machine gets its own copy of the latest one.
+        The checklists a finished {machineName} is inspected against before delivery. Each one is
+        published in revisions; a machine gets its own copy of the latest.
       </TabIntro>
 
-      {fileError && (
-        <div className="mt-6">
-          <Callout tone="error" role="alert" onDismiss={() => setFileError(null)}>
-            {fileError}
-          </Callout>
+      {(deleted !== undefined || fileError) && (
+        <div className="mt-6 space-y-3">
+          {deleted !== undefined && (
+            <Callout
+              tone="success"
+              role="status"
+              // Out of the history entry too, so a reload doesn't bring it back.
+              onDismiss={() => void navigate('.', { replace: true, state: null })}
+            >
+              <strong className="font-semibold">
+                “{finalInspectionTitle(deleted)}” was deleted.
+              </strong>
+            </Callout>
+          )}
+          {fileError && (
+            <Callout tone="error" role="alert" onDismiss={() => setFileError(null)}>
+              {fileError}
+            </Callout>
+          )}
         </div>
       )}
 
       <div className="mt-6">
-        {shown ? (
-          <DocumentList>
-            <DocumentRow
-              href={finalInspectionHref(id)}
-              title={finalInspectionTitle(template.name)}
-              publishedRevision={template.publishedRevision}
-              unpublishedChanges={canWrite && template.hasUnpublishedChanges}
-              parts={{
-                label: 'Sections',
-                titles: sections,
-                untitled: 'Untitled section',
-                empty: 'No sections yet.',
-              }}
-              stats={[
-                { label: 'Sections', value: String(sections.length) },
-                { label: 'Rows', value: String(template.itemCount) },
-                {
-                  label: 'Last edited',
-                  value: formatDate(template.updatedAt),
-                  title: personName(template.updatedBy),
-                },
-              ]}
-            />
-          </DocumentList>
-        ) : (
+        {inspections.length === 0 ? (
           <EmptyState
             icon={ClipboardCheck}
-            title="No final inspection yet"
+            title="No final inspections yet"
             hint={
               canWrite
-                ? 'It is written when the model needs one: the template works without it. Start with its first section, or import one exported as JSON.'
-                : 'It will be shown here once it is published.'
+                ? 'One is written when the model needs it: the template works without. Start a new one, or import one exported as JSON.'
+                : 'They will be listed here once they are written.'
             }
-            action={
-              canWrite ? (
-                <ButtonLink to={finalInspectionHref(id)}>
-                  <Plus size={16} aria-hidden="true" />
-                  Start the checklist
-                </ButtonLink>
-              ) : undefined
-            }
+            action={canWrite ? newButton : undefined}
           />
+        ) : (
+          <DocumentList>
+            {inspections.map((inspection) => {
+              const sections = inspection.sectionTitles ?? [];
+              return (
+                <DocumentRow
+                  key={inspection.id}
+                  href={finalInspectionHref(id, inspection.id)}
+                  title={finalInspectionTitle(inspection.name)}
+                  publishedRevision={inspection.publishedRevision}
+                  unpublishedChanges={canWrite && inspection.hasUnpublishedChanges}
+                  parts={{
+                    label: 'Sections',
+                    titles: sections,
+                    untitled: 'Untitled section',
+                    empty: 'No sections yet.',
+                  }}
+                  stats={[
+                    { label: 'Sections', value: String(sections.length) },
+                    { label: 'Rows', value: String(inspection.itemCount) },
+                    {
+                      label: 'Last edited',
+                      value: formatDate(inspection.updatedAt),
+                      title: personName(inspection.updatedBy),
+                    },
+                  ]}
+                />
+              );
+            })}
+            {canWrite && (
+              <NewDocumentRow
+                label="New final inspection"
+                hint="Another checklist this machine is inspected against, such as Start-up."
+                onClick={() => setCreating(true)}
+              />
+            )}
+          </DocumentList>
         )}
       </div>
 
+      {creating && (
+        <CreateFinalInspectionDialog
+          parentId={id}
+          machineName={machineName}
+          // A machine template's first one is, for most models, its only one: called after it.
+          suggestedName={inspections.length === 0 ? template.name : ''}
+          taken={taken}
+          onClose={() => setCreating(false)}
+        />
+      )}
       {importing && (
         <ImportFinalInspectionDialog
           file={importing.file}
           fileName={importing.fileName}
-          template={template}
+          parentId={id}
+          modelCode={template.modelCode}
           machineName={machineName}
+          taken={taken}
           onClose={() => setImporting(null)}
         />
       )}

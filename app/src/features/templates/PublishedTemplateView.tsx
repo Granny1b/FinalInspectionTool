@@ -19,7 +19,7 @@ type Props = {
   badges?: ReactNode;
   /** This revision's print preview (a quality check's instructions, an assembly instruction). */
   printHref?: string;
-  /** 2 under a machine's heading (its Final inspection tab); the page's heading otherwise. */
+  /** 2 under another heading of the page; the page's heading otherwise. */
   titleLevel?: 1 | 2;
 };
 
@@ -82,7 +82,8 @@ export function PublishedTemplateView({
         />
         <TemplateDocument
           sections={template.sections}
-          variant={template.kind}
+          // A machine template has no checklist; nothing else is shown here.
+          variant={template.kind === 'machine' ? 'final' : template.kind}
           // A step of an assembly instruction can be flagged as wrong by whoever reads it.
           flagFor={assembly ? { templateId: template.id } : undefined}
         />

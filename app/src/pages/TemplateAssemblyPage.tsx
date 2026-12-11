@@ -18,6 +18,7 @@ import {
   assemblyEditorHref,
   assemblyHref,
   assemblyInstructionsOf,
+  templateAssemblyHref,
   templateHref,
   useTemplates,
 } from '../features/templates/queries';
@@ -63,8 +64,12 @@ export function TemplateAssemblyPage() {
     );
   }
   if (!template) return <TemplateNotFound />;
+  // A final inspection's id, from when it and its machine template were one: that template's tab.
+  if (template.kind === 'final' && template.parentId) {
+    return <Navigate to={templateAssemblyHref(template.parentId)} replace />;
+  }
   // A quality check's or an instruction's id: its own page.
-  if (template.kind !== 'final') return <Navigate to={templateHref(template)} replace />;
+  if (template.kind !== 'machine') return <Navigate to={templateHref(template)} replace />;
   const machine: AssemblyMachine = {
     templateId: id,
     modelCode: template.modelCode,

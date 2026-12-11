@@ -36,6 +36,7 @@ import {
   loadDetail,
   loadRevision,
   loadTemplate,
+  machineTemplateNotPublished,
   nextRevision,
   templateNotFound,
 } from '../lib/templates';
@@ -52,6 +53,7 @@ export const publishTemplate = endpoint({ role: 'admin' }, async (req, context, 
   const current = await loadTemplate(id);
   if (!current) throw templateNotFound();
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
+  if (current.draft.kind === 'machine') throw machineTemplateNotPublished();
   const issues = validateForPublish(current.draft);
   if (issues.length > 0) {
     const problems = issues.length === 1 ? 'one problem' : `${issues.length} problems`;

@@ -47,7 +47,12 @@ async function main(): Promise<void> {
   if (values['dry-run']) {
     // Build the documents anyway so a dry run also proves they pass the shared schemas.
     const now = new Date().toISOString();
-    buildTemplateDocuments(parsed, { templateId: newId(), sourceFile, now });
+    buildTemplateDocuments(parsed, {
+      machineTemplateId: newId(),
+      templateId: newId(),
+      sourceFile,
+      now,
+    });
     buildSettings(parsed, now);
     console.log('\nDry run: documents are valid; nothing was written.');
     return;
@@ -112,11 +117,16 @@ function printReport({ createdContainers, settings, template }: SeedReport): voi
   }
   const revisionPath = `${CONTAINERS.templates}/${blobNames.templateRevision(id, template.publishedRevision)}`;
   if (template.action === 'created') {
-    console.log(`Template    created ${revisionPath} (published)`);
+    console.log(`Template    created ${revisionPath} (final inspection, published)`);
+    console.log(`            created ${draftPath} (draft, revision ${template.draftRevision})`);
   } else {
-    console.log(`Template    completing an import that stopped after ${revisionPath}:`);
+    console.log(`Template    completed an import that stopped after ${revisionPath}:`);
+    console.log(`            ${draftPath} (draft, revision ${template.draftRevision})`);
   }
-  console.log(`            created ${draftPath} (draft, revision ${template.draftRevision})`);
+  if (template.machineTemplateId) {
+    const machinePath = `${CONTAINERS.templates}/${blobNames.templateDraft(template.machineTemplateId)}`;
+    console.log(`            ${machinePath} (the machine template it is kept under)`);
+  }
 }
 
 /** Turn "connection refused" into what to do about it. */

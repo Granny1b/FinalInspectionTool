@@ -22,8 +22,8 @@ import {
   assemblyEditHref,
   assemblyHref,
   parseRevision,
-  qualityCheckHref,
   templateHref,
+  templateLookupHref,
   useTemplateDetail,
   useTemplateRevision,
   useTemplates,
@@ -96,7 +96,8 @@ function LatestPrint({ id }: { id: string }) {
   if (!revision.data) return <PrintLoading />;
   return (
     <TemplatePrint
-      // A final inspection prints under its machine template's name and picture as they are now.
+      // A final inspection prints for its machine template's model and with its picture as they
+      // are now (the list has both on it).
       template={summary.kind === 'final' ? underItsTemplate(revision.data, summary) : revision.data}
       draft={false}
       back={{ to: templateHref(summary), label: 'Back to the final inspection' }}
@@ -107,15 +108,23 @@ function LatestPrint({ id }: { id: string }) {
 function RevisionPrint({ id, param }: { id: string; param: string }) {
   const number = parseRevision(param);
   const revision = useTemplateRevision(id, number);
+  // Only for a final inspection's picture as it is now; the page works without it.
+  const templates = useTemplates();
+  const summary = templates.data?.find((template) => template.id === id);
   if (number === null || isMissing(revision.error)) return <NotFound what="revision" />;
   if (revision.isError) return <PrintLoadError query={revision} />;
-  if (!revision.data) return <PrintLoading />;
+  if (!revision.data || templates.isPending) return <PrintLoading />;
   return (
     <TemplatePrint
-      template={revision.data}
+      template={
+        summary?.kind === 'final' ? underItsTemplate(revision.data, summary) : revision.data
+      }
       draft={false}
       revision={number}
-      back={{ to: `/templates/${id}/revisions/${number}`, label: `Back to revision ${number}` }}
+      back={{
+        to: `${templateLookupHref(id)}/revisions/${number}`,
+        label: `Back to revision ${number}`,
+      }}
     />
   );
 }
@@ -130,6 +139,8 @@ type PrintProps = {
 
 /** A final inspection's checklist, a quality check's instructions or an assembly instruction. */
 function TemplatePrint(props: PrintProps) {
+  // A machine template holds documents and has nothing to print itself.
+  if (props.template.kind === 'machine') return <NotFound />;
   if (props.template.kind === 'assembly') return <AssemblyTemplatePrint {...props} />;
   return props.template.kind === 'quality' ? (
     <QualityTemplatePrint {...props} />
@@ -237,7 +248,7 @@ function AssemblyTemplatePrint({ template, draft, revision }: PrintProps) {
  * pictures, nothing to fill in. Its way back is to the quality check's own pages, under its
  * machine.
  */
-function QualityTemplatePrint({ template, draft, revision }: PrintProps) {
+function QualityTemplatePrint({ template, draft, back: page, revision }: PrintProps) {
   const settings = useSettings();
   const people = usePeopleDirectory();
   const directory = people.data;
@@ -257,13 +268,12 @@ function QualityTemplatePrint({ template, draft, revision }: PrintProps) {
   if (settings.isError) return <PrintLoadError query={settings} />;
   if (!model || images.loading) return <PrintLoading />;
 
-  const page = template.parentId
-    ? qualityCheckHref(template.parentId, template.id)
-    : `/templates/${template.id}`;
+  // The page it was opened from, under the machine template it has now (an older revision names
+  // the one it had when it was published).
   const back: Back =
     revision === undefined
-      ? { to: page, label: draft ? 'Back to the editor' : 'Back to the quality check' }
-      : { to: `${page}/revisions/${revision}`, label: `Back to revision ${revision}` };
+      ? { to: page.to, label: draft ? 'Back to the editor' : 'Back to the quality check' }
+      : page;
   return (
     <PrintView
       model={model}

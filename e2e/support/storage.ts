@@ -92,10 +92,35 @@ const CHECKLIST = [
 ];
 
 /**
- * A two-section, six-row template, or the given checklist (e.g. a copy of the seeded one).
- * `published` adds revision 1 with the same content, so the draft continues as revision 2
- * without unpublished changes. A test that counts across inspections (Insights) passes a model
- * code of its own, so other tests' inspections never mix in.
+ * A machine template with nothing under it: the holder of a model's final inspections, quality
+ * checks and assembly instructions (a name and a model; it is never published).
+ */
+export async function createMachineTemplate(
+  name: string,
+  modelCode = TEST_MODEL,
+): Promise<Template> {
+  const machine: Template = {
+    id: newId(),
+    kind: 'machine',
+    name,
+    modelCode,
+    revision: 1,
+    status: 'draft',
+    sections: [],
+    updatedAt: new Date().toISOString(),
+    updatedBy: 'e2e@modig.se',
+  };
+  await writeTemplate(blobNames.templateDraft(machine.id), machine);
+  return machine;
+}
+
+/**
+ * A machine template called `name` with one final inspection of the same name under it, which is
+ * what is returned (its `parentId` is the machine template): a two-section, six-row checklist, or
+ * the given one (e.g. a copy of the seeded one). `published` adds revision 1 with the same
+ * content, so the draft continues as revision 2 without unpublished changes. A test that counts
+ * across inspections (Insights) passes a model code of its own, so other tests' inspections never
+ * mix in.
  */
 export async function createTemplate(
   name: string,
@@ -103,11 +128,23 @@ export async function createTemplate(
   checklist?: { sections: Section[] },
   modelCode = TEST_MODEL,
 ): Promise<Template> {
+  const machine = await createMachineTemplate(name, modelCode);
+  return createFinalInspection(machine, name, published, checklist);
+}
+
+/** Another final inspection under `parent` (a machine template, or a final inspection of one). */
+export async function createFinalInspection(
+  parent: Template,
+  name: string,
+  published = false,
+  checklist?: { sections: Section[] },
+): Promise<Template> {
   const draft: Template = {
     id: newId(),
     kind: 'final',
+    parentId: machineTemplateIdOf(parent),
     name,
-    modelCode,
+    modelCode: parent.modelCode,
     revision: published ? 2 : 1,
     status: 'draft',
     sections:
@@ -133,11 +170,53 @@ export async function createTemplate(
   return draft;
 }
 
+/** The machine template a document is kept under; a machine template's own id. */
+export function machineTemplateIdOf(template: Pick<Template, 'id' | 'kind' | 'parentId'>): string {
+  return template.kind === 'machine' ? template.id : (template.parentId ?? template.id);
+}
+
+/** The machine template of the document `id` (itself, when it is one or is not stored). */
+async function machineTemplateIdOfStored(id: string): Promise<string> {
+  const draft = await readTemplate(blobNames.templateDraft(id)).catch(() => null);
+  return draft ? machineTemplateIdOf(draft) : id;
+}
+
+/** The ids of the documents of `kind` kept under machine template `parentId`. */
+async function documentsUnder(parentId: string, kind: Template['kind']): Promise<string[]> {
+  const ids: string[] = [];
+  for await (const blob of templates.listBlobsFlat()) {
+    const [id = '', file] = blob.name.split('/');
+    if (file !== 'draft.json') continue;
+    const draft = await readTemplate(blob.name).catch(() => null);
+    if (draft?.kind === kind && draft.parentId === parentId) ids.push(id);
+  }
+  return ids;
+}
+
 /**
- * Deletes a template's draft, revisions, cover photos and guide images (originals and marked-up
- * copies), which its inspections' snapshots share: they go with the template.
+ * Deletes a template as a test made it: given a machine template or a final inspection under one
+ * (what createTemplate returns), the machine template and every final inspection under it, those
+ * made in the UI too. Any other document goes alone. Quality checks have deleteQualityChecks.
+ * Give the template itself rather than its id when the test may have deleted it in the UI: what
+ * is left of it is then still found.
  */
-export async function deleteTemplate(id: string): Promise<void> {
+export async function deleteTemplate(template: string | Template): Promise<void> {
+  const id = typeof template === 'string' ? template : template.id;
+  const draft =
+    typeof template === 'string'
+      ? await readTemplate(blobNames.templateDraft(id)).catch(() => null)
+      : template;
+  if (!draft || draft.kind === 'quality' || draft.kind === 'assembly') return deleteDocument(id);
+  const machineId = machineTemplateIdOf(draft);
+  const ids = new Set([id, machineId, ...(await documentsUnder(machineId, 'final'))]);
+  await Promise.all([...ids].map((entry) => deleteDocument(entry)));
+}
+
+/**
+ * Deletes one document's draft, revisions, cover photos and guide images (originals and marked-up
+ * copies), which its inspections' snapshots share: they go with it.
+ */
+async function deleteDocument(id: string): Promise<void> {
   const names: string[] = [];
   for await (const blob of templates.listBlobsFlat({ prefix: `${id}/` })) names.push(blob.name);
   const imageIds = new Set<string>();
@@ -162,9 +241,9 @@ export async function deleteTemplate(id: string): Promise<void> {
 }
 
 /**
- * A quality check of `parent` (its machine template), written straight into
- * storage like createTemplate: "Quality check – Pre start up", one section of two rows with how, references
- * and time. `published` adds revision 1 with the same content; `guide` gives the first row its
+ * A quality check under `parent` (a machine template, or a final inspection of one: what
+ * createTemplate returns), written straight into storage like createTemplate: "Quality check –
+ * Pre start up", one section of two rows with how, references and time. `published` adds revision 1 with the same content; `guide` gives the first row its
  * pictures and more information.
  */
 export async function createQualityCheck(
@@ -175,7 +254,7 @@ export async function createQualityCheck(
   const draft: Template = {
     id: newId(),
     kind: 'quality',
-    parentId: parent.id,
+    parentId: machineTemplateIdOf(parent),
     name: 'Quality check – Pre start up',
     modelCode: parent.modelCode,
     revision: published ? 2 : 1,
@@ -259,19 +338,24 @@ export async function createAssemblyInstruction(
 }
 
 /**
- * Deletes every quality check of the machine whose machine template is `parentId`, with
- * its revisions and pictures (as deleteTemplate). Quality checks created in the UI are found by
- * their `parentId`.
+ * Deletes every quality check under the machine template `parentId` (or under the machine
+ * template of the final inspection `parentId`: what createTemplate returns), with its revisions
+ * and pictures (as deleteTemplate). Quality checks created in the UI are found by their
+ * `parentId`.
  */
-export async function deleteQualityChecks(parentId: string): Promise<void> {
-  const ids: string[] = [];
-  for await (const blob of templates.listBlobsFlat()) {
-    const [id = '', file] = blob.name.split('/');
-    if (file !== 'draft.json') continue;
-    const draft = await readTemplate(blob.name).catch(() => null);
-    if (draft?.kind === 'quality' && draft.parentId === parentId) ids.push(id);
-  }
-  await Promise.all(ids.map((id) => deleteTemplate(id)));
+export async function deleteQualityChecks(parent: string | Template): Promise<void> {
+  const machineId =
+    typeof parent === 'string'
+      ? await machineTemplateIdOfStored(parent)
+      : machineTemplateIdOf(parent);
+  const ids = await documentsUnder(machineId, 'quality');
+  await Promise.all(ids.map((id) => deleteDocument(id)));
+}
+
+/** The final inspections under a machine template (or beside a final inspection), as stored. */
+export async function storedFinalInspections(parentId: string): Promise<Template[]> {
+  const ids = await documentsUnder(await machineTemplateIdOfStored(parentId), 'final');
+  return Promise.all(ids.map((id) => readTemplate(blobNames.templateDraft(id))));
 }
 
 /** Stores a JPEG as an uploaded image (`images/{id}.jpg`) and returns its new id. */

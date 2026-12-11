@@ -15,6 +15,7 @@ import { context, principal, request } from '../../test/requests';
 import type { ClientPrincipal } from '../lib/auth';
 import {
   draftTemplate,
+  machineTemplate,
   resetStorage,
   storeTemplate,
   useTestStorage,
@@ -225,12 +226,28 @@ describe('POST /api/templates/{id}/publish', () => {
     expect(TemplateDetailSchema.parse(response.jsonBody).draft.revision).toBe(2);
   });
 
-  it('publishes a final inspection whatever its machine template is called, unnamed too', async () => {
-    // The name is the machine template's, kept on its own page: publishing asks nothing of it.
-    const draft = draftTemplate({ name: '' });
+  it('publishes a final inspection whatever its machine template is called, but not without a name of its own', async () => {
+    const machine = machineTemplate({ name: '' });
+    await storeTemplate(machine);
+    const draft = draftTemplate({ parentId: machine.id, name: 'Start-up' });
     const response = await publish(draft.id, await storeTemplate(draft));
     expect(response.status).toBe(200);
     expect(await revisionNumbers(draft.id)).toHaveLength(1);
+
+    const unnamed = draftTemplate({ parentId: machine.id, name: ' ' });
+    const refused = await publish(unnamed.id, await storeTemplate(unnamed));
+    expect(refused.status).toBe(400);
+    expect(errorOf(refused).details).toEqual([
+      { target: { kind: 'template' }, message: 'The final inspection needs a name.' },
+    ]);
+  });
+
+  it('400 for a machine template: it holds documents and is not published itself', async () => {
+    const machine = machineTemplate();
+    const response = await publish(machine.id, await storeTemplate(machine));
+    expect(response.status).toBe(400);
+    expect(errorOf(response).message).toMatch(/A machine template is not published/);
+    expect(await revisionNumbers(machine.id)).toEqual([]);
   });
 
   it('400 with the problems as details when the draft is not ready', async () => {

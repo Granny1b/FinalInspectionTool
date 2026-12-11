@@ -47,8 +47,8 @@ const test = base.extend<{
     const check = await createQualityCheck(template, true);
     await use({ model, id: `Magellan#${letters.join('')}`, template, check });
     await deleteInspectionsOf([template.id, check.id]);
-    await deleteQualityChecks(template.id);
-    await deleteTemplate(template.id);
+    await deleteQualityChecks(template);
+    await deleteTemplate(template);
   },
 });
 

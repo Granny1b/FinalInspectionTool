@@ -55,8 +55,8 @@ const test = base.extend<{ model: Model }>({
     await use({ code, final, preStart, frame });
     await deleteInspectionsOf([final.id, preStart.id, frame.id]);
     await deleteMachinesOf([code]);
-    await deleteQualityChecks(final.id);
-    await deleteTemplate(final.id);
+    await deleteQualityChecks(final);
+    await deleteTemplate(final);
   },
 });
 
@@ -347,17 +347,17 @@ test('an admin orders a model’s quality checks; machines get them in that orde
   model,
 }) => {
   await signIn(context, ADMIN, ['admin']);
-  await page.goto(`/templates/${model.final.id}/quality-checks`);
+  await page.goto(`/templates/${model.final.parentId}/quality-checks`);
   const titles = page.getByRole('heading', { level: 2, name: /^Quality check – / });
   // By title until an order is set.
   await expect(titles).toHaveText(['Quality check – Frame', 'Quality check – Pre start up']);
-  // Pre start up first, moved with the keyboard on its handle (beside Frame in the grid).
-  // Each step once the last is announced: the drag measures the cards first.
+  // Pre start up first, moved with the keyboard on its handle (below Frame in the list).
+  // Each step once the last is announced: the drag measures the rows first.
   const announced = page.locator('[id^="DndLiveRegion"]');
   await page.getByRole('button', { name: 'Move Quality check – Pre start up' }).focus();
   await page.keyboard.press('Space');
   await expect(announced).toHaveText('Quality check – Pre start up is over number 2.');
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
   await expect(announced).toHaveText('Quality check – Pre start up is over number 1.');
   await page.keyboard.press('Space');
   await expect(announced).toHaveText('Quality check – Pre start up is now number 1.');
@@ -366,7 +366,7 @@ test('an admin orders a model’s quality checks; machines get them in that orde
     .poll(
       async () =>
         (await (
-          await page.request.get(`/api/templates/${model.final.id}/quality-check-order`)
+          await page.request.get(`/api/templates/${model.final.parentId}/quality-check-order`)
         ).json()) as unknown,
     )
     .toEqual({ order: [model.preStart.id, model.frame.id] });

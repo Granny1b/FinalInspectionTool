@@ -538,7 +538,7 @@ function SpotChecks({ checks }: { checks: readonly DashboardCheck[] }) {
  */
 function CheckCard({ check, step }: { check: DashboardCheck; step: string }) {
   const mark = checkMark(check);
-  const title = check.kind === 'final' ? 'Final inspection' : checkTitle(check);
+  const title = checkTitle(check);
   const nok = check.nokCount > 0 ? `${check.nokCount} NOK` : 'no NOK';
   return (
     <li

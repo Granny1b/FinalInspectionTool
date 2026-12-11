@@ -46,8 +46,8 @@ const test = base.extend<Fixtures>({
     const preStart = await createQualityCheck(final, true);
     await use({ code, final, preStart });
     await deleteInspectionsOf([final.id, preStart.id]);
-    await deleteQualityChecks(final.id);
-    await deleteTemplate(final.id);
+    await deleteQualityChecks(final);
+    await deleteTemplate(final);
   },
   // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take an object pattern first
   made: async ({}, use) => {

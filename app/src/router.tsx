@@ -164,7 +164,7 @@ export const router = createBrowserRouter([
         path: 'templates/:id/overview',
         lazy: async () => {
           const { TemplateEditorPage } = await import('./pages/TemplateEditorPage');
-          return { element: <TemplateEditorPage key="overview" part="overview" /> };
+          return { element: <TemplateEditorPage /> };
         },
       },
       {
@@ -181,21 +181,43 @@ export const router = createBrowserRouter([
           return { element: <AssemblyEditorPage /> };
         },
       },
-      // Its Final inspection tab, laid out as the two before it.
+      // Its final inspections: the tab, one final inspection, a revision of one.
       {
-        path: 'templates/:id/final-inspection',
+        path: 'templates/:id/final-inspections',
         lazy: async () => {
           const { TemplateFinalPage } = await import('./pages/TemplateFinalPage');
           return { element: <TemplateFinalPage /> };
         },
       },
-      // Its final inspection itself: the editor, or the latest revision. The address a template
-      // had when it was only that, so older links open the checklist.
+      {
+        path: 'templates/:id/final-inspections/:fiId',
+        lazy: async () => {
+          const { FinalInspectionPage } = await import('./pages/FinalInspectionPage');
+          return { element: <FinalInspectionPage /> };
+        },
+      },
+      {
+        path: 'templates/:id/final-inspections/:fiId/revisions/:revision',
+        lazy: async () => {
+          const { TemplateRevisionPage } = await import('./pages/TemplateRevisionPage');
+          return { element: <TemplateRevisionPage /> };
+        },
+      },
+      // The tab's address from when a machine template had one final inspection.
+      {
+        path: 'templates/:id/final-inspection',
+        lazy: async () => {
+          const { OldFinalTabRedirect } = await import('./pages/TemplateFinalPage');
+          return { element: <OldFinalTabRedirect /> };
+        },
+      },
+      // Anything by its id alone, sent on to where it is. The address a final inspection (and a
+      // revision of one) had when it and its machine template were one, so older links open it.
       {
         path: 'templates/:id',
         lazy: async () => {
-          const { TemplateEditorPage } = await import('./pages/TemplateEditorPage');
-          return { element: <TemplateEditorPage key="checklist" /> };
+          const { TemplateLookupPage } = await import('./pages/TemplateEditorPage');
+          return { element: <TemplateLookupPage /> };
         },
       },
       {

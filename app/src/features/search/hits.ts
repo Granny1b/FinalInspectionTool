@@ -5,6 +5,7 @@
  */
 import {
   documentName,
+  finalInspectionTitle,
   isWebLink,
   stepRef,
   type InspectionKind,
@@ -16,10 +17,11 @@ import {
 } from '@modig/shared';
 
 import { inspectionHref } from '../inspections/listFilter';
+import { templateHref } from '../templates/queries';
 
 /** What a check is, on the grey line under its number. */
 const CHECK_NAMES: Record<InspectionKind, (inspection: InspectionSummary) => string> = {
-  final: () => 'Final inspection',
+  final: (inspection) => finalInspectionTitle(inspection.templateName ?? ''),
   quality: (inspection) => inspection.templateName || 'Quality check',
   spot: (inspection) =>
     inspection.spot?.about ? `Spot check · ${inspection.spot.about}` : 'Spot check',
@@ -189,8 +191,8 @@ export function buildHits(data: SearchData): Hit[] {
 
   for (const template of data.templates) {
     const published = template.publishedRevision !== null;
-    // A machine template is found whether or not it has a final inspection: it is a container.
-    if (!published && !data.canWrite && template.kind !== 'final') continue;
+    // A machine template is found whether or not anything under it is published: it is a holder.
+    if (!published && !data.canWrite && template.kind !== 'machine') continue;
     const model = modelName(template.modelCode);
     const revision = published ? `Rev ${template.publishedRevision}` : 'Not published';
     if (template.kind === 'assembly') {
@@ -203,17 +205,21 @@ export function buildHits(data: SearchData): Hit[] {
         text: hay(template.name, model, template.modelCode),
       });
     } else {
-      const quality = template.kind === 'quality';
+      const kind = template.kind;
       hits.push({
         group: 'templates',
         key: `template:${template.id}`,
-        title: template.name || (quality ? 'Untitled quality check' : 'Untitled template'),
-        // A machine template is a container: only a document under it has a revision.
-        detail: quality ? `Quality check · ${model} · ${revision}` : `Machine template · ${model}`,
-        href:
-          quality && template.parentId
-            ? `/templates/${template.parentId}/quality-checks/${template.id}`
-            : `/templates/${template.id}/overview`,
+        title:
+          kind === 'final'
+            ? finalInspectionTitle(template.name)
+            : template.name ||
+              (kind === 'quality' ? 'Untitled quality check' : 'Untitled template'),
+        // A machine template is a holder: only a document under it has a revision.
+        detail:
+          kind === 'machine'
+            ? `Machine template · ${model}`
+            : `${kind === 'quality' ? 'Quality check' : 'Final inspection'} · ${model} · ${revision}`,
+        href: templateHref(template),
         text: hay(template.name, model, template.modelCode),
       });
     }

@@ -45,7 +45,7 @@ const test = base.extend<{
       model,
     );
     await use(template);
-    await deleteTemplate(template.id);
+    await deleteTemplate(template);
   },
   inspect: async ({ published }, use) => {
     const ids: string[] = [];

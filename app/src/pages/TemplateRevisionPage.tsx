@@ -5,14 +5,16 @@ import { Breadcrumbs } from '../components/Breadcrumbs';
 import { LoadError, PageLoading } from '../components/PageStates';
 import { templatePrintHref } from '../features/print/links';
 import { Badge } from '../features/templates/Badge';
+import { underItsTemplate } from '../features/templates/finalInspection';
 import { PublishedTemplateView } from '../features/templates/PublishedTemplateView';
 import {
   assemblyHref,
   finalInspectionHref,
+  finalInspectionsHref,
   parseRevision,
   qualityCheckHref,
   qualityChecksHref,
-  templateFinalHref,
+  templateLookupHref,
   templateOverviewHref,
   useTemplateRevision,
   useTemplates,
@@ -23,25 +25,29 @@ import { useCurrentUser } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
 /**
- * /templates/:id/revisions/:revision, and a quality check's at
- * /templates/:id/quality-checks/:qcId/revisions/:revision, and an assembly instruction's at
- * /assembly/:id/revisions/:revision — one published revision, read-only (from the revision
- * history).
+ * One published revision, read-only (from the revision history): a final inspection's at
+ * /templates/:id/final-inspections/:fiId/revisions/:revision, a quality check's at
+ * /templates/:id/quality-checks/:qcId/revisions/:revision and an assembly instruction's at
+ * /assembly/:id/revisions/:revision. /templates/:id/revisions/:revision, the address a final
+ * inspection's revision had when it and its machine template were one, leads to where it is now.
  */
 export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean }) {
-  const { id = '', qcId, revision: param = '' } = useParams();
-  const templateId = qcId ?? id;
+  const { id = '', qcId, fiId, revision: param = '' } = useParams();
+  const templateId = qcId ?? fiId ?? id;
   const canWrite = hasRole(useCurrentUser().roles, 'contributor');
   const number = parseRevision(param);
   const revision = useTemplateRevision(templateId, number);
   const templates = useTemplates();
   const settings = useSettings();
-  // Only to say whether this is the latest revision; the page works without it.
+  // Says whether this is the latest revision, and which machine template the document is under
+  // now (a revision records the one it had when it was published, or none).
   const summary = templates.data?.find((template) => template.id === templateId);
   const latest = summary?.publishedRevision;
 
   if (number === null) return <TemplateNotFound what="revision" />;
-  if (revision.isPending) return <PageLoading label="Loading the revision…" />;
+  if (revision.isPending || (templates.isPending && !assembly)) {
+    return <PageLoading label="Loading the revision…" />;
+  }
   if (revision.isError) {
     return isMissing(revision.error) ? (
       <TemplateNotFound what="revision" />
@@ -55,12 +61,13 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
     );
   }
 
-  const { kind, parentId } = revision.data;
+  const { kind } = revision.data;
+  const parentId = summary?.parentId ?? revision.data.parentId;
   // Each kind at its own address.
   if ((kind === 'assembly') !== assembly) {
     return (
       <Navigate
-        to={`${kind === 'assembly' ? assemblyHref(templateId) : `/templates/${templateId}`}/revisions/${number}`}
+        to={`${kind === 'assembly' ? assemblyHref(templateId) : templateLookupHref(templateId)}/revisions/${number}`}
         replace
       />
     );
@@ -70,8 +77,10 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
       <Navigate to={`${qualityCheckHref(parentId, templateId)}/revisions/${number}`} replace />
     );
   }
-  if (kind === 'final' && qcId) {
-    return <Navigate to={`/templates/${qcId}/revisions/${number}`} replace />;
+  if (kind === 'final' && parentId && (!fiId || parentId !== id)) {
+    return (
+      <Navigate to={`${finalInspectionHref(parentId, templateId)}/revisions/${number}`} replace />
+    );
   }
 
   const badges = (
@@ -103,27 +112,31 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
       />
     );
   }
-  if (kind === 'quality' && parentId) {
-    const machine = templates.data?.find((template) => template.id === parentId);
-    const machineName = modelName(
-      settings.data?.machineModels,
-      machine?.modelCode ?? revision.data.modelCode,
-    );
+  const machine = templates.data?.find((template) => template.id === parentId);
+  const machineName = modelName(
+    settings.data?.machineModels,
+    machine?.modelCode ?? summary?.modelCode ?? revision.data.modelCode,
+  );
+  if (kind === 'quality') {
     return (
       <PublishedTemplateView
         template={revision.data}
         top={
-          <Breadcrumbs
-            items={[
-              { to: '/templates', label: 'Templates' },
-              { to: templateOverviewHref(parentId), label: machineName },
-              { to: qualityChecksHref(parentId), label: 'Quality checks' },
-              {
-                to: qualityCheckHref(parentId, templateId),
-                label: summary?.name || revision.data.name || 'Untitled quality check',
-              },
-            ]}
-          />
+          parentId ? (
+            <Breadcrumbs
+              items={[
+                { to: '/templates', label: 'Templates' },
+                { to: templateOverviewHref(parentId), label: machineName },
+                { to: qualityChecksHref(parentId), label: 'Quality checks' },
+                {
+                  to: qualityCheckHref(parentId, templateId),
+                  label: summary?.name || revision.data.name || 'Untitled quality check',
+                },
+              ]}
+            />
+          ) : (
+            <BackLink to="/templates" label="Templates" />
+          )
         }
         title={revision.data.name || 'Untitled quality check'}
         description={description}
@@ -133,30 +146,32 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
     );
   }
   // A final inspection's revision, under its machine template: the way back as a quality check's.
-  const title = finalInspectionTitle(summary?.name ?? revision.data.name);
+  const title = finalInspectionTitle(revision.data.name);
   return (
     <PublishedTemplateView
-      template={revision.data}
+      // For its machine template's model and with its picture, as they are now.
+      template={machine ? underItsTemplate(revision.data, machine) : revision.data}
       top={
-        <Breadcrumbs
-          items={[
-            { to: '/templates', label: 'Templates' },
-            {
-              to: templateOverviewHref(id),
-              label: modelName(
-                settings.data?.machineModels,
-                summary?.modelCode ?? revision.data.modelCode,
-              ),
-            },
-            { to: templateFinalHref(id), label: 'Final inspection' },
-            { to: finalInspectionHref(id), label: title },
-          ]}
-        />
+        parentId ? (
+          <Breadcrumbs
+            items={[
+              { to: '/templates', label: 'Templates' },
+              { to: templateOverviewHref(parentId), label: machineName },
+              { to: finalInspectionsHref(parentId), label: 'Final inspections' },
+              {
+                to: finalInspectionHref(parentId, templateId),
+                label: finalInspectionTitle(summary?.name ?? revision.data.name),
+              },
+            ]}
+          />
+        ) : (
+          <BackLink to="/templates" label="Templates" />
+        )
       }
       title={title}
       description={description}
       badges={badges}
-      printHref={templatePrintHref(id, number)}
+      printHref={templatePrintHref(templateId, number)}
     />
   );
 }

@@ -3,9 +3,11 @@ import { TemplateSchema, type Guide, type Item, type Template } from './schemas'
 import { qualityCheckExport, templateExport } from './templateTransfer';
 import {
   CreateAnyTemplateRequestSchema,
+  CreateFinalInspectionRequestSchema,
   CreateQualityCheckRequestSchema,
   CreateTemplateRequestSchema,
   ImportAnyTemplateRequestSchema,
+  ImportFinalInspectionRequestSchema,
   ImportQualityCheckRequestSchema,
   ImportTemplateRequestSchema,
   TemplateDraftInputSchema,
@@ -53,12 +55,15 @@ describe('validateForPublish', () => {
     ]);
   });
 
-  it('flags untitled sections and no sections at all, but never a machine template’s name', () => {
-    // The name is the machine template's own, not the final inspection's: nothing to publish.
+  it('flags a missing name, untitled sections and no sections at all', () => {
+    // A final inspection's name is its own, published with its checklist.
     expect(validateForPublish({ name: ' ', sections: [] }).map((i) => i.message)).toEqual([
+      'The final inspection needs a name.',
       'Add at least one section.',
     ]);
-    expect(validateForPublish({ ...base, name: '' })).toEqual([]);
+    expect(validateForPublish({ ...base, name: '' })).toEqual([
+      { target: { kind: 'template' }, message: 'The final inspection needs a name.' },
+    ]);
     const issues = validateForPublish({
       name: 'x',
       sections: [
@@ -149,11 +154,19 @@ describe('hasUnpublishedChanges', () => {
     ).toBe(true);
   });
 
-  it('leaves a machine template’s name, model and picture out: only its checklist is published', () => {
+  it('counts a final inspection’s name, but not its machine template’s model and picture', () => {
+    expect(hasUnpublishedChanges({ ...base, name: 'Start-up' }, published)).toBe(true);
+    // The model and the picture are the machine template's, in effect as they are saved there.
     expect(hasUnpublishedChanges({ ...base, coverImageId: 'img1' }, published)).toBe(false);
-    expect(hasUnpublishedChanges({ ...base, name: 'RigiMill MG' }, published)).toBe(false);
     expect(hasUnpublishedChanges({ ...base, modelCode: 'HHV' }, published)).toBe(false);
-    // An assembly instruction publishes its name with the rest.
+    // A revision from when a template and its final inspection were one recorded its picture.
+    expect(hasUnpublishedChanges(base, { ...published, coverImageId: 'img1' })).toBe(false);
+    // A quality check is for its machine template's model, too.
+    const check: Template = { ...base, kind: 'quality', parentId: 'tpl0' };
+    expect(
+      hasUnpublishedChanges({ ...check, modelCode: 'HHV' }, { ...published, kind: 'quality' }),
+    ).toBe(false);
+    // An assembly instruction is for the model it was written for.
     const instruction: Template = { ...base, kind: 'assembly' };
     expect(
       hasUnpublishedChanges(
@@ -164,6 +177,12 @@ describe('hasUnpublishedChanges', () => {
     // The editor's own comparison (is there something to save?) still sees them.
     expect(sameTemplateContent({ ...base, name: 'RigiMill MG' }, base)).toBe(false);
     expect(sameTemplateContent({ ...base, coverImageId: 'img1' }, base)).toBe(false);
+  });
+
+  it('is never true for a machine template: it holds documents and is not published', () => {
+    const machine: Template = { ...base, kind: 'machine', sections: [] };
+    expect(hasUnpublishedChanges(machine, null)).toBe(false);
+    expect(hasUnpublishedChanges({ ...machine, name: 'Renamed' }, null)).toBe(false);
   });
 
   it('sees no change in the spare lines an older stored revision still carries', () => {
@@ -268,6 +287,38 @@ describe('request schemas', () => {
         modelCode: 'HMC800',
         newModel: { code: 'HMC800', name: ' ' },
       }).success,
+    ).toBe(false);
+  });
+
+  it('create takes a final inspection under a machine template, with a name', () => {
+    const request = { kind: 'final', parentId: 'tpl0', name: ' Start-up ' };
+    expect(CreateAnyTemplateRequestSchema.parse(request)).toEqual({ ...request, name: 'Start-up' });
+    expect(CreateFinalInspectionRequestSchema.safeParse({ ...request, name: ' ' }).success).toBe(
+      false,
+    );
+    expect(
+      CreateFinalInspectionRequestSchema.safeParse({ kind: 'final', name: 'Start-up' }).success,
+    ).toBe(false);
+    // A machine template is made without a kind, or as kind machine.
+    expect(CreateAnyTemplateRequestSchema.parse({ name: 'X', modelCode: 'RMMG' })).toEqual({
+      name: 'X',
+      modelCode: 'RMMG',
+    });
+    expect(
+      CreateAnyTemplateRequestSchema.parse({ kind: 'machine', name: 'X', modelCode: 'RMMG' }),
+    ).toEqual({ kind: 'machine', name: 'X', modelCode: 'RMMG' });
+  });
+
+  it('import takes a template file as another final inspection of a machine template', () => {
+    const file = templateExport(base, 'RigiMill MG', '2026-11-04T08:00:00.000Z');
+    const request = { kind: 'final', parentId: 'tpl0', name: 'Start-up', file };
+    expect(ImportAnyTemplateRequestSchema.parse(request)).toEqual(request);
+    expect(ImportFinalInspectionRequestSchema.safeParse({ ...request, name: '' }).success).toBe(
+      false,
+    );
+    expect(
+      ImportFinalInspectionRequestSchema.safeParse({ kind: 'final', name: 'Start-up', file })
+        .success,
     ).toBe(false);
   });
 

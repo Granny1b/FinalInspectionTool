@@ -57,7 +57,7 @@ export function CreateTemplateDialog({ models, onClose }: Props) {
     <Dialog
       dialogRef={dialogRef}
       title="New template"
-      description="A machine template holds a model’s assembly instructions, quality checks and final inspection. It starts empty: add them in any order, when they are written."
+      description="A machine template holds a model’s assembly instructions, quality checks and final inspections. It starts empty: add them in any order, when they are written."
       onClose={onClose}
       busy={create.isPending}
     >

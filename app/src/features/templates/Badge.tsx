@@ -49,22 +49,14 @@ export function InstructionsBadge({ count }: { count: number }) {
 }
 
 /**
- * A machine template's final inspection in one badge: "Final inspection Rev 2", "Final inspection
- * not published" while its checklist is only a draft, or "No final inspection" when the template
- * has none (it needs none).
+ * "1 final inspection", "2 final inspections" or "No final inspection", on a machine template (it
+ * needs none).
  */
-export function FinalInspectionBadge({
-  exists,
-  revision,
-}: {
-  exists: boolean;
-  revision: number | null;
-}) {
-  if (!exists) return <Badge>No final inspection</Badge>;
-  return revision === null ? (
-    <Badge>Final inspection not published</Badge>
+export function FinalInspectionsBadge({ count }: { count: number }) {
+  return count === 0 ? (
+    <Badge>No final inspection</Badge>
   ) : (
-    <Badge tone="ok">Final inspection Rev {revision}</Badge>
+    <Badge tone="brand">{count === 1 ? '1 final inspection' : `${count} final inspections`}</Badge>
   );
 }
 

@@ -1,8 +1,8 @@
 # Modig Final Inspection
 
 A small web app for Modig Machine Tool's Quality department that replaces the Excel workbook used
-for the final inspection of CNC machines before delivery. Admins maintain one checklist template
-per machine model; inspectors create an inspection from a template, print a blank checklist for the
+for the final inspection of CNC machines before delivery. Admins maintain one machine template
+per machine model, holding its checklists; inspectors create an inspection from one, print a blank checklist for the
 walk-round, transcribe the results, and finalise a printable report. Every deviation goes into a
 central table for KPIs. It runs on Azure Static Web Apps (Free) with managed Functions, Blob
 Storage and Table Storage: no database, about 1 SEK a month.
@@ -102,7 +102,7 @@ Added after the six phases:
   entire report or only its deviations, each with places to sign it off at the machine. See
   [Printing a quality check](#printing-a-quality-check).
 - **Machines.** Each machine being built ("Magellan#1" of the RigiMill MG) gets its own copies of
-  the quality checks and final inspection ticked for it, as published when it is made; its checks
+  the quality checks and final inspections ticked for it, as published when it is made; its checks
   are started from its page. Admins change a machine's copy for that machine only, and bring it up
   to a newer template revision with a three-way merge that keeps the machine's own changes and
   results. The machine's status at a glance ("In build · QC 3/5", "Ready for final inspection",
@@ -152,9 +152,10 @@ Added after the six phases:
 - **Machine templates.** A template is what a machine model's documents are kept under, and
   nothing more: its name, its model and its picture, on a landing page (**Overview**) where
   nothing is required and nothing is published. Then a tab each, in the order of a build:
-  **Assembly** (the model's assembly instructions), **Quality checks** and **Final inspection**.
-  The three tabs look and work alike, and so do the documents under them: each has its own
-  editor, its own Publish and its own revisions. _Assembly → Instructions_ in the sidebar is
+  **Assembly** (the model's assembly instructions), **Quality checks** and **Final inspections**.
+  The three tabs look and work alike, and so do the documents under them: a template holds as
+  many of each as its model needs, and each has its own editor, its own Publish, its own
+  revisions and its own Delete. _Assembly → Instructions_ in the sidebar is
   where the published instructions are read, by everyone; **Edit** there takes an admin to the
   template.
 
@@ -264,7 +265,7 @@ where the app opens.
 - **New machine** (`/machines/new`, inspectors and admins): pick the model, type the Machine ID
   and serial number (both required; a Machine ID another machine has, in any case, is refused),
   and under **Checks** tick what it gets: a checkbox per published quality check of the model, in
-  their order, and its final inspection, all ticked to start with (**Select none / Select all**).
+  their order, and each of its published final inspections (one, for most models), all ticked to start with (**Select none / Select all**).
   Each ticked check is copied from its template's **latest published revision**; a draft's
   unpublished changes are not. **Create machine** opens its page.
 - **The machine's page** (`/machines/{id}`): its status, model, serial number and who made it;
@@ -272,7 +273,8 @@ where the app opens.
   have: not ticked when it was made, or published since, copied as published now) and, for
   admins, ⋯ **Link an inspection…** and **Delete machine** (only while none of its checks is
   started). Then its **Quality checks** in the order they are done ("2 / 5 finalised") and its
-  **Final inspection**, a card each: its state (_Not started_, _In progress_ with the rows filled,
+  **Final inspection** (or **Final inspections**, on a machine of a model with several, each
+  called by its name: "Final inspection – Start-up"), a card each: its state (_Not started_, _In progress_ with the rows filled,
   _Finalised_), number, deviations open and closed (a link to them), where its copy came from
   ("Based on Pre start up rev 3 · 2 rows added, 1 removed") and **Start** or **Open**. The next
   check to do has the blue Start. Admins also get each check's ⋯ (**Edit checklist**; **Remove
@@ -445,9 +447,11 @@ log, the CSV and the printout are the code the other inspections use.
 ## Editing templates
 
 A **machine template** is what everything written for a machine model is kept under: its
-assembly instructions, its quality checks and its final inspection. The template itself is only
-a name, a machine model and a picture. It needs none of the three documents: a template made a
-minute ago and holding nothing is complete, and each document is added when it is written.
+assembly instructions, its quality checks and its final inspections. The template itself is only
+a name, a machine model and a picture: a holder, bound to none of the documents under it. It
+needs none of them: a template made a minute ago and holding nothing is complete, and each
+document is added when it is written. The three kinds work the same way: as many of each as the
+model needs, each with its own draft, revisions, Publish, export and delete.
 
 Machine templates are made, named and deleted by admins; contributors and admins write the
 documents under each (a contributor's are published by an admin, see
@@ -461,8 +465,8 @@ any case), or a name another model has, is refused. A new template is named afte
 until it is renamed.
 
 The Templates page lists the machine templates, each with what it holds: its **Assembly**
-instructions, its **Quality checks** and its **Final inspection** ("Rev 3", "Unpublished
-changes", "Not published", or "None" while it has no checklist). **List** / **Cards** above the
+instructions, its **Quality checks** and its **Final inspections**, each as how many there are
+and their names ("(draft)" after one never published, "None" without any). **List** / **Cards** above the
 list switches the view; each browser remembers its own choice. Cards show the cover photo whole
 in a frame of one shape (16:10), so the photo, name, model, badges and footer line up across a
 row of cards whatever the photos' proportions; a template without a cover photo has an empty
@@ -473,27 +477,33 @@ frame of the same size.
   long edge before it is uploaded), and a tile for each of the three things kept under it. These
   are saved as they are changed and are in effect at once: **the Overview has no Publish**, no
   revision and nothing that must be filled in. Its **⋯** menu deletes the template.
-- **Three tabs that work alike:** **Assembly**, **Quality checks** and **Final inspection**.
+- **Three tabs that work alike:** **Assembly**, **Quality checks** and **Final inspections**.
   Each says in a line what it holds, has its actions on the right (**Import JSON** on all three,
   for those who write), and shows its documents as one list with the same row: title, _Rev n_ or
   _Not published_, _Unpublished changes_, the sections (or tasks) on one line under it, and the
   counts and last edit in columns at the end. An empty tab says so and offers the one thing to
-  do next. A row opens the document: its editor for admins, its latest published revision for
-  everyone else. The last row of the Assembly and Quality checks tabs adds another one.
-- **The final inspection** is one document, named after its template ("Final inspection –
-  RigiMill MG"; a template whose name already starts with "Final inspection" is not prefixed
-  twice). Its tab shows it as a row, or **Start the checklist** while there is none. Opened, it
-  is laid out as a quality check or an assembly instruction is: breadcrumbs back to the tab
-  (Templates › RigiMill MG › Final inspection), the title with Print preview, **Publish** and its
-  **⋯** menu, then the front page beside the revision history, then the checklist. The front page
-  is read-only there: the name, model and picture are the template's, changed on Overview.
-- **Draft and revisions.** Every document under a template (the final inspection, each quality
-  check, each assembly instruction) has one draft, which admins edit, and numbered revisions,
-  which never change once published. New machines and inspections use the latest revision. The
-  header shows the draft's revision number, the latest published one and whether the draft has
-  unpublished changes. A final inspection's revisions hold its checklist; the template's name,
-  model and picture are never part of one, so renaming a template or changing its picture is not
-  an unpublished change and reaches new inspections at once.
+  do next. A row opens the document: its editor for those who write, its latest published
+  revision for everyone else. The last row of each tab adds another one (**New final
+  inspection**, **New quality check**, **New instruction**).
+- **A final inspection** is a document of its own under the template, and a template can have
+  several: most models have one, some a start-up inspection beside the mechanical one. Each has
+  a **Name**, which sets it apart and is what it is called: "Final inspection – Start-up" (a
+  name that already starts with "Final inspection" is not prefixed twice). The first one of a
+  template is suggested its template's name ("Final inspection – RigiMill MG"). Opened, it is
+  laid out as a quality check or an assembly instruction is: breadcrumbs back to the tab
+  (Templates › RigiMill MG › Final inspections), the title with Print preview, **Publish** and
+  its **⋯** menu (**Export JSON**, **Compare versions**, and for admins **Delete final
+  inspection**), then the front page beside the revision history, then the checklist. On the
+  front page the name is edited; the model and the picture are the template's, shown there and
+  changed on Overview.
+- **Draft and revisions.** Every document under a template (each final inspection, each quality
+  check, each assembly instruction) has one draft, which its writers edit, and numbered
+  revisions, which never change once published. New machines and inspections use the latest
+  revision. The header shows the draft's revision number, the latest published one and whether
+  the draft has unpublished changes. A final inspection's revisions hold its name and its
+  checklist, so renaming one is a change to publish; the template's name, model and picture are
+  never part of a revision, so renaming a template, moving it to another model or changing its
+  picture is not an unpublished change and applies to everything under it at once.
 - **Autosave.** Changes are saved to the draft about a second after you stop typing; the header
   says _Unsaved changes_, _Saving…_ or _Saved_. A save that fails on the way (network, server) is
   retried, and _Retry_ saves at once. Closing the tab with unsaved changes asks first; following
@@ -506,8 +516,8 @@ frame of the same size.
   the latest version.", stops saving and offers **Reload** (in the banner and next to _Not
   saved_).
 - **Publish.** In a document's editor, **Publish** freezes its draft as the next revision, with
-  an optional change note. A final inspection needs a section and at least one row; every section
-  needs a title, and no row may be empty. Otherwise Publish lists the problems, with links that
+  an optional change note. A final inspection needs a name, a section and at least one row; every
+  section needs a title, and no row may be empty. Otherwise Publish lists the problems, with links that
   jump to each (**Go to it** leads to _Add section_ or _Add row_ when that is what is missing),
   and marks them in red. Publishing is only ever asked of a document that is being written: a
   template never has to have a final inspection.
@@ -518,28 +528,31 @@ frame of the same size.
   this section.", on a blank checklist and a report alike (see [Printing](#printing)).
 - **Revision history.** Next to the front page: each revision with its date, who published it and
   the note. **View** opens that revision read-only.
-- **Export and import (JSON).** The final inspection's **⋯** menu has **Export JSON**: the
-  template and its final inspection's draft as shown, unsaved changes included, saved as
-  `<template name>.json`. On the Templates page, **Import
+- **Export and import (JSON).** A final inspection's **⋯** menu has **Export JSON**: its draft
+  as shown, unsaved changes included, with its template's model and picture, saved as
+  `<its name>.json`. On the Templates page, **Import
   JSON** reads such a file and checks it first (a file that isn't one is explained). You then
   pick a machine model without a template (or a new model) and the name, and the file becomes a
-  new, unpublished draft. If no template here uses its rows' ids, it keeps them, so re-importing
+  new machine template with the file's checklist as its first final inspection, an unpublished
+  draft. If no template here uses its rows' ids, it keeps them, so re-importing
   an exported template keeps its checkpoints' history in Insights; otherwise every section and
   row gets a new id. Images (cover, guide images) come along only if they are stored in this
   installation; the import says how many were left out. Files exported while templates had spare
   lines still import; their spare lines are left out.
-- **Import into a machine template.** The Final inspection tab has **Import JSON** too, as the
+- **Import into a machine template.** The Final inspections tab has **Import JSON** too, as the
   other two tabs have, for a machine that already has its template: the file's checklist becomes
-  the draft of this machine's final inspection. Only the checklist is taken; the template keeps
-  its name, model and picture. A machine has one final inspection, so if there is one already
-  (published, or a checklist begun) the dialog says what it has and asks before the file replaces
-  its draft; a published revision stays in use until the new draft is published. The file's rows
-  keep their ids if no other template uses them (a file exported from this final inspection
-  keeps its checkpoints' history in Insights); otherwise they are new checkpoints.
-- **Delete (admins).** On the Overview, **⋯ → Delete template** asks first, saying what goes
-  with it: the template, its final inspection (draft and every published revision) and its
-  quality checks, for good. The model's assembly instructions are kept. Machines and inspections
-  made from it are kept with their own copy of the checklist, their reports and their deviations.
+  another final inspection under it, a new unpublished draft beside the ones it has. Nothing is
+  replaced. Only the checklist is taken; the model and picture stay the template's. The dialog
+  asks for its name: the file's to start with, or left to type when the template already has a
+  final inspection by that name. The file's rows keep their ids if no other document uses them;
+  otherwise they are new checkpoints.
+- **Delete (admins).** A final inspection is deleted from its own **⋯** menu (**Delete final
+  inspection**), as a quality check and an assembly instruction are: its draft and every
+  published revision, for good; the template and the other documents under it stay. On the
+  Overview, **⋯ → Delete template** deletes the template with everything it holds, and asks
+  first, naming what goes with it: its final inspections and its quality checks. The model's
+  assembly instructions are kept. Machines and inspections
+  made from any of them are kept with their own copy of the checklist, their reports and their deviations.
   Insights still counts their deviations, showing each checkpoint as it was last inspected.
   Images stay in storage. Locally, deleting the seeded RigiMill MG template brings it back at the
   next `npm run dev`, because the seed imports it whenever none exists.
@@ -1438,11 +1451,20 @@ if there is none, 400 if it is a quality check); `POST /api/templates/import` wi
 "quality", parentId, name, file }` imports a quality check file. The list gives each
 quality check its front page, section titles and total time.
 
-`POST /api/templates/import` with `{ kind: "final", templateId, file }` puts a template file's
-checklist into the machine template `templateId` as its final inspection's draft (contributors;
-200 with the same answer as the other imports). 409 if the template already has a final
-inspection, published or begun, unless `replace: true` is sent; 412 if its draft was saved in
-between.
+A final inspection goes through them the same way: `POST /api/templates` with `{ kind: "final",
+parentId, name }` makes one under the machine template `parentId`, and
+`POST /api/templates/import` with `{ kind: "final", parentId, name, file }` adds a template
+file's checklist as another one (contributors; 201 with the same answer as the other imports).
+Without a `kind` (or with `"machine"`) the two routes make a machine template (admins): the
+holder alone, or from a template file the holder and its first final inspection (the answer's
+`finalInspectionId`). A machine template (`kind: "machine"`) has no checklist and no revisions:
+saving one with sections, publishing it and starting an inspection from it are 400. A final
+inspection and a quality check are always given with their machine template's model (and a final
+inspection with its picture), whatever they recorded.
+
+Templates stored before a machine template and its final inspection were two documents (kind
+`final` without a `parentId`) are split the first time they are read: the stored document keeps
+its id and becomes the final inspection, and a machine template is made for it. See DECISIONS.md.
 
 A quality check done on a machine goes through the inspection routes. `POST /api/inspections`
 with a published quality check's id and `{ front: { machineName, serialNumber, participants, date
@@ -1484,60 +1506,60 @@ Sweden, the signed-in person's name; an edit keeps an earlier close's date and n
 item id or an extra deviation's id, and anything else is a 404. A `503` after a follow-up means
 it was stored but the log's table could not be updated: sending the same request again is safe.
 
-| Method and route                              | Role        | What                                                                                                                                                  |
-| --------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/me`                                 | inspector   | Name, email and roles of the signed-in user                                                                                                           |
-| `GET /api/settings`                           | inspector   | Machine models, location, company name and logo, the pick lists, `ETag`                                                                               |
-| `PUT /api/settings`                           | admin       | Save every editable setting (`If-Match`)                                                                                                              |
-| `GET /api/users`                              | admin       | The people list (name, email, role, added by/when) and its `ETag`                                                                                     |
-| `PUT /api/users`                              | admin       | Save the people list (`If-Match`, or `If-None-Match: *` for the first)                                                                                |
-| `GET /api/people`                             | inspector   | Everyone's name by email, to show people by name                                                                                                      |
-| `GET /api/templates`                          | inspector   | All templates and quality checks (`kind`, `parentId`): latest revision                                                                                |
-| `POST /api/templates`                         | contributor | A quality check or assembly instruction; admins: a machine template too                                                                               |
-| `GET /api/templates/{id}`                     | contributor | The draft, its revision history, publish request and `ETag`                                                                                           |
-| `PUT /api/templates/{id}`                     | contributor | Save the draft (`If-Match`); a machine template's name, model, picture: admin                                                                         |
-| `DELETE /api/templates/{id}`                  | admin       | Delete draft and revisions (`If-Match`), a template's quality checks too                                                                              |
-| `POST /api/templates/import`                  | contributor | New draft from a quality check or instruction file, or a template file's checklist into a machine template; admins: a template file as a new template |
-| `POST /api/templates/{id}/publish`            | admin       | Publish the draft as the next revision (`If-Match`, change note)                                                                                      |
-| `POST /api/templates/{id}/publish/request`    | contributor | Ask for the draft to be published (`If-Match`, `{ changeNote? }`)                                                                                     |
-| `DELETE /api/templates/{id}/publish/request`  | contributor | Withdraw the request, or put away one that was sent back                                                                                              |
-| `POST /api/templates/{id}/publish/return`     | admin       | Send a waiting request back (`{ comment }`)                                                                                                           |
-| `GET /api/publish-requests`                   | contributor | Every request with its document: waiting first, then sent back                                                                                        |
-| `GET /api/publish-requests/summary`           | contributor | `{ waiting }` for the sidebar: an admin's to answer, one's own sent back                                                                              |
-| `GET /api/templates/{id}/revisions/{n}`       | inspector   | A published revision (cached by the browser: it never changes)                                                                                        |
-| `GET /api/templates/{id}/quality-check-order` | inspector   | The order of a model's quality checks (and its `ETag` once set)                                                                                       |
-| `PUT /api/templates/{id}/quality-check-order` | admin       | A new order (`If-Match`, or `If-None-Match: *` the first time)                                                                                        |
-| `GET /api/machines`                           | inspector   | Every machine with its checks' and deviations' progress                                                                                               |
-| `GET /api/machines?view=dashboard`            | inspector   | The same, with each machine's checks and assembly instructions (dashboard)                                                                            |
-| `POST /api/machines`                          | inspector   | New machine with not-started copies of the templates ticked                                                                                           |
-| `POST /api/machines/from-inspections`         | admin       | Machines for the inspections without one, and links them                                                                                              |
-| `GET /api/machines/{id}`                      | inspector   | One machine, its checks in order (update available, changes) and `ETag`                                                                               |
-| `PUT /api/machines/{id}`                      | admin       | Its Machine ID and serial number (`If-Match`), onto its open checks                                                                                   |
-| `DELETE /api/machines/{id}`                   | admin       | Delete it and its checks while none is started (`If-Match`; 409 after)                                                                                |
-| `POST /api/machines/{id}/checks`              | inspector   | Another check, copied from its template's latest published revision                                                                                   |
-| `GET /api/inspections`                        | inspector   | All inspections and quality checks done (`kind`), newest number first                                                                                 |
-| `POST /api/inspections`                       | inspector   | New inspection, or quality check done, from a template's latest revision                                                                              |
-| `POST /api/inspections` (`kind: "spot"`)      | inspector   | New spot check on a machine (`machineId`, `about?`)                                                                                                   |
-| `GET /api/inspections/{id}`                   | inspector   | One inspection and its `ETag`                                                                                                                         |
-| `PUT /api/inspections/{id}`                   | inspector   | Save front page, results and extra deviations (`If-Match`)                                                                                            |
-| `DELETE /api/inspections/{id}`                | admin       | Delete it, its deviation rows, follow-ups and photos (`If-Match`)                                                                                     |
-| `POST /api/inspections/{id}/finalise`         | inspector   | Lock it once every row has a status (`If-Match`)                                                                                                      |
-| `POST /api/inspections/{id}/reopen`           | admin       | Unlock a finalised inspection (`If-Match`)                                                                                                            |
-| `GET /api/inspections/{id}/follow-ups`        | inspector   | Its deviations' follow-ups by key (none yet: an empty map)                                                                                            |
-| `PUT /api/inspections/{id}/follow-ups/{key}`  | inspector   | Close, edit or reopen one of its deviations                                                                                                           |
-| `POST /api/inspections/{id}/start`            | inspector   | Start a machine's check: its number, front page from the machine                                                                                      |
-| `PUT /api/inspections/{id}/checklist`         | admin       | A machine's check's own checklist (`If-Match`)                                                                                                        |
-| `POST /api/inspections/{id}/template-update`  | admin       | Merge its template's newer revision into it (`If-Match`, choices)                                                                                     |
-| `PUT /api/inspections/{id}/machine`           | admin       | Link it to a machine of its model, or unlink it (`If-Match`)                                                                                          |
-| `GET /api/deviations`                         | inspector   | The deviation log for `?kind&status&model&machine&resp&category&q`                                                                                    |
-| `GET /api/deviations/photos`                  | inspector   | Its deviations' photos, read from their inspections (same filters)                                                                                    |
-| `GET /api/deviations/export.csv`              | inspector   | The same deviations as a CSV file, the Excel log's columns                                                                                            |
-| `GET /api/insights`                           | admin       | KPIs for `?kind&from&to&model&check&machine&includeInProgress`                                                                                        |
-| `GET /api/insights/export.csv`                | admin       | The deviation rows under the same filters, as a CSV file                                                                                              |
-| `GET /api/insights/deviations`                | admin       | The same rows as JSON, for the printed report's deviation list                                                                                        |
-| `POST /api/images/upload-url`                 | inspector   | New image id and a 10-minute upload URL for it                                                                                                        |
-| `GET /api/images/{id}/url`                    | inspector   | A read URL for an image, valid 1 to 13 hours                                                                                                          |
-| `POST /api/images/urls`                       | inspector   | The read URLs of up to 500 images in one call                                                                                                         |
+| Method and route                              | Role        | What                                                                                                                                                |
+| --------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/me`                                 | inspector   | Name, email and roles of the signed-in user                                                                                                         |
+| `GET /api/settings`                           | inspector   | Machine models, location, company name and logo, the pick lists, `ETag`                                                                             |
+| `PUT /api/settings`                           | admin       | Save every editable setting (`If-Match`)                                                                                                            |
+| `GET /api/users`                              | admin       | The people list (name, email, role, added by/when) and its `ETag`                                                                                   |
+| `PUT /api/users`                              | admin       | Save the people list (`If-Match`, or `If-None-Match: *` for the first)                                                                              |
+| `GET /api/people`                             | inspector   | Everyone's name by email, to show people by name                                                                                                    |
+| `GET /api/templates`                          | inspector   | Every machine template and the documents under them (`kind`, `parentId`): latest revision                                                           |
+| `POST /api/templates`                         | contributor | A final inspection, quality check or assembly instruction; admins: a machine template too                                                           |
+| `GET /api/templates/{id}`                     | contributor | The draft, its revision history, publish request and `ETag`                                                                                         |
+| `PUT /api/templates/{id}`                     | contributor | Save the draft (`If-Match`); a machine template's name, model, picture: admin                                                                       |
+| `DELETE /api/templates/{id}`                  | admin       | Delete a document's draft and revisions (`If-Match`); a machine template with its final inspections and quality checks                              |
+| `POST /api/templates/import`                  | contributor | New draft from a file: a final inspection, quality check or instruction under a machine template; admins: a template file as a new machine template |
+| `POST /api/templates/{id}/publish`            | admin       | Publish the draft as the next revision (`If-Match`, change note)                                                                                    |
+| `POST /api/templates/{id}/publish/request`    | contributor | Ask for the draft to be published (`If-Match`, `{ changeNote? }`)                                                                                   |
+| `DELETE /api/templates/{id}/publish/request`  | contributor | Withdraw the request, or put away one that was sent back                                                                                            |
+| `POST /api/templates/{id}/publish/return`     | admin       | Send a waiting request back (`{ comment }`)                                                                                                         |
+| `GET /api/publish-requests`                   | contributor | Every request with its document: waiting first, then sent back                                                                                      |
+| `GET /api/publish-requests/summary`           | contributor | `{ waiting }` for the sidebar: an admin's to answer, one's own sent back                                                                            |
+| `GET /api/templates/{id}/revisions/{n}`       | inspector   | A published revision (cached by the browser: it never changes)                                                                                      |
+| `GET /api/templates/{id}/quality-check-order` | inspector   | The order of a model's quality checks (and its `ETag` once set)                                                                                     |
+| `PUT /api/templates/{id}/quality-check-order` | admin       | A new order (`If-Match`, or `If-None-Match: *` the first time)                                                                                      |
+| `GET /api/machines`                           | inspector   | Every machine with its checks' and deviations' progress                                                                                             |
+| `GET /api/machines?view=dashboard`            | inspector   | The same, with each machine's checks and assembly instructions (dashboard)                                                                          |
+| `POST /api/machines`                          | inspector   | New machine with not-started copies of the templates ticked                                                                                         |
+| `POST /api/machines/from-inspections`         | admin       | Machines for the inspections without one, and links them                                                                                            |
+| `GET /api/machines/{id}`                      | inspector   | One machine, its checks in order (update available, changes) and `ETag`                                                                             |
+| `PUT /api/machines/{id}`                      | admin       | Its Machine ID and serial number (`If-Match`), onto its open checks                                                                                 |
+| `DELETE /api/machines/{id}`                   | admin       | Delete it and its checks while none is started (`If-Match`; 409 after)                                                                              |
+| `POST /api/machines/{id}/checks`              | inspector   | Another check, copied from its template's latest published revision                                                                                 |
+| `GET /api/inspections`                        | inspector   | All inspections and quality checks done (`kind`), newest number first                                                                               |
+| `POST /api/inspections`                       | inspector   | New inspection, or quality check done, from a template's latest revision                                                                            |
+| `POST /api/inspections` (`kind: "spot"`)      | inspector   | New spot check on a machine (`machineId`, `about?`)                                                                                                 |
+| `GET /api/inspections/{id}`                   | inspector   | One inspection and its `ETag`                                                                                                                       |
+| `PUT /api/inspections/{id}`                   | inspector   | Save front page, results and extra deviations (`If-Match`)                                                                                          |
+| `DELETE /api/inspections/{id}`                | admin       | Delete it, its deviation rows, follow-ups and photos (`If-Match`)                                                                                   |
+| `POST /api/inspections/{id}/finalise`         | inspector   | Lock it once every row has a status (`If-Match`)                                                                                                    |
+| `POST /api/inspections/{id}/reopen`           | admin       | Unlock a finalised inspection (`If-Match`)                                                                                                          |
+| `GET /api/inspections/{id}/follow-ups`        | inspector   | Its deviations' follow-ups by key (none yet: an empty map)                                                                                          |
+| `PUT /api/inspections/{id}/follow-ups/{key}`  | inspector   | Close, edit or reopen one of its deviations                                                                                                         |
+| `POST /api/inspections/{id}/start`            | inspector   | Start a machine's check: its number, front page from the machine                                                                                    |
+| `PUT /api/inspections/{id}/checklist`         | admin       | A machine's check's own checklist (`If-Match`)                                                                                                      |
+| `POST /api/inspections/{id}/template-update`  | admin       | Merge its template's newer revision into it (`If-Match`, choices)                                                                                   |
+| `PUT /api/inspections/{id}/machine`           | admin       | Link it to a machine of its model, or unlink it (`If-Match`)                                                                                        |
+| `GET /api/deviations`                         | inspector   | The deviation log for `?kind&status&model&machine&resp&category&q`                                                                                  |
+| `GET /api/deviations/photos`                  | inspector   | Its deviations' photos, read from their inspections (same filters)                                                                                  |
+| `GET /api/deviations/export.csv`              | inspector   | The same deviations as a CSV file, the Excel log's columns                                                                                          |
+| `GET /api/insights`                           | admin       | KPIs for `?kind&from&to&model&check&machine&includeInProgress`                                                                                      |
+| `GET /api/insights/export.csv`                | admin       | The deviation rows under the same filters, as a CSV file                                                                                            |
+| `GET /api/insights/deviations`                | admin       | The same rows as JSON, for the printed report's deviation list                                                                                      |
+| `POST /api/images/upload-url`                 | inspector   | New image id and a 10-minute upload URL for it                                                                                                      |
+| `GET /api/images/{id}/url`                    | inspector   | A read URL for an image, valid 1 to 13 hours                                                                                                        |
+| `POST /api/images/urls`                       | inspector   | The read URLs of up to 500 images in one call                                                                                                       |
 
 ### The switch for Assembly
 
@@ -1628,8 +1650,10 @@ because it usually means the command that produced it failed.
   then offer, and removing them again; Save after someone else saved refused with Reload, and
   leaving with changes asking first; and an inspector's save refused with 403. For templates: the
   list with what each template holds, the Overview without anything to publish, the Final
-  inspection tab's card and the final inspection it opens; a template renamed without anything
-  new to publish, its final inspection and a new inspection named after it at once; autosave
+  inspections tab's list and the final inspection it opens; a template renamed at once, and a
+  final inspection's own name, which is published; several final inspections under one template,
+  each deleted from its own menu; a file imported on the tab as another final inspection;
+  addresses from when a template and its final inspection were one still leading there; autosave
   across a reload, `Enter` and `Backspace` (also held down), undoing a delete, a
   long word at tablet width, dragging a row into another section, the section menu, saving before
   leaving and the tab-close warning, publishing with a change note, two admins in conflict, a lost

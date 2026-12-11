@@ -2,6 +2,13 @@
  * Template storage (brief §3): `templates/{id}/draft.json` is the one draft that is edited and
  * `templates/{id}/rev-{n}.json` are the immutable published revisions. Revision numbers always
  * come from the blob listing, never from the number stored in a draft.
+ *
+ * A machine template (kind `machine`) holds a model's documents and is never published. Final
+ * inspections and quality checks are documents under one (`parentId`); the model they are for,
+ * and the picture on a final inspection's front page, are their machine template's, read from it
+ * each time (`underHolder`) and not from what the document recorded. Documents stored before
+ * machine templates and final inspections were told apart are split when they are first read
+ * (templateSplit.ts).
  */
 import type { InvocationContext } from '@azure/functions';
 import { isRestError } from '@azure/storage-blob';
@@ -10,6 +17,7 @@ import {
   checklistIds,
   CONTAINERS,
   hasUnpublishedChanges,
+  isUnsplitTemplate,
   QualityCheckOrderSchema,
   TemplateSchema,
   totalHours,
@@ -20,8 +28,9 @@ import {
   type TemplateRevisionInfo,
   type TemplateSummary,
 } from '@modig/shared';
-import { NotFoundError, PreconditionFailedError } from './http';
+import { BadRequestError, NotFoundError, PreconditionFailedError } from './http';
 import { loadPublishRequest } from './publishRequests';
+import { splitTemplate } from './templateSplit';
 import {
   containerClient,
   ensureStorage,
@@ -41,10 +50,26 @@ export type StoredTemplate = {
   etag: string;
   /** Published revision numbers, ascending. */
   revisions: number[];
+  /**
+   * The machine template a final inspection or a quality check is kept under, as it is now (its
+   * draft: a machine template is never published). Null for a machine template, an assembly
+   * instruction, and a document whose machine template is gone.
+   */
+  holder: Template | null;
 };
 
 export function templateNotFound(): NotFoundError {
   return new NotFoundError('This template does not exist.');
+}
+
+/**
+ * A machine template only holds documents: its name, model and picture are in effect as they are
+ * saved. What is published is each final inspection and quality check under it.
+ */
+export function machineTemplateNotPublished(): BadRequestError {
+  return new BadRequestError(
+    'A machine template is not published: publish its final inspections and quality checks.',
+  );
 }
 
 /** The revision the next publish gets: latest published + 1 (1 if never published). */
@@ -52,13 +77,44 @@ export function nextRevision(revisions: readonly number[]): number {
   return (revisions.at(-1) ?? 0) + 1;
 }
 
+type StoredDraft = { data: Template; etag: string };
+
+function readDraft(id: string): Promise<StoredDraft | null> {
+  return readJson(templates, blobNames.templateDraft(id), TemplateSchema);
+}
+
+/**
+ * A draft as it is stored, with its machine template's draft when it is kept under one. A
+ * document from before the split (or one under such a document) is split first.
+ */
+async function readWithHolder(
+  id: string,
+): Promise<{ stored: StoredDraft; holder: Template | null } | null> {
+  // Each round splits one document at most: the one asked for, or the one it is kept under.
+  for (let round = 0; round < 3; round += 1) {
+    const stored = await readDraft(id);
+    if (!stored) return null;
+    if (isUnsplitTemplate(stored.data)) {
+      await splitTemplate(id);
+      continue;
+    }
+    const { parentId } = stored.data;
+    if (!parentId) return { stored, holder: null };
+    const parent = await readDraft(parentId);
+    if (parent && isUnsplitTemplate(parent.data)) {
+      // Moves this document under the new machine template.
+      await splitTemplate(parentId);
+      continue;
+    }
+    return { stored, holder: parent?.data.kind === 'machine' ? parent.data : null };
+  }
+  throw new Error(`templates/${blobNames.templateDraft(id)} could not be read after its split`);
+}
+
 /** The draft of one template, or null if there is none. */
 export async function loadTemplate(id: string): Promise<StoredTemplate | null> {
-  const [stored, revisionsById] = await Promise.all([
-    readJson(templates, blobNames.templateDraft(id), TemplateSchema),
-    listRevisions(`${id}/`),
-  ]);
-  return stored && withNormalisedDraft(id, stored, revisionsById.get(id) ?? []);
+  const [found, revisionsById] = await Promise.all([readWithHolder(id), listRevisions(`${id}/`)]);
+  return found && withNormalisedDraft(id, found.stored, revisionsById.get(id) ?? [], found.holder);
 }
 
 /**
@@ -66,11 +122,28 @@ export async function loadTemplate(id: string): Promise<StoredTemplate | null> {
  * (the seed completes it on its next run), not an editable template, so it is left out.
  */
 export async function loadAllTemplates(): Promise<StoredTemplate[]> {
+  let all = await readAllDrafts();
+  const unsplit = all.filter(({ stored }) => isUnsplitTemplate(stored.data));
+  if (unsplit.length > 0) {
+    // One at a time: each lists the container and rewrites the documents under it.
+    for (const { id } of unsplit) await splitTemplate(id);
+    all = await readAllDrafts();
+  }
+  const drafts = new Map(all.map(({ id, stored }) => [id, stored.data]));
+  return all.map(({ id, stored, revisions }) => {
+    const parent = stored.data.parentId ? drafts.get(stored.data.parentId) : undefined;
+    return withNormalisedDraft(id, stored, revisions, parent?.kind === 'machine' ? parent : null);
+  });
+}
+
+async function readAllDrafts(): Promise<
+  { id: string; stored: StoredDraft; revisions: number[] }[]
+> {
   const revisionsById = await listRevisions();
   const loaded = await Promise.all(
     [...revisionsById].map(async ([id, revisions]) => {
-      const stored = await readJson(templates, blobNames.templateDraft(id), TemplateSchema);
-      return stored && withNormalisedDraft(id, stored, revisions);
+      const stored = await readDraft(id);
+      return stored && { id, stored, revisions };
     }),
   );
   return loaded.filter((template) => template !== null);
@@ -129,38 +202,39 @@ export async function latestRevisionNumber(id: string): Promise<number | null> {
   return latest;
 }
 
-/** The template a quality check is kept under, read from its draft alone. */
+/** The machine template a final inspection or a quality check is kept under. */
 export async function parentIdOf(id: string): Promise<string | undefined> {
-  return (await readJson(templates, blobNames.templateDraft(id), TemplateSchema))?.data.parentId;
+  return (await readWithHolder(id))?.stored.data.parentId;
 }
 
 /**
  * The latest published revision, or null if the template has never been published: what a new
- * inspection, a machine's check or a machine's assembly is copied from. A machine template's is
- * its final inspection under the template's name, model and picture as they are now
- * (`withMachineTemplate`).
+ * inspection, a machine's check or a machine's assembly is copied from, for its machine
+ * template's model as it is now (`underHolder`).
  */
 export async function loadLatestPublished(template: StoredTemplate): Promise<Template | null> {
   const latest = template.revisions.at(-1);
   if (latest === undefined) return null;
-  return withMachineTemplate(template.draft, await loadListedRevision(template.id, latest));
+  return underHolder(template.holder, await loadListedRevision(template.id, latest));
 }
 
 /**
- * A published revision of a machine template (kind `final`) as it is used now. A revision freezes
- * the final inspection's checklist; the name, the model and the picture are the machine
- * template's own and in effect as they are saved, so they are read from the template (its draft),
- * not from what the revision recorded when it was published. Quality checks and assembly
- * instructions publish all of themselves and come back as they are.
+ * A final inspection or a quality check (its draft, or a published revision) as it is used now,
+ * under its machine template. A document says what is checked; which model it is for, and the
+ * picture on a final inspection's front page, are the machine template's and in effect as they
+ * are saved there. So they are read from the machine template, not from what the document
+ * recorded when it was saved or published (a revision from when a machine template and its final
+ * inspection were one document recorded that template's picture and no parent). Anything else,
+ * and a document whose machine template is gone, comes back as it is.
  */
-export function withMachineTemplate(draft: Template, revision: Template): Template {
-  if (draft.kind !== 'final') return revision;
-  const { coverImageId: _recorded, ...rest } = revision;
+export function underHolder(holder: Template | null, document: Template): Template {
+  if (!holder || (document.kind !== 'final' && document.kind !== 'quality')) return document;
+  const { coverImageId: _recorded, ...rest } = document;
   return {
     ...rest,
-    name: draft.name,
-    modelCode: draft.modelCode,
-    ...(draft.coverImageId && { coverImageId: draft.coverImageId }),
+    parentId: holder.id,
+    modelCode: holder.modelCode,
+    ...(document.kind === 'final' && holder.coverImageId && { coverImageId: holder.coverImageId }),
   };
 }
 
@@ -174,7 +248,7 @@ export async function loadSummaries(): Promise<TemplateSummary[]> {
   const orders = new Map(
     await Promise.all(
       all
-        .filter((template) => template.draft.kind === 'final')
+        .filter((template) => template.draft.kind === 'machine')
         .map(async (template) => {
           const order = (await loadQualityCheckOrder(template.id))?.data.order ?? [];
           return [template.id, order] as const;
@@ -184,10 +258,11 @@ export async function loadSummaries(): Promise<TemplateSummary[]> {
   const summaries = await Promise.all(
     all.map(async (template): Promise<TemplateSummary | null> => {
       const { id, draft } = template;
-      const position = draft.parentId ? orders.get(draft.parentId)?.indexOf(id) : undefined;
+      const quality = draft.kind === 'quality';
+      const position =
+        quality && draft.parentId ? orders.get(draft.parentId)?.indexOf(id) : undefined;
       const published = await loadLatestPublished(template).catch(unlessDeleted(id));
       if (published === DELETED) return null;
-      const quality = draft.kind === 'quality';
       return {
         id,
         kind: draft.kind,
@@ -201,8 +276,10 @@ export async function loadSummaries(): Promise<TemplateSummary[]> {
         hasUnpublishedChanges: hasUnpublishedChanges(draft, published),
         itemCount: draft.sections.reduce((count, section) => count + section.items.length, 0),
         ...(draft.coverImageId && { coverImageId: draft.coverImageId }),
-        // What every card shows: a checklist's sections, an instruction's tasks.
-        sectionTitles: draft.sections.map((section) => section.title),
+        // What every row shows: a checklist's sections, an instruction's tasks.
+        ...(draft.kind !== 'machine' && {
+          sectionTitles: draft.sections.map((section) => section.title),
+        }),
         // A quality check's card: its front page, its time and its place in the order.
         ...(quality && {
           ...(draft.quality && { quality: draft.quality }),
@@ -232,18 +309,22 @@ export async function loadDetail(
   ).catch(unlessDeleted(id));
   if (published === DELETED) return null;
   const request = await loadPublishRequest(id);
+  const latest = published.at(-1);
   const detail: TemplateDetail = {
     draft: template.draft,
     revisions: published.map(revisionInfo).reverse(),
-    hasUnpublishedChanges: hasUnpublishedChanges(template.draft, published.at(-1) ?? null),
+    hasUnpublishedChanges: hasUnpublishedChanges(
+      template.draft,
+      latest ? underHolder(template.holder, latest) : null,
+    ),
     ...(request && { publishRequest: request.data }),
   };
   return { detail, etag: template.etag };
 }
 
 /**
- * The other machine template whose draft uses `modelCode`, if any (one template per
- * model, brief §1). Quality checks share their machine's model and don't count.
+ * The other machine template that is for `modelCode`, if any (one template per model, brief §1).
+ * The documents under a machine template share its model and don't count.
  */
 export async function findTemplateForModel(
   modelCode: string,
@@ -251,7 +332,7 @@ export async function findTemplateForModel(
 ): Promise<StoredTemplate | undefined> {
   return (await loadAllTemplates()).find(
     (template) =>
-      template.draft.kind === 'final' &&
+      template.draft.kind === 'machine' &&
       template.draft.modelCode === modelCode &&
       template.id !== exceptId,
   );
@@ -290,9 +371,14 @@ export async function deleteQualityCheckOrder(parentId: string): Promise<void> {
 
 /** The quality checks under the machine template `parentId`. */
 export async function loadQualityChecks(parentId: string): Promise<StoredTemplate[]> {
-  return (await loadAllTemplates()).filter(
-    (template) => template.draft.kind === 'quality' && template.draft.parentId === parentId,
+  return (await loadDocumentsUnder(parentId)).filter(
+    (template) => template.draft.kind === 'quality',
   );
+}
+
+/** The final inspections and quality checks under the machine template `parentId`. */
+export async function loadDocumentsUnder(parentId: string): Promise<StoredTemplate[]> {
+  return (await loadAllTemplates()).filter((template) => template.draft.parentId === parentId);
 }
 
 /**
@@ -414,19 +500,22 @@ export async function deleteTemplate(
 }
 
 /**
- * Deletes a quality check whose machine's template was just deleted: its draft first, then its
- * revisions, without a condition (the admin confirmed deleting the machine's template with its
- * quality checks). Failures are logged and left behind: an orphaned quality check is listed under
- * no machine.
+ * Deletes a final inspection or a quality check whose machine template was just deleted: its
+ * draft first, then its revisions, without a condition (the admin confirmed deleting the machine
+ * template with what it holds). Failures are logged and left behind: an orphaned document is
+ * listed under no machine template.
  */
-export async function deleteQualityCheck(id: string, context: InvocationContext): Promise<void> {
+export async function deleteDocumentUnder(id: string, context: InvocationContext): Promise<void> {
   const container = containerClient(templates);
   try {
     await container.getBlobClient(blobNames.templateDraft(id)).deleteIfExists();
+    for (const kept of revisionCache.keys()) {
+      if (kept.startsWith(`${id}/`)) revisionCache.delete(kept);
+    }
     const names = await listBlobNames(templates, `${id}/`);
     await Promise.all(names.map((name) => container.getBlobClient(name).deleteIfExists()));
   } catch (error) {
-    context.warn(`Deleting quality check ${id} with its machine's template failed`, error);
+    context.warn(`Deleting document ${id} with its machine template failed`, error);
   }
 }
 
@@ -469,11 +558,8 @@ function withNormalisedDraft(
   id: string,
   stored: { data: Template; etag: string },
   revisions: number[],
+  holder: Template | null,
 ): StoredTemplate {
-  return {
-    id,
-    draft: { ...stored.data, status: 'draft', revision: nextRevision(revisions) },
-    etag: stored.etag,
-    revisions,
-  };
+  const draft: Template = { ...stored.data, status: 'draft', revision: nextRevision(revisions) };
+  return { id, draft: underHolder(holder, draft), etag: stored.etag, revisions, holder };
 }

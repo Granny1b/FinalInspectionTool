@@ -239,10 +239,10 @@ function NewMachineForm({ templates }: { templates: TemplateSummary[] }) {
               empty: 'No quality check is published for this model yet.',
             },
             {
-              label: 'Final inspection',
+              label: 'Final inspections',
               icon: ClipboardCheck,
               items: choices.filter((choice) => choice.kind === 'final'),
-              empty: 'The final inspection of this model is not published yet.',
+              empty: 'No final inspection is published for this model yet.',
             },
           ]}
         />
