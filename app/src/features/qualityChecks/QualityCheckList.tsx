@@ -76,13 +76,7 @@ export function QualityCheckList({ checks, canWrite, onNew, onReorder }: Props) 
           sortable={Boolean(onReorder)}
         />
       ))}
-      {canWrite && (
-        <NewDocumentRow
-          label="New quality check"
-          hint="Another in-process check along the build of this machine, such as Pre start up."
-          onClick={onNew}
-        />
-      )}
+      {canWrite && <NewDocumentRow label="New quality check" onClick={onNew} />}
     </DocumentList>
   );
   if (!onReorder) return rows;

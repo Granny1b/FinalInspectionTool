@@ -140,15 +140,13 @@ export function DocumentList({ children }: { children: ReactNode }) {
   );
 }
 
-/** The dashed row after a tab's rows (those who write): another document of the tab's kind. */
+/** The last row of a tab's list (those who write): another document of the tab's kind. */
 export function NewDocumentRow({
   label,
-  hint,
   onClick,
 }: {
   /** "New quality check". */
   label: string;
-  hint: string;
   onClick: () => void;
 }) {
   return (
@@ -156,13 +154,10 @@ export function NewDocumentRow({
       <button
         type="button"
         onClick={onClick}
-        className="flex min-h-12 w-full flex-wrap items-center gap-x-3 gap-y-0.5 rounded-b-lg px-4 py-2.5 text-left text-sm text-ink-600 transition-colors hover:bg-brand-50 hover:text-brand-800"
+        className="flex min-h-12 w-full items-center gap-2 rounded-b-lg px-4 py-2.5 text-left text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50 hover:text-brand-800"
       >
-        <span className="inline-flex items-center gap-2 font-semibold text-brand-700">
-          <Plus size={16} aria-hidden="true" className="text-brand-600" />
-          {label}
-        </span>
-        <span>{hint}</span>
+        <Plus size={16} aria-hidden="true" className="text-brand-600" />
+        {label}
       </button>
     </li>
   );

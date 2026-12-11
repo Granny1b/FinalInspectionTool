@@ -165,11 +165,7 @@ export function TemplateAssemblyPage() {
               />
             ))}
             {canWrite && (
-              <NewDocumentRow
-                label="New instruction"
-                hint="Another assembly instruction for this model, such as an option or a sub-assembly."
-                onClick={() => setCreating(true)}
-              />
+              <NewDocumentRow label="New instruction" onClick={() => setCreating(true)} />
             )}
           </DocumentList>
         )}
