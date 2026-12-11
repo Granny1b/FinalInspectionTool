@@ -26,6 +26,7 @@ import {
   ClipboardX,
   Eye,
   Link2,
+  ListChecks,
   Lock,
   LockOpen,
   Pencil,
@@ -62,6 +63,7 @@ import { linkInspection, machineKeys } from '../machines/queries';
 import { InspectionPreview } from '../print/InspectionPreview';
 import { inspectionPrintHref, qualityCheckPrintHref } from '../print/links';
 import { inspectionOnScreen } from '../print/preview';
+import { BOARD_SHEET_LABEL } from '../print/model';
 import { QUALITY_PRINT_MODE_LABELS } from '../print/quality/model';
 import { QualityCheckPreview } from '../print/quality/QualityCheckPreview';
 import { ChecklistSheet, ShortcutHints } from './checklist/ChecklistSheet';
@@ -634,9 +636,10 @@ export function InspectionEditor({
     await onReload();
   }
 
-  // What Print / Save PDF offers: an inspection's blank checklist or its report; a quality check's
-  // entire report (everything), only its checklist, only its deviations (to close them at the
-  // machine) or its instructions, a manual for the operator as this check has them (it has no
+  // What Print / Save PDF offers: an inspection's blank checklist, its report or its board sheet
+  // (what is still open, for the board at the machine); a quality check's entire report
+  // (everything), only its checklist, only its deviations (to close them at the machine), its
+  // board sheet or its instructions, a manual for the operator as this check has them (it has no
   // blank form).
   const printItems = quality
     ? [
@@ -656,6 +659,11 @@ export function InspectionEditor({
           onSelect: () => void openPrint(qualityCheckPrintHref(id, { mode: 'deviations' }, true)),
         },
         {
+          label: QUALITY_PRINT_MODE_LABELS.board,
+          icon: ListChecks,
+          onSelect: () => void openPrint(qualityCheckPrintHref(id, { mode: 'board' }, true)),
+        },
+        {
           label: QUALITY_PRINT_MODE_LABELS.instructions,
           icon: BookOpen,
           onSelect: () => void openPrint(qualityCheckPrintHref(id, { mode: 'instructions' }, true)),
@@ -671,6 +679,11 @@ export function InspectionEditor({
           label: 'Report',
           icon: ClipboardCheck,
           onSelect: () => void openPrint(inspectionPrintHref(id, 'report', true)),
+        },
+        {
+          label: BOARD_SHEET_LABEL,
+          icon: ListChecks,
+          onSelect: () => void openPrint(inspectionPrintHref(id, 'board', true)),
         },
       ];
 
@@ -1083,15 +1096,17 @@ export function InspectionEditor({
         (quality ? (
           <QualityCheckPreview
             inspection={previewed}
-            onPrint={(mode, deviationsPerPage) =>
-              void openPrint(qualityCheckPrintHref(id, { mode, deviationsPerPage }, true))
+            onPrint={(mode, deviationsPerPage, cards) =>
+              void openPrint(qualityCheckPrintHref(id, { mode, deviationsPerPage, cards }, true))
             }
             onClose={closePreview}
           />
         ) : (
           <InspectionPreview
             inspection={previewed}
-            onPrint={(mode) => void openPrint(inspectionPrintHref(id, mode, true))}
+            onPrint={(mode, cards) =>
+              void openPrint(inspectionPrintHref(id, mode, true, { cards }))
+            }
             onClose={closePreview}
           />
         ))}

@@ -234,12 +234,12 @@ function GoToRow({ deviationRef, onClick }: { deviationRef: string; onClick: () 
 }
 
 /**
- * Minor is neutral and major a red tint; critical is filled with the colour Insights gives it, so
- * the most severe is the strongest red on both pages, in both themes.
+ * Yellow, orange, red, as it gets worse: minor and major are tints, critical is filled with the
+ * colour Insights gives it, so the most severe is the strongest on both pages, in both themes.
  */
 const SEVERITY_TONES: Record<Severity, string> = {
-  minor: 'bg-ink-100 text-ink-700 ring-ink-300',
-  major: 'bg-nok-bg text-nok-fg ring-nok-border',
+  minor: 'bg-severity-minor-bg text-severity-minor-fg ring-severity-minor-border',
+  major: 'bg-severity-major-bg text-severity-major-fg ring-severity-major-border',
   critical: 'bg-severity-critical text-on-severity-critical ring-severity-critical',
 };
 

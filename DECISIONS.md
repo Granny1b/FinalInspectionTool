@@ -5002,3 +5002,96 @@ inspection tab (2026-12-11)_.
   `search/hits.test.ts`); the seed (`seed/lib/*.test.ts`). End to end (`e2e/templates.spec.ts`):
   a second final inspection is added and the first deleted from its ⋯ menu, Import JSON on the
   tab adds another, a new template starts one from its tab, and the old addresses redirect.
+
+## Recorded statuses are tinted on paper (2026-12-11)
+
+A report's checklist showed a recorded status as its mark over its name, in black, in the status's
+column. Asked for: colour, so a NOK is found at once on a page of ticks.
+
+- **The status's cell is tinted**: light green for OK, light red for NOK, amber for N/A, with the
+  mark and its name in a dark ink of the same colour. The whole cell rather than a chip around the
+  mark (both were shown): a filled cell is what the eye catches down a column.
+- **In a final report and in a quality check's**, from one rule (`data-mark` on the cell,
+  print.css). A quality check's NOK keeps its box, now in that ink, and its N/A is amber in place
+  of grey.
+- **Still readable without colour.** The mark and the name are unchanged, and the tints print as
+  light greys on a black-and-white printer (checked in greyscale).
+- **Nothing recorded, nothing tinted**: the empty boxes of an open row and the blank printout to
+  fill in by hand are as before.
+
+## The New row of a template's tab is only its label (2026-12-11)
+
+The last row of each tab's list explained what another document would be ("Another checklist this
+machine is inspected against, such as Start-up."). Asked to go: the label says it.
+
+## The board sheet (2026-12-11)
+
+The printed report goes on the board at the machine, where everyone checks what is theirs and
+crosses it off by hand. A report is written for the customer and the file: a front page, ninety
+rows of which most are OK, then the deviations in the inspector's order. Asked for after a
+mock-up: a sheet made for the board.
+
+- **A third way to print a check, not a new report.** `mode=board` on the print page of a final
+  inspection and of a quality check, in their Print menu, print toolbar and Preview. It reads the
+  check's own deviations and follow-ups; nothing is stored for it.
+- **Only what is open, by who fixes it.** A deviation closed in the deviation log is left out and
+  counted in a line at the end. One table per responsible, alphabetical, so a department finds
+  its own; those without a responsible last, in a dashed frame, so someone picks them up. Most
+  severe first within a table, then in the check's order. Numbers stay the check's (D-03), so the
+  sheet, the cards and the app name the same thing.
+- **What is wrong, then where.** The comment is what a fitter acts on, so it is the row's text
+  and the checkpoint is small under it; without a comment the checkpoint is the text. An extra
+  finding's description leads, its comment under it.
+- **Done, Sign and Date on every row**, with a box of 7 mm and rows tall enough to write in. The
+  paper closes nothing in the app, and says so in one line: a tick here is a note to the
+  inspector.
+- **Printed date and time in the summary.** A board sheet is out of date the moment something is
+  closed; the reader has to see how old it is.
+- **The QR code opens the machine's open deviations in the log** (`/deviations/final?machine=…`,
+  or the quality log), where the photos are and closing happens; a check linked to no machine
+  opens the check. It is drawn as an SVG path from `qrcode-generator` (MIT, no dependencies), at medium error correction, so it prints sharp and the page stays within the
+  `style-src 'self'` policy. The address is the app's own origin as the browser has it.
+- **"With deviation pages" adds the cards** (`cards=1`), asked for so the sheet can go up with
+  the pictures. They are the report's cards for the open deviations only, with the kind's own
+  sign-off, laid out 2 or 4 to a page by the same code. Off by default: the sheet alone is one
+  page for a usual check.
+- **No Word export**, as for a quality check's printouts: it is printed, signed and thrown away.
+- **One sheet per check.** A sheet for a whole machine (every check's open deviations) was offered
+  and not asked for.
+- **Tests.** `board/model.test.ts` (heading, grouping and order, closed ones, extra findings, the
+  link, the cards and their images, the QR path), `links.test.ts` (the mode and `cards`), and end
+  to end in `print.spec.ts` and `quality-check-print.spec.ts` (the sheet on one A4 page with its
+  footer, the toggle, the Print menu, the Preview).
+
+## Severity is yellow, orange and red (2026-12-11)
+
+Severity was a ramp of one red: three tints in the light theme, reversed in the dark one, and on
+paper a grey pill with only critical filled. Asked for with the board sheet: colours with a logic
+of their own.
+
+- **Minor yellow, major orange, critical solid red with white text**, the order everyone knows
+  from warning signs. Critical is the only solid one, so it is found first on a page.
+- **The same on screen and on paper**: the deviation badge (cards, the log, the editor), Insights'
+  severity bar, the cards of every printout and the board sheet's pills.
+- **Soft fills with dark text for minor and major in the app** (new `severity-*-bg`, `-fg` and
+  `-border` tokens), the solid colours for bars and the critical badge. Computed: light badge
+  6.64:1 and 6.04:1, critical 6.57:1; dark badge 9.02:1 and 7.31:1, critical 5.32:1; ink on the
+  bar's yellow and orange at least 6.49:1 in both themes; on paper 7.33:1, 6.51:1 and 6.57:1.
+- **This replaces "Severity runs the other way in the dark theme"**: with three hues the dark
+  theme no longer needs a reversed ramp.
+- **Never by colour alone.** Every pill still says Minor, Major or Critical, and in greyscale the
+  three fills are light, mid and dark.
+- **Status amber and severity yellow stay apart**: N/A's amber tint only ever sits in a status
+  column, a severity pill only beside a deviation.
+
+## The logo is on the right of every report (2026-12-11)
+
+The user: "the modig logo on all reports should be on the right side on the report. Its designed
+that way". The logo's swoosh rises to the right and its artwork is right-aligned.
+
+- **Top right on every printout**: the front pages of a final report, a quality check and its
+  instructions, an assembly instruction's cover, the short headers of Only deviations and the
+  deviation log, the Insights report and the board sheet. The number or title that stood right of
+  it is now on the left of the same line.
+- **In the Word export too**: the number first, then the logo at the line's right tab stop.
+- **The app itself is unchanged**: the sidebar and the sign-in page keep the logo where it was.

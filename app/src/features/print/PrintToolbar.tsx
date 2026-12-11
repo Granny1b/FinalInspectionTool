@@ -5,10 +5,10 @@ import { BackLink } from '../../components/BackLink';
 import { Button } from '../../components/Button';
 import {
   DEVIATIONS_PER_PAGE,
-  PRINT_MODE_LABELS,
-  PRINT_MODES,
+  INSPECTION_PRINT_MODE_LABELS,
+  INSPECTION_PRINT_MODES,
   type DeviationsPerPage,
-  type PrintMode,
+  type InspectionPrintMode,
 } from './model';
 import {
   QUALITY_PRINT_MODE_LABELS,
@@ -24,9 +24,9 @@ type Props = {
   /** After the subject and never cut, as it tells what is printed: "Draft – Rev 3". */
   revision?: string;
   back: { to: string; label: string };
-  /** Inspections switch between the blank checklist and the report. */
-  mode?: Choice<PrintMode>;
-  /** Quality checks switch between the entire report and only its deviations. */
+  /** Inspections switch between the blank checklist, the report and the board sheet. */
+  mode?: Choice<InspectionPrintMode>;
+  /** Quality checks switch between the entire report, parts of it and the board sheet. */
   qualityMode?: Choice<QualityPrintMode>;
   /** A report's deviation cards: 2 or 4 to a page. */
   deviationsPerPage?: Choice<DeviationsPerPage>;
@@ -99,7 +99,10 @@ export function PrintToolbar({
           {mode && (
             <Segmented
               label="What to print"
-              options={PRINT_MODES.map((value) => ({ value, label: PRINT_MODE_LABELS[value] }))}
+              options={INSPECTION_PRINT_MODES.map((value) => ({
+                value,
+                label: INSPECTION_PRINT_MODE_LABELS[value],
+              }))}
               {...mode}
             />
           )}
@@ -194,6 +197,21 @@ export function Segmented<T extends string | number>({
         ))}
       </div>
     </div>
+  );
+}
+
+/** A choice to tick among the toolbar's or the preview's: the board sheet's "With deviation pages". */
+export function Toggle({ label, value, onChange }: Choice<boolean> & { label: string }) {
+  return (
+    <label className="flex items-center gap-2 text-sm whitespace-nowrap text-ink-800 pointer-coarse:min-h-10">
+      <input
+        type="checkbox"
+        className="size-4 accent-brand-600"
+        checked={value}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      {label}
+    </label>
   );
 }
 

@@ -129,8 +129,8 @@ function LeadHeader({ model, logoUrl }: { model: QualityPrintModel; logoUrl: str
   return (
     <header className="paper-qc-lead">
       <div className="paper-qc-lead-head">
-        <img className="paper-qc-lead-logo" src={logoUrl} alt={front.companyName} />
         <p className="paper-front-number">{front.number}</p>
+        <img className="paper-qc-lead-logo" src={logoUrl} alt={front.companyName} />
       </div>
       <p className="paper-qc-lead-title">{front.title}</p>
       {!front.state.finalised && <p className="paper-state-draft">{front.state.text}</p>}

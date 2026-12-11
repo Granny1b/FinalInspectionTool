@@ -34,8 +34,8 @@ export function ReportDocument({ report, logoUrl, ready, rootRef }: Props) {
     >
       <section className="paper-sheet" aria-labelledby={titleId}>
         <div className="report-head">
-          <img className="paper-logo" src={logoUrl} alt={report.companyName} />
           <p className="report-head-period">{report.period}</p>
+          <img className="paper-logo" src={logoUrl} alt={report.companyName} />
         </div>
         <h2 id={titleId} className="report-title">
           {report.title}

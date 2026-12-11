@@ -126,6 +126,15 @@ const EXTRA: ExtraDeviation = {
   resp: 'Purchasing',
 };
 
+/** A finding nobody is responsible for yet. */
+const UNASSIGNED_EXTRA: ExtraDeviation = {
+  id: 'E2eQcPrintExtra2',
+  description: 'Oil under the hydraulic unit',
+  comment: '',
+  severity: 'critical',
+  resp: '',
+};
+
 /** A photo of the decal, uploaded as the app does. */
 async function decalPhoto(page: Page): Promise<string> {
   const jpeg = await testPhoto(page.context().browser()!, {
@@ -408,6 +417,7 @@ test('Print / Save PDF saves and prints the entire report or only the deviations
     'Entire report',
     'Only checklist',
     'Only deviations',
+    'Board sheet',
     'Instructions',
   ]);
   const [tab] = await Promise.all([
@@ -451,6 +461,110 @@ test('a deviation closed in the deviation log prints how it was closed', async (
   const d2 = root.locator('[data-deviation-card="D-02"]');
   await expect(d2.locator('.paper-card-status')).toHaveCount(0);
   await expect(d2).toContainText('Signature');
+});
+
+test('the board sheet lists what is still open by responsible, with the deviation pages if asked', async ({
+  page,
+  context,
+  machine,
+}) => {
+  await context.addInitScript(() => {
+    window.print = () => {
+      document.documentElement.dataset.printed = '1';
+    };
+  });
+  const photoId = await decalPhoto(page);
+  const check = await doneCheck(page.request, machine.check, {
+    serialNumber: 'RM-E2E-P06',
+    photoId,
+    extras: [EXTRA, UNASSIGNED_EXTRA],
+  });
+  // D-02 is closed in the log: it is not on the board.
+  const closed = await page.request.put(`/api/inspections/${check.id}/follow-ups/${EXTRA.id}`, {
+    data: { status: 'closed', action: 'Window replaced', closedOn: '2026-11-06' },
+  });
+  expect(closed.status()).toBe(200);
+
+  // From the check's own Print menu, printing at once.
+  await page.goto(`/quality-checks/${check.id}`);
+  await page.getByRole('button', { name: 'Print / Save PDF' }).click();
+  const [tab] = await Promise.all([
+    context.waitForEvent('page'),
+    page.getByRole('menuitem', { name: 'Board sheet' }).click(),
+  ]);
+  await expect(tab).toHaveURL(new RegExp(`/quality-checks/${check.id}/print\\?mode=board`));
+  const root = tab.locator('[data-print-root]');
+  await expectReady(root);
+  await expect(root).toHaveAttribute('data-print-mode', 'board');
+  await expect(tab.locator('html')).toHaveAttribute('data-printed', '1');
+
+  // The machine, what is open, and where the photos are.
+  await expect(root.locator('.board-machine')).toHaveText(MACHINE_ID);
+  await expect(root.locator('.board-kicker')).toHaveText(`Action list · ${CHECK}`);
+  await expect(root.locator('.board-facts')).toContainText(check.number);
+  await expect(root.locator('[data-board-count="Open"] dd')).toHaveText('2 of 3');
+  await expect(root.locator('[data-board-count="Assembly"] dd')).toHaveText('1');
+  await expect(root.getByRole('img', { name: 'Scan to open this check' })).toBeVisible();
+
+  // One table per responsible, the one nobody has last; the closed deviation is in neither.
+  const groups = root.locator('[data-board-group]');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0)).toHaveAttribute('data-board-group', 'Assembly');
+  await expect(groups.nth(1)).toHaveAttribute('data-board-group', 'No responsible yet');
+  await expect(groups.nth(1)).toHaveAttribute('data-unassigned', 'true');
+  await expect(root.locator('[data-board-row]')).toHaveCount(2);
+  const d1 = root.locator('[data-board-row="D-01"]');
+  await expect(d1).toContainText('Decal on the left tube turned inward');
+  await expect(d1).toContainText('Row 1.a');
+  await expect(d1.locator('.paper-pill')).toHaveText('Major');
+  const d3 = root.locator('[data-board-row="D-03"]');
+  await expect(d3).toContainText('Oil under the hydraulic unit');
+  await expect(d3).toContainText('Extra finding');
+  await expect(d3.locator('.paper-pill')).toHaveAttribute('data-severity', 'critical');
+  await expect(root.locator('[data-board-row="D-02"]')).toHaveCount(0);
+  await expect(root).toContainText('1 deviation is already closed in the app and is not listed.');
+
+  // The logo is on the right of the sheet, as on every report.
+  const sheet = (await root.locator('.paper-sheet').first().boundingBox())!;
+  const logo = (await root.locator('.board-top img').boundingBox())!;
+  expect(logo.x).toBeGreaterThan(sheet.x + sheet.width / 2);
+
+  // On its own it is one A4 page.
+  const alone = await printPdf(tab, 'board-sheet');
+  expect(alone).toHaveLength(1);
+  expect(Math.round(alone[0]!.width)).toBe(595);
+  const footer = footerTexts(alone[0]!).map((text) => text.text);
+  expect(footer).toContain('Page 1 of 1');
+  expect(footer.join(' ')).toContain('Board sheet');
+  expect(pageText(alone[0]!)).toContain(compact('What is wrong'));
+
+  // With the deviation pages: the open deviations' cards follow it, photos included.
+  await expect(tab.locator('[data-deviation-card]')).toHaveCount(0);
+  // Ticked by the address it changes, a moment after the click.
+  const withPages = tab.getByRole('checkbox', { name: 'With deviation pages' });
+  await withPages.click();
+  await expect(withPages).toBeChecked();
+  await expect(tab).toHaveURL(/cards=1/);
+  await expectReady(root);
+  const cards = root.locator('[data-deviation-card]');
+  await expect(cards).toHaveCount(2);
+  await expect(root.locator('[data-deviation-card="D-01"] img')).toHaveCount(1);
+  await expect(root.locator('[data-deviation-card="D-02"]')).toHaveCount(0);
+  await expect(root.locator('[data-deviation-card="D-03"]')).toContainText('Signature');
+  const withCards = await printPdf(tab, 'board-sheet-cards');
+  expect(withCards.length).toBeGreaterThan(1);
+  expect(pageText(withCards[1]!)).toContain('D-01');
+
+  // The same from Preview.
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Board sheet' }).click();
+  const previewed = dialog.locator('[data-print-root]');
+  await expectReady(previewed);
+  await expect(previewed).toHaveAttribute('data-print-mode', 'board');
+  await expect(previewed.locator('[data-board-row]')).toHaveCount(2);
+  await dialog.getByRole('checkbox', { name: 'With deviation pages' }).check();
+  await expect(previewed.locator('[data-deviation-card]')).toHaveCount(2);
 });
 
 test('a quality check without deviations says so', async ({ page, machine }) => {

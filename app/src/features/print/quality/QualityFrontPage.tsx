@@ -27,8 +27,8 @@ export function QualityFrontPage({ front, logoUrl }: Props) {
     <section className="paper-sheet" aria-labelledby={titleId}>
       <div className="paper-front paper-qc-front">
         <div className="paper-front-head">
-          <img className="paper-logo" src={logoUrl} alt={front.companyName} />
           <p className="paper-front-number">{front.number}</p>
+          <img className="paper-logo" src={logoUrl} alt={front.companyName} />
         </div>
         <h2 id={titleId} className="paper-title">
           {front.title}

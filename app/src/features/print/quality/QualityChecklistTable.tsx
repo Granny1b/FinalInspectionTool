@@ -88,7 +88,7 @@ function Row({ row }: { row: QualityPrintRow }) {
         {row.how && <p className="paper-qc-how">{row.how}</p>}
         {row.references.length > 0 && <p className="paper-qc-refs">{row.references.join(' · ')}</p>}
       </td>
-      <td className="paper-mark-cell">
+      <td className="paper-mark-cell" data-mark={row.status ?? undefined}>
         <Result row={row} />
       </td>
       <td>
@@ -105,8 +105,9 @@ function Row({ row }: { row: QualityPrintRow }) {
 }
 
 /**
- * The status as its mark and its word (✓ OK, ✗ NOK, – N/A), never by colour: readable from a
- * black-and-white printer. A NOK is boxed, so it stands out down the column.
+ * The status as its mark and its word (✓ OK, ✗ NOK, – N/A), so it is readable from a
+ * black-and-white printer; its cell is tinted besides (print.css). A NOK is boxed, so it stands
+ * out down the column without colour too.
  */
 function Result({ row }: { row: QualityPrintRow }) {
   if (row.status === null) return <span className="paper-qc-open">Not filled</span>;

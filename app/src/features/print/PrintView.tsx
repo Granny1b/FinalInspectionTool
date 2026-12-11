@@ -1,6 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { WordExportButton } from '../export/WordExportButton';
-import { DEFAULT_DEVIATIONS_PER_PAGE, type DeviationsPerPage, type PrintMode } from './model';
+import {
+  DEFAULT_DEVIATIONS_PER_PAGE,
+  type DeviationsPerPage,
+  type InspectionPrintMode,
+} from './model';
 import { FittedPages } from './FittedPages';
 import type { Printout } from './printout';
 import { PrintDocument } from './PrintDocument';
@@ -19,9 +23,9 @@ type Props = {
   /** After the subject, never cut: "Draft – Rev 3". */
   revision?: string;
   back: { to: string; label: string };
-  /** Inspections switch between the blank checklist and the report. */
-  mode?: Choice<PrintMode>;
-  /** Quality checks switch between the entire report and only its deviations. */
+  /** Inspections switch between the blank checklist, the report and the board sheet. */
+  mode?: Choice<InspectionPrintMode>;
+  /** Quality checks switch between the entire report, parts of it and the board sheet. */
   qualityMode?: Choice<QualityPrintMode>;
   /** A report's deviation cards per page, and how to change it. */
   deviationsPerPage?: Choice<DeviationsPerPage>;

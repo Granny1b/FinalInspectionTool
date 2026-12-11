@@ -173,14 +173,11 @@
   height: 3.2mm;
 }
 
+/* In the ink of its cell's tint (print.css): a dark red, which prints as a dark grey. */
 .paper-qc-result[data-status='NOK'] {
   padding: 0.6mm 1.2mm;
-  border: 0.4mm solid var(--paper-ink);
+  border: 0.4mm solid currentColor;
   border-radius: 0.6mm;
-}
-
-.paper-qc-result[data-status='NA'] {
-  color: var(--paper-muted);
 }
 
 .paper-qc-open {
@@ -273,8 +270,9 @@
   width: auto;
   max-width: 60mm;
   height: 10mm;
+  margin-left: auto;
   object-fit: contain;
-  object-position: left bottom;
+  object-position: right bottom;
 }
 
 .paper-qc-lead-title {

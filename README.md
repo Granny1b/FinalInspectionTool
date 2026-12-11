@@ -101,6 +101,9 @@ Added after the six phases:
 - **Quality checks (printing).** **Preview** and **Print / Save PDF** on a quality check print its
   entire report or only its deviations, each with places to sign it off at the machine. See
   [Printing a quality check](#printing-a-quality-check).
+- **Board sheet.** A final inspection and a quality check also print as an action list for the
+  board at the machine: only what is still open, by responsible, with a box to tick and room to
+  sign, and a QR code back to the photos. See [The board sheet](#the-board-sheet).
 - **Machines.** Each machine being built ("Magellan#1" of the RigiMill MG) gets its own copies of
   the quality checks and final inspections ticked for it, as published when it is made; its checks
   are started from its page. Admins change a machine's copy for that machine only, and bring it up
@@ -796,6 +799,8 @@ delete one.
 The checklist looks like the printed one. Each row has OK / NOK / N/A, a comment and a
 _Responsible_ department, picked from the list in [Settings](#settings). A NOK row gets a red bar,
 a _Category_ (optional, from the list in Settings) and a severity (minor unless you pick another).
+A deviation's severity is a pill in its own colour wherever it is shown, on screen and on paper:
+yellow for minor, orange for major, solid red for critical.
 A value stored before it left the list stays, shown as "Mekanik (not in the list)". Click a row,
 or use _Continue at_, then:
 
@@ -1019,12 +1024,12 @@ machine name longer than 60 characters is shortened in the footer.
 - **A quick look first**: **Preview** on an inspection shows the printed pages straight away in a
   full-screen window. Nothing is saved first and no print dialog opens. It shows what is on
   screen, including changes that are not saved yet, laid out as on paper and scaled to fit a
-  tablet. It opens on the report; _Blank checklist_ switches to the blank checklist. Its **Print /
+  tablet. It opens on the report; _Blank checklist_ and _Board sheet_ switch to those. Its **Print /
   Save PDF** does what the page's does. Escape or **Close** go back to the inspection. A
   template's **Print preview** never prints by itself, so it is the preview there.
-- **From an inspection**: **Print / Save PDF** → _Blank checklist_ or _Report_. It saves pending
-  changes, opens the preview in a new tab and the print dialog once everything (photos, fonts) has
-  loaded. The preview's toolbar switches between the two.
+- **From an inspection**: **Print / Save PDF** → _Blank checklist_, _Report_ or _Board sheet_. It
+  saves pending changes, opens the preview in a new tab and the print dialog once everything
+  (photos, fonts) has loaded. The preview's toolbar switches between the three.
 - **From a template**: **Print preview**. From the editor: admins see the draft, marked "Draft –
   Rev N"; inspectors the latest published revision. From a revision page: that revision. It
   prints as a new inspection's blank checklist would, with an empty front page.
@@ -1037,14 +1042,16 @@ machine name longer than 60 characters is shortened in the footer.
   "✗ Should not look like this" or "ⓘ Info" and its caption. A row's text and its first pictures
   never split; a section's title stays with its first row. A draft says "DRAFT – NOT PUBLISHED" on
   the cover and "Draft – Rev N" in every footer. Print or save it as a PDF; no Word export.
-- Addresses: `/inspections/{id}/print?mode=blank|report[&deviationsPerPage=2|4][&appendix=1]`
+- Addresses:
+  `/inspections/{id}/print?mode=blank|report|board[&deviationsPerPage=2|4][&appendix=1][&cards=1]`
   (without a mode: the report once finalised, else the blank checklist),
   `/templates/{id}/print[?revision=n]` (a quality check's: its instructions); `appendix=1` adds
-  the reference images to a checklist.
+  the reference images to a checklist, `cards=1` the deviation pages to a board sheet.
 
 **The document** (brief §6):
 
-- **Front page.** Logo, "Final Inspection", company name, the machine photo, Machine name, Model,
+- **Front page.** The logo top right, as on every printout and in the Word export; "Final
+  Inspection", company name, the machine photo, Machine name, Model,
   Serial number, Participants, Location and Date, signature lines (Inspected by, Date, Signature)
   and the checklist's revision bottom right ("Rev: 2", or "Draft – Rev 3" for a template's draft).
   A report also has its number, who finalised it and when, and "90 checkpoints: 82 OK · 6 NOK ·
@@ -1086,8 +1093,44 @@ default, or 4 when no deviation has a photo (an address choice always wins).
 On a phone or tablet the print route and the Preview fit the sheets to the screen; paper is always
 printed 1:1.
 
-Everything is laid out for black and white: statuses and severities in words, light grey fills
-only, thin rules. Inter is bundled with the app, so a printout looks the same offline.
+Everything is laid out for black and white: statuses and severities in words, light grey fills,
+thin rules. Colour only adds to that: a light tint behind a recorded status in a checklist (green
+for OK, red for NOK, amber for N/A), in a final report and in a quality check's, and a deviation's
+severity on its card and on the board sheet (yellow for minor, orange for major, red with white
+text for critical, as in the app). The words say the same without it, and the colours print as
+greys that still tell the three apart. Inter is bundled with the app, so a printout looks the same
+offline.
+
+### The board sheet
+
+**Print / Save PDF** → _Board sheet_ on a final inspection or a quality check (and _Board sheet_ in
+their Preview and print toolbar) prints the action list for the board at the machine: what is left
+to fix, for the people who fix it.
+
+- **Read from a step away.** The Machine ID as the heading (the check's number without one), with
+  the model, serial number, number and revision under it and "Action list · Final inspection –
+  RigiMill MG" above; then **Open 6 of 7**, how many each responsible has, and when it was
+  printed, since paper goes stale.
+- **Only what is open.** A deviation closed in the [deviation log](#deviation-log) is left out,
+  and a line at the end says how many were. With nothing open it says "Every deviation is closed."
+  (or "No deviations recorded.").
+- **One table per responsible**, in alphabetical order, each with its count; deviations nobody is
+  responsible for yet come last, under "No responsible yet" in a dashed frame. Within a table the
+  most severe first.
+- **A row to tick off:** Done (a box) | No. (D-03 and "Row 2.b", or "Extra finding") | What is
+  wrong (the comment, with the checkpoint small under it; the checkpoint alone when nothing was
+  written) | Severity | Sign | Date. A table's heading and column labels repeat on a new page and
+  a row is never split.
+- **A QR code** top right opens the machine's open deviations in the deviation log (the check
+  itself when it is linked to no machine), where the photos are and a deviation is closed. Ticking
+  the paper closes nothing: the line under the summary says to close it in the app or tell the
+  inspector.
+- **With deviation pages** (a tick box in the toolbar and the Preview, `cards=1` in the address)
+  prints the open deviations' cards after the sheet, photos included, 2 or 4 to a page as in a
+  report: a final inspection's with its "Closed · Sign · Date" line, a quality check's with its
+  lines for the action taken. Without it the sheet is usually one page.
+
+It has no Word export and no reference images.
 
 ### Printing a quality check
 
@@ -1097,14 +1140,16 @@ throughout, to be filed at the machine and signed there. Guide pictures only in 
 
 - **Preview** on the quality check's page shows it at once, unsaved edits included, as on an
   inspection (Escape or **Close** go back, **Print / Save PDF** or Ctrl+P prints what is shown).
-  Its header has **Entire report | Only checklist | Only deviations | Instructions** and
-  **Deviations: 2 per page | 4 per page** (where there are cards); it opens on the entire report.
-- **Print / Save PDF** → _Entire report_, _Only checklist_, _Only deviations_ or _Instructions_
-  saves pending changes
+  Its header has **Entire report | Only checklist | Only deviations | Board sheet |
+  Instructions** and **Deviations: 2 per page | 4 per page** (where there are cards); it opens on
+  the entire report.
+- **Print / Save PDF** → _Entire report_, _Only checklist_, _Only deviations_, _Board sheet_ (see
+  [The board sheet](#the-board-sheet)) or _Instructions_ saves pending changes
   and opens the print page in a new tab, which prints once everything has loaded. Its toolbar has
   the same choices, kept in the address, and **Rev N** after what is printed.
-- Address: `/quality-checks/{id}/print?mode=report|checklist|deviations|instructions[&deviationsPerPage=2|4]`; the
-  entire report without a mode. `/inspections/{id}/print` of a quality check leads there (and the
+- Address:
+  `/quality-checks/{id}/print?mode=report|checklist|deviations|board|instructions[&deviationsPerPage=2|4][&cards=1]`;
+  the entire report without a mode. `/inspections/{id}/print` of a quality check leads there (and the
   other way round for a final inspection), with the same choices.
 
 **Entire report.** Everything, in this order: the front page, the checklist, the deviations and
@@ -1817,8 +1862,10 @@ because it usually means the command that produced it failed.
   to 4 per page, and Escape back to Preview; the print page reached from the inspection print
   address, without Word export or reference images, printed to PDFs in both modes (A4, the
   quality check's footer and "Page X of Y" on every page, the deviations on pages of their own);
-  Print / Save PDF → Only deviations opening the print tab and printing once; and a check without
-  deviations saying so.
+  Print / Save PDF → Only deviations opening the print tab and printing once; a check without
+  deviations saying so; and the board sheet (from the Print menu, what is open by responsible
+  with the closed one left out, one A4 page, then with its deviation pages, and from Preview).
+  `e2e/print.spec.ts` does the same for a final inspection's board sheet.
 - **Print tests** (`e2e/print.spec.ts`) print real PDFs with Chromium's `page.pdf` (A4, the
   page's own `@page` rule, background graphics on) and measure them with `pdfjs-dist`: a blank
   checklist of the 90-row RigiMill MG, a finalised report in both deviation layouts (long

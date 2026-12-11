@@ -203,11 +203,7 @@ export function TemplateFinalPage() {
               );
             })}
             {canWrite && (
-              <NewDocumentRow
-                label="New final inspection"
-                hint="Another checklist this machine is inspected against, such as Start-up."
-                onClick={() => setCreating(true)}
-              />
+              <NewDocumentRow label="New final inspection" onClick={() => setCreating(true)} />
             )}
           </DocumentList>
         )}

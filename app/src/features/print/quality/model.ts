@@ -26,6 +26,7 @@ import { formatDateTime } from '../../../lib/format';
 import { formatCalendarDate } from '../../inspections/dates';
 import { sectionStats } from '../../qualityChecks/stats';
 import {
+  BOARD_SHEET_LABEL,
   clip,
   company,
   deviationCard,
@@ -37,6 +38,7 @@ import {
   type FrontField,
   type PrintContext,
 } from '../model';
+import { boardSheet, type BoardSheetContext, type BoardSheetModel } from '../board/model';
 import {
   checkInstructionsPrint,
   instructionImageIds,
@@ -48,17 +50,25 @@ import {
  * `report`: everything: the front page, the checklist, the deviation cards and the instructions.
  * `checklist`: the checklist alone, with what was recorded. `deviations`: the deviation cards
  * alone, to close them at the machine. `instructions`: the check's rows as a manual for the
- * operator, pictures included (instructions.ts).
+ * operator, pictures included (instructions.ts). `board`: the board sheet, what is still open by
+ * who is responsible (board/model.ts).
  */
-export const QUALITY_PRINT_MODES = ['report', 'checklist', 'deviations', 'instructions'] as const;
+export const QUALITY_PRINT_MODES = [
+  'report',
+  'checklist',
+  'deviations',
+  'board',
+  'instructions',
+] as const;
 export type QualityPrintMode = (typeof QUALITY_PRINT_MODES)[number];
 /** What the check's report prints: everything, only its checklist or only its deviations. */
-export type QualityReportMode = Exclude<QualityPrintMode, 'instructions'>;
+export type QualityReportMode = Exclude<QualityPrintMode, 'instructions' | 'board'>;
 /** How the print toolbar, the preview and the Print menu name each mode. */
 export const QUALITY_PRINT_MODE_LABELS: Record<QualityPrintMode, string> = {
   report: 'Entire report',
   checklist: 'Only checklist',
   deviations: 'Only deviations',
+  board: BOARD_SHEET_LABEL,
   instructions: 'Instructions',
 };
 
@@ -317,18 +327,22 @@ function printSections(
   }));
 }
 
+/** What the board sheet needs besides: when it is printed, the app's address, with cards or not. */
+export type QualityPrintoutContext = QualityPrintContext &
+  Pick<BoardSheetContext, 'printedAt' | 'origin' | 'cards'>;
+
 /**
- * What a quality check prints in `mode`: its entire report, only its checklist or deviations, or
- * its instructions as the check has them.
+ * What a quality check prints in `mode`: its entire report, only its checklist or deviations, its
+ * board sheet, or its instructions as the check has them.
  */
 export function qualityCheckPrintout(
   inspection: Inspection,
   mode: QualityPrintMode,
-  context: QualityPrintContext,
-): QualityPrintModel | InstructionsModel {
-  return mode === 'instructions'
-    ? checkInstructionsPrint(inspection, context)
-    : qualityCheckPrint(inspection, mode, context);
+  context: QualityPrintoutContext,
+): QualityPrintModel | InstructionsModel | BoardSheetModel {
+  if (mode === 'instructions') return checkInstructionsPrint(inspection, context);
+  if (mode === 'board') return boardSheet(inspection, 'quality', context);
+  return qualityCheckPrint(inspection, mode, context);
 }
 
 /**

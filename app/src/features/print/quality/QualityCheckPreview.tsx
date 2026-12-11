@@ -10,7 +10,8 @@ import {
   type DeviationsPerPage,
 } from '../model';
 import { PrintPreviewDialog } from '../PrintPreviewDialog';
-import { Segmented } from '../PrintToolbar';
+import { WITH_DEVIATION_PAGES } from '../board/model';
+import { Segmented, Toggle } from '../PrintToolbar';
 import {
   QUALITY_PRINT_MODE_LABELS,
   QUALITY_PRINT_MODES,
@@ -25,7 +26,12 @@ type Props = {
   /** As the page shows it, unsaved edits included (inspectionOnScreen). */
   inspection: Inspection;
   /** Prints what is shown as the page's Print / Save PDF does (saving first). */
-  onPrint: (mode: QualityPrintMode, deviationsPerPage: DeviationsPerPage | undefined) => void;
+  onPrint: (
+    mode: QualityPrintMode,
+    deviationsPerPage: DeviationsPerPage | undefined,
+    /** The board sheet with its deviation pages. */
+    cards: boolean,
+  ) => void;
   onClose: () => void;
 };
 
@@ -37,6 +43,8 @@ type Props = {
 export function QualityCheckPreview({ inspection, onPrint, onClose }: Props) {
   const settings = useSettings();
   const [mode, setMode] = useState<QualityPrintMode>('report');
+  const [cards, setCards] = useState(false);
+  const [printedAt] = useState(() => new Date());
   // Null until picked: then the print route chooses as it would (2, or 4 without photos).
   const [perPage, setPerPage] = useState<DeviationsPerPage | null>(null);
   // "Finalised … by" names the person, as the print route does: waited for, so the cards aren't
@@ -53,9 +61,21 @@ export function QualityCheckPreview({ inspection, onPrint, onClose }: Props) {
             modelLabel: modelName(settings.data.machineModels, inspection.front.modelCode),
             personName: (email) => personName(directory, email),
             followUps: followUps.data?.followUps,
+            printedAt,
+            origin: window.location.origin,
+            cards,
           })
         : null,
-    [inspection, settings.data, mode, directory, followUps.isPending, followUps.data],
+    [
+      inspection,
+      settings.data,
+      mode,
+      directory,
+      followUps.isPending,
+      followUps.data,
+      printedAt,
+      cards,
+    ],
   );
   const shownPerPage =
     perPage ?? (model ? defaultDeviationsPerPage(model) : DEFAULT_DEVIATIONS_PER_PAGE);
@@ -76,8 +96,11 @@ export function QualityCheckPreview({ inspection, onPrint, onClose }: Props) {
             value={mode}
             onChange={setMode}
           />
-          {/* The instructions have no deviation cards. */}
-          {mode !== 'instructions' && (
+          {mode === 'board' && (
+            <Toggle label={WITH_DEVIATION_PAGES} value={cards} onChange={setCards} />
+          )}
+          {/* The instructions have no deviation cards, nor has the board sheet without them. */}
+          {mode !== 'instructions' && (mode !== 'board' || cards) && (
             <Segmented
               label="Deviations"
               showLabel
@@ -90,7 +113,7 @@ export function QualityCheckPreview({ inspection, onPrint, onClose }: Props) {
       }
       deviationsPerPage={shownPerPage}
       failed={settings.isError ? settings : null}
-      onPrint={() => onPrint(mode, perPage ?? undefined)}
+      onPrint={() => onPrint(mode, perPage ?? undefined, cards)}
       onClose={onClose}
     />
   );

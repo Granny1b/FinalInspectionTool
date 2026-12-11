@@ -85,7 +85,11 @@ function Row({ row }: { row: PrintRow }) {
         {row.comment}
       </td>
       {STATUSES.map((status) => (
-        <td key={status} className="paper-mark-cell">
+        <td
+          key={status}
+          className="paper-mark-cell"
+          data-mark={row.status === status ? status : undefined}
+        >
           <StatusCell row={row} status={status} />
         </td>
       ))}
@@ -96,7 +100,8 @@ function Row({ row }: { row: PrintRow }) {
 
 /**
  * An empty box to tick while nothing is recorded; in the recorded status's column its mark (✓ ✗ –,
- * as on the screen) over its name: readable in black and white (brief §6).
+ * as on the screen) over its name: readable in black and white (brief §6). That cell is tinted
+ * besides (`data-mark`, print.css).
  */
 function StatusCell({ row, status }: { row: PrintRow; status: Status }) {
   if (row.status === null) return <span className="paper-box" aria-hidden="true" />;
