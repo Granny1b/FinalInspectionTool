@@ -11,7 +11,7 @@ import {
 } from '@modig/shared';
 import clsx from 'clsx';
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button, ButtonLink } from '../../components/Button';
 import { errorMessage } from '../../lib/api';
@@ -79,12 +79,22 @@ export function OpenedMachine({
   }, []);
 
   // Going to another machine keeps the dialog, and the focus on the arrow that was pressed, so
-  // it can be pressed again; at either end that arrow is switched off, and focus moves to Close
-  // rather than staying on a button that takes no keys.
-  useEffect(() => {
+  // it can be pressed again. What had the focus can be gone with the change: at either end the
+  // arrow is switched off, and a link in the panels goes with its machine. Focus then moves to
+  // Close rather than to the page behind, where the dialog's keys no longer arrive. Browsers
+  // differ in when a button that is switched off loses the focus (at once, at the next frame,
+  // or never), so both are looked for: still on it, or already outside the dialog. In the same
+  // commit, so no key falls in between.
+  const previousOff = !onPrevious;
+  const nextOff = !onNext;
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog?.open) return;
     const active = document.activeElement;
-    if (active instanceof HTMLButtonElement && active.disabled) closeRef.current?.focus();
-  }, [entry.id]);
+    const lost = !dialog.contains(active);
+    const switchedOff = active instanceof HTMLButtonElement && active.disabled;
+    if (lost || switchedOff) closeRef.current?.focus();
+  }, [entry.id, previousOff, nextOff]);
 
   return (
     <dialog

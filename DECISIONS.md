@@ -4854,3 +4854,33 @@ about one run in three.
   (several keep it mounted while the confirmed action runs).
 - **The test presses Back at once after Cancel** instead of waiting two frames first. That fails
   every time without the fix, where the old wait only made the failure rarer.
+
+## The opened machine keeps the keyboard focus (2026-12-10)
+
+The dashboard's browser test failed in every CI run since the dashboard was added, and passed
+locally: after **Next machine** on the last machine but one, Close was to have the focus and did
+not. Not the test's timing: the focus was on the page behind the dialog, where the arrow keys
+and Tab no longer reach the opened machine.
+
+- **Why.** The arrow that was pressed is switched off at the end of the list. The code looked
+  for a switched-off button that still had the focus and moved it to Close. Whether there is
+  such a moment depends on the browser: Chromium 141 (what CI installs with Playwright 1.56.1)
+  takes the focus from a button the instant it is disabled, so the check never matched;
+  Chromium 158 (the local one) leaves it there until the next frame, so it did. Measured with a
+  bare page in both, by mouse and by keyboard alike.
+- **Both are looked for:** the focus still on a switched-off button, or already outside the
+  dialog. That holds whenever the browser lets go of it (at once, a frame later, or never).
+- **Also when the focused thing goes with its machine.** The panels are made anew for each
+  machine, so a link in them that had the focus is gone after the left or right key, and the
+  focus fell to the page in every browser. The same check covers it: Close gets the focus, as
+  when the machine is opened.
+- **And when the list changes under an open machine** (the dashboard is brought up to date every
+  minute): an arrow can be switched off without another machine being shown, so the check runs
+  when either arrow's state changes, not only when the machine does.
+- **Before the browser paints** (a layout effect), so there is no frame with the focus nowhere
+  and a key pressed straight after still arrives.
+- **In the middle of the list nothing changes:** the arrow that was pressed keeps the focus, to
+  be pressed again.
+- **The test's assertion is as it was**, and it now also steps on from a link in a panel. Tried
+  against both Chromium versions, by mouse, Enter and Space, with the processor slowed six
+  times.
