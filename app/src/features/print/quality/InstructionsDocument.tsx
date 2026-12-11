@@ -187,8 +187,8 @@ function Cover({ cover, logoUrl }: { cover: InstructionsCover; logoUrl: string }
     <section className="paper-sheet" aria-labelledby={titleId}>
       <div className="paper-front paper-qc-front">
         <div className="paper-front-head">
-          <img className="paper-logo" src={logoUrl} alt={cover.companyName} />
           <p className="paper-front-number">Instructions</p>
+          <img className="paper-logo" src={logoUrl} alt={cover.companyName} />
         </div>
         <h2 id={titleId} className="paper-title">
           {cover.title}

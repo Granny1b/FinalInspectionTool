@@ -83,16 +83,24 @@
   --color-na-fg: #58616c;
   --color-na-border: #d6dbe0;
 
-  /* Deviation severity, in Insights and on the critical badge of a deviation card: minor is a
-     neutral grey (as its badge), major and critical are red, critical the strongest (NOK red).
-     Minor still shows on white (1.9:1) beside a labelled legend. */
-  --color-severity-minor: #b4bcc6;
-  --color-severity-major: #dc5a4b;
+  /* Deviation severity, as fills (Insights' bar, the critical badge): yellow for minor, orange
+     for major, red for critical (NOK red), as a traffic light gets worse, and as paper has them
+     (print.css). Yellow is faint on white (1.5:1), so it is always beside its name. */
+  --color-severity-minor: #f0cf4a;
+  --color-severity-major: #f29a3f;
   --color-severity-critical: #b42318;
   /* A label on each fill, at 4.5:1 or more. */
   --color-on-severity-minor: #161b21;
   --color-on-severity-major: #161b21;
   --color-on-severity-critical: #ffffff;
+  /* The minor and major badges: a tint of the same yellow and orange under dark text of that
+     colour (7:1 or more), with a border that shows on a card. */
+  --color-severity-minor-bg: #fdf3c4;
+  --color-severity-minor-fg: #6b5200;
+  --color-severity-minor-border: #e6cf78;
+  --color-severity-major-bg: #fde2c5;
+  --color-severity-major-fg: #8a3f00;
+  --color-severity-major-border: #f0b47c;
 
   --font-sans:
     'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
@@ -136,9 +144,9 @@
    * border) and keeps the light theme's rule that text is ink-500 or lighter (≥ 4.5:1 on the
    * canvas, cards and quiet fills). Brand 700/800 become light cyans for text (≥ 6:1); brand 600
    * stays as it is, the fill under white text and the focus ring (≥ 3.2:1 on every dark
-   * surface). Status colours become dark tints with light text (≥ 6:1). Severity runs the other
-   * way round, from a dark red (minor) to a light one (critical), so on a dark card the more
-   * severe still stands out more. Checked in DECISIONS.md (Theme).
+   * surface). Status colours become dark tints with light text (≥ 6:1). Severity keeps its
+   * hues: the minor and major badges become dark tints with light yellow and orange text, the
+   * fills a little deeper, and critical the filled red. Checked in DECISIONS.md (Theme).
    */
   :root {
     @variant dark {
@@ -198,12 +206,18 @@
       --color-na-fg: #a7b0ba;
       --color-na-border: #3c444e;
 
-      --color-severity-minor: #6c7682;
-      --color-severity-major: #c8483a;
-      --color-severity-critical: #f68174;
-      --color-on-severity-minor: #ffffff;
-      --color-on-severity-major: #ffffff;
-      --color-on-severity-critical: #161b21;
+      --color-severity-minor: #cdaa3d;
+      --color-severity-major: #e08a3c;
+      --color-severity-critical: #c4382b;
+      --color-on-severity-minor: #161b21;
+      --color-on-severity-major: #161b21;
+      --color-on-severity-critical: #ffffff;
+      --color-severity-minor-bg: #2e2810;
+      --color-severity-minor-fg: #e6c95a;
+      --color-severity-minor-border: #5c4f1a;
+      --color-severity-major-bg: #36210f;
+      --color-severity-major-fg: #f2a25c;
+      --color-severity-major-border: #6e4420;
     }
   }
 

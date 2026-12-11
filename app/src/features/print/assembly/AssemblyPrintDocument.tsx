@@ -187,8 +187,8 @@ function Cover({ model, logoUrl }: { model: AssemblyPrintModel; logoUrl: string 
     <section className="paper-sheet" aria-labelledby={titleId}>
       <div className="paper-front paper-qc-front">
         <div className="paper-front-head">
-          <img className="paper-logo" src={logoUrl} alt={model.companyName} />
           <p className="paper-front-number">{ASSEMBLY_PRINT_KIND}</p>
+          <img className="paper-logo" src={logoUrl} alt={model.companyName} />
         </div>
         <h2 id={titleId} className="paper-title">
           {model.title}

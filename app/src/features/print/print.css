@@ -28,6 +28,14 @@
   --paper-nok-ink: #a11d13;
   --paper-na-fill: #fdebc0;
   --paper-na-ink: #7a4f00;
+  /* A deviation's severity: yellow, orange, red, darker the worse it is, so the order also
+     reads in grey. Dark text on the first two, white on critical. */
+  --paper-minor-fill: #fbe9a0;
+  --paper-minor-ink: #5c4700;
+  --paper-major-fill: #f6b26b;
+  --paper-major-ink: #5a2a00;
+  --paper-critical-fill: #b42318;
+  --paper-critical-ink: #fff;
   /* A page's content box is 267 mm (297 − 14 − 16); 2 mm less never spills onto the next page.
      The front page and each page of cards are this tall, and useCardPages measures it. */
   --paper-content-height: 265mm;
@@ -141,13 +149,16 @@
   border-bottom: 0.4mm solid var(--paper-ink);
 }
 
+/* The logo is on the right of every report, as the company's documents have it: after what the
+   head says on the left, or alone at the right edge. */
 .paper-logo {
   display: block;
   width: auto;
   max-width: 80mm;
   height: 14mm;
+  margin-left: auto;
   object-fit: contain;
-  object-position: left bottom;
+  object-position: right bottom;
 }
 
 .paper-front-number {
@@ -577,9 +588,9 @@
 }
 
 /* The severity in words; critical stands out in black and white too. */
+/* In its severity's colour (yellow, orange, red), and always in words. */
 .paper-card-severity {
-  padding: 0.3mm 1.6mm;
-  border: 0.3mm solid var(--paper-ink);
+  padding: 0.5mm 1.8mm;
   border-radius: 0.6mm;
   font-size: 6.5pt;
   font-weight: 700;
@@ -587,9 +598,34 @@
   text-transform: uppercase;
 }
 
-.paper-card-severity[data-severity='critical'] {
-  background: var(--paper-ink);
-  color: #fff;
+.paper-card-severity[data-severity='minor'],
+.paper-pill[data-severity='minor'] {
+  background: var(--paper-minor-fill);
+  color: var(--paper-minor-ink);
+}
+
+.paper-card-severity[data-severity='major'],
+.paper-pill[data-severity='major'] {
+  background: var(--paper-major-fill);
+  color: var(--paper-major-ink);
+}
+
+.paper-card-severity[data-severity='critical'],
+.paper-pill[data-severity='critical'] {
+  background: var(--paper-critical-fill);
+  color: var(--paper-critical-ink);
+}
+
+/* A severity as a pill: the board sheet's. */
+.paper-pill {
+  display: inline-block;
+  min-width: 15mm;
+  padding: 1.1mm 2mm;
+  border-radius: 3mm;
+  font-size: 8.5pt;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
 }
 
 .paper-card-section {

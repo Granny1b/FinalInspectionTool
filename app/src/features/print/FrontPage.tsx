@@ -24,8 +24,8 @@ export function FrontPage({ front, logoUrl, photoUrl }: Props) {
     <section className="paper-sheet" aria-labelledby={titleId}>
       <div className="paper-front">
         <div className="paper-front-head">
-          <img className="paper-logo" src={logoUrl} alt={front.companyName} />
           {front.number && <p className="paper-front-number">{front.number}</p>}
+          <img className="paper-logo" src={logoUrl} alt={front.companyName} />
         </div>
         <h2 id={titleId} className="paper-title">
           Final Inspection

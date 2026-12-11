@@ -36,6 +36,19 @@ export const PRINT_MODE_LABELS: Record<PrintMode, string> = {
 };
 
 /**
+ * What an inspection's print page offers: the checklist's two modes, and the board sheet
+ * (board/model.ts), another document.
+ */
+export const INSPECTION_PRINT_MODES = [...PRINT_MODES, 'board'] as const;
+export type InspectionPrintMode = (typeof INSPECTION_PRINT_MODES)[number];
+/** The board sheet's name in the print toolbar, the preview and the Print menu. */
+export const BOARD_SHEET_LABEL = 'Board sheet';
+export const INSPECTION_PRINT_MODE_LABELS: Record<InspectionPrintMode, string> = {
+  ...PRINT_MODE_LABELS,
+  board: BOARD_SHEET_LABEL,
+};
+
+/**
  * Numbered lines on a blank Deviation Summary: as many as its page holds at the 9.5 mm a line
  * needs for handwriting, with room left for the footer that browsers without margin boxes
  * repeat under the table. Brief §6 asks for about 15, which left the lower half of the sheet

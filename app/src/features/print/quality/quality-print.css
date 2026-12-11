@@ -270,8 +270,9 @@
   width: auto;
   max-width: 60mm;
   height: 10mm;
+  margin-left: auto;
   object-fit: contain;
-  object-position: left bottom;
+  object-position: right bottom;
 }
 
 .paper-qc-lead-title {

@@ -6,27 +6,48 @@ import {
 } from '../deviationLog/model';
 import { LIST_PATHS } from '../inspections/listFilter';
 import type { LogPrintLayout } from './log/model';
-import { DEVIATIONS_PER_PAGE, PRINT_MODES, type DeviationsPerPage, type PrintMode } from './model';
+import {
+  DEVIATIONS_PER_PAGE,
+  INSPECTION_PRINT_MODES,
+  type DeviationsPerPage,
+  type InspectionPrintMode,
+} from './model';
 import { QUALITY_PRINT_MODES, type QualityPrintMode } from './quality/model';
 
-/** `/inspections/:id/print?mode=…`; `autoprint` opens the print dialog once it has loaded. */
-export function inspectionPrintHref(id: string, mode: PrintMode, autoprint = false): string {
+/**
+ * `/inspections/:id/print?mode=…`; `autoprint` opens the print dialog once it has loaded, `cards`
+ * adds the open deviations' cards to the board sheet.
+ */
+export function inspectionPrintHref(
+  id: string,
+  mode: InspectionPrintMode,
+  autoprint = false,
+  { cards = false }: { cards?: boolean } = {},
+): string {
   const query = new URLSearchParams({ mode });
+  // Only the board sheet has cards to add.
+  if (cards && mode === 'board') query.set('cards', '1');
   if (autoprint) query.set('autoprint', '1');
   return `/inspections/${encodeURIComponent(id)}/print?${query.toString()}`;
 }
 
 /**
- * `/quality-checks/:id/print?mode=report|deviations[&deviationsPerPage=2|4]`; `autoprint` opens
- * the print dialog once it has loaded. Without a layout, the print route picks it as for a report.
+ * `/quality-checks/:id/print?mode=…[&deviationsPerPage=2|4][&cards=1]`; `autoprint` opens the
+ * print dialog once it has loaded. Without a layout, the print route picks it as for a report;
+ * `cards` adds the open deviations' cards to the board sheet.
  */
 export function qualityCheckPrintHref(
   id: string,
-  { mode, deviationsPerPage }: { mode: QualityPrintMode; deviationsPerPage?: DeviationsPerPage },
+  {
+    mode,
+    deviationsPerPage,
+    cards = false,
+  }: { mode: QualityPrintMode; deviationsPerPage?: DeviationsPerPage; cards?: boolean },
   autoprint = false,
 ): string {
   const query = new URLSearchParams({ mode });
   if (deviationsPerPage) query.set('deviationsPerPage', String(deviationsPerPage));
+  if (cards && mode === 'board') query.set('cards', '1');
   if (autoprint) query.set('autoprint', '1');
   return `${printPath('quality', id)}?${query.toString()}`;
 }
@@ -48,8 +69,13 @@ export function templatePrintHref(id: string, revision?: number): string {
 }
 
 /** The `mode` query parameter, if it names a mode. */
-export function parseMode(value: string | null): PrintMode | null {
-  return PRINT_MODES.find((mode) => mode === value) ?? null;
+export function parseMode(value: string | null): InspectionPrintMode | null {
+  return INSPECTION_PRINT_MODES.find((mode) => mode === value) ?? null;
+}
+
+/** The `cards` query parameter: "1" prints the board sheet's deviation cards after it. */
+export function parseCards(value: string | null): boolean {
+  return value === '1';
 }
 
 /** A quality check's `mode` query parameter, if it names one of its modes. */

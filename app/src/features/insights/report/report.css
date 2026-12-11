@@ -21,8 +21,8 @@
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Header: the logo and the period over a black rule, the title and the company, then what the */
-/* report covers as four labelled facts in a light card.                                      */
+/* Header: the period and, on the right, the logo over a black rule, the title and the         */
+/* company, then what the report covers as four labelled facts in a light card.               */
 /* ------------------------------------------------------------------------------------------ */
 
 .report-head {
@@ -37,7 +37,6 @@
 .report-head-period {
   font-size: 11pt;
   font-weight: 600;
-  text-align: right;
 }
 
 .report-title {

@@ -1,12 +1,14 @@
 import type { Inspection, InspectionKind, PeopleDirectory } from '@modig/shared';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { useFollowUps } from '../features/deviationLog/queries';
 import { InspectionNotFound } from '../features/inspections/InspectionNotFound';
 import { inspectionHref } from '../features/inspections/listFilter';
 import { useInspection } from '../features/inspections/queries';
+import { boardSheet, WITH_DEVIATION_PAGES } from '../features/print/board/model';
 import {
   parseAppendix,
+  parseCards,
   parseDeviationsPerPage,
   parseMode,
   parseQualityMode,
@@ -14,6 +16,7 @@ import {
 } from '../features/print/links';
 import { defaultDeviationsPerPage, inspectionPrint } from '../features/print/model';
 import { PrintLoadError, PrintLoading, PrintMessage } from '../features/print/PrintStates';
+import { Toggle } from '../features/print/PrintToolbar';
 import { PrintView } from '../features/print/PrintView';
 import { qualityCheckPrintout } from '../features/print/quality/model';
 import { spotCheckPrint } from '../features/print/spot/model';
@@ -26,14 +29,16 @@ import { modelName, useSettings } from '../lib/useSettings';
 const NO_PEOPLE: PeopleDirectory = [];
 
 /**
- * /inspections/:id/print?mode=blank|report[&deviationsPerPage=2|4][&appendix=1][&autoprint=1] —
- * the blank checklist for the walk-round or the report (brief §6). Without a mode: the report
- * once finalised, else the blank checklist. A report prints 2 deviation cards per page, or 4 when
- * none has a photo, unless the address asks for the other. `appendix=1` adds the frozen
- * checklist's reference images.
+ * /inspections/:id/print?mode=blank|report|board[&deviationsPerPage=2|4][&appendix=1][&cards=1]
+ * [&autoprint=1] — the blank checklist for the walk-round, the report (brief §6) or the board
+ * sheet. Without a mode: the report once finalised, else the blank checklist. A report prints 2
+ * deviation cards per page, or 4 when none has a photo, unless the address asks for the other.
+ * `appendix=1` adds the frozen checklist's reference images; `cards=1` adds the open deviations'
+ * cards to the board sheet.
  *
- * /quality-checks/:id/print?mode=report|deviations[&deviationsPerPage=2|4][&autoprint=1] — a
- * quality check's entire report (the default) or only its deviations, cards as for a report.
+ * /quality-checks/:id/print?mode=report|checklist|deviations|board|instructions
+ * [&deviationsPerPage=2|4][&cards=1][&autoprint=1] — a quality check's entire report (the
+ * default), a part of it, its board sheet or its instructions, cards as for a report.
  *
  * /spot-checks/:id/print[?deviationsPerPage=2|4][&autoprint=1] — a spot check's findings, cards
  * as for a report.
@@ -103,18 +108,40 @@ function FinalInspectionPrint({ inspection, directory }: PrintProps) {
   const mode =
     parseMode(params.get('mode')) ?? (inspection.state === 'finalised' ? 'report' : 'blank');
   const appendix = parseAppendix(params.get('appendix'));
+  const cards = parseCards(params.get('cards'));
+  const board = mode === 'board';
+  // The board sheet lists what is still open. Waited for there, so it is laid out once, but not
+  // needed: if they can't be read, every deviation is listed.
+  const followUps = useFollowUps(inspection.id);
+  const [printedAt] = useState(() => new Date());
 
-  const model = useMemo(
-    () =>
-      settings.data
-        ? inspectionPrint(inspection, mode, {
-            companyName: settings.data.companyName,
-            modelLabel: modelName(settings.data.machineModels, inspection.front.modelCode),
-            personName: (email) => personName(directory, email),
-          })
-        : null,
-    [inspection, settings.data, mode, directory],
-  );
+  const model = useMemo(() => {
+    if (!settings.data || (board && followUps.isPending)) return null;
+    const context = {
+      companyName: settings.data.companyName,
+      modelLabel: modelName(settings.data.machineModels, inspection.front.modelCode),
+      personName: (email: string) => personName(directory, email),
+    };
+    return mode === 'board'
+      ? boardSheet(inspection, 'final', {
+          ...context,
+          followUps: followUps.data?.followUps,
+          printedAt,
+          origin: window.location.origin,
+          cards,
+        })
+      : inspectionPrint(inspection, mode, context);
+  }, [
+    inspection,
+    settings.data,
+    mode,
+    board,
+    directory,
+    followUps.isPending,
+    followUps.data,
+    printedAt,
+    cards,
+  ]);
   const images = usePrintImages(model, settings.data?.logoImageId, { appendix });
   if (!model || images.loading) return <PrintLoading />;
 
@@ -133,6 +160,15 @@ function FinalInspectionPrint({ inspection, directory }: PrintProps) {
         onChange: (value) => setParam('deviationsPerPage', String(value)),
       }}
       appendix={{ value: appendix, onChange: (value) => setParam('appendix', value ? '1' : null) }}
+      choices={
+        board && (
+          <Toggle
+            label={WITH_DEVIATION_PAGES}
+            value={cards}
+            onChange={(value) => setParam('cards', value ? '1' : null)}
+          />
+        )
+      }
       autoprint={params.get('autoprint') === '1'}
       onAutoprinted={dropAutoprint}
     />
@@ -144,9 +180,11 @@ function QualityCheckPrint({ inspection, directory }: PrintProps) {
   const settings = useSettings();
   const { params, setParam, dropAutoprint } = useAddressChoices();
   const mode = parseQualityMode(params.get('mode')) ?? 'report';
+  const cards = parseCards(params.get('cards'));
   // Closed deviations print how they were closed. Waited for, so the cards are laid out once,
   // but not needed: if they can't be read, every card has its lines to fill in.
   const followUps = useFollowUps(inspection.id);
+  const [printedAt] = useState(() => new Date());
 
   const model = useMemo(
     () =>
@@ -156,9 +194,21 @@ function QualityCheckPrint({ inspection, directory }: PrintProps) {
             modelLabel: modelName(settings.data.machineModels, inspection.front.modelCode),
             personName: (email) => personName(directory, email),
             followUps: followUps.data?.followUps,
+            printedAt,
+            origin: window.location.origin,
+            cards,
           })
         : null,
-    [inspection, settings.data, mode, directory, followUps.isPending, followUps.data],
+    [
+      inspection,
+      settings.data,
+      mode,
+      directory,
+      followUps.isPending,
+      followUps.data,
+      printedAt,
+      cards,
+    ],
   );
   const images = usePrintImages(model, settings.data?.logoImageId, { appendix: false });
   if (!model || images.loading) return <PrintLoading />;
@@ -170,9 +220,18 @@ function QualityCheckPrint({ inspection, directory }: PrintProps) {
       model={model}
       images={images}
       subject={model.subject}
-      revision={model.revisionLabel}
+      revision={model.document === 'board' ? undefined : model.revisionLabel}
       back={{ to: inspectionHref('quality', inspection.id), label: 'Back to the quality check' }}
       qualityMode={{ value: mode, onChange: (value) => setParam('mode', value) }}
+      choices={
+        mode === 'board' && (
+          <Toggle
+            label={WITH_DEVIATION_PAGES}
+            value={cards}
+            onChange={(value) => setParam('cards', value ? '1' : null)}
+          />
+        )
+      }
       deviationsPerPage={{
         value: perPage,
         onChange: (value) => setParam('deviationsPerPage', String(value)),

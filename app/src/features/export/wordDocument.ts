@@ -355,16 +355,19 @@ function picture(image: WordImage | undefined, box: Box, alt: string): Paragraph
 
 const SIGNATURES = ['Inspected by', 'Date', 'Signature'];
 
-/** Page 1 (brief §6), as on paper: logo, title, company, report state, photo, data grid, signatures, Rev. */
+/**
+ * Page 1 (brief §6), as on paper: the number and, on the right, the logo; title, company, report
+ * state, photo, data grid, signatures, Rev.
+ */
 function frontPage(front: FrontPage, images: WordImages): (Paragraph | Table)[] {
   const head = paragraph(
     [
+      ...(front.number ? [run(front.number, { bold: true, size: pt(12) })] : []),
+      // To the right tab stop at the page's edge: the logo is on the right of every report.
+      new TextRun({ children: [new Tab()] }),
       images.logo
         ? imageRun(images.logo, { width: 80, height: 14 }, front.companyName)
         : run(front.companyName, { bold: true, size: pt(14) }),
-      ...(front.number
-        ? [new TextRun({ children: [new Tab(), front.number], bold: true, size: pt(12) })]
-        : []),
     ],
     {
       tabStops: [{ type: TabStopType.RIGHT, position: twips(CONTENT_WIDTH) }],

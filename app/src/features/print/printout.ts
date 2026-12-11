@@ -3,16 +3,23 @@
  * the card pages and readiness): a final inspection's or template's checklist (`PrintModel`), a
  * quality check's report (`QualityPrintModel`), a quality check's instructions, printed from
  * its template (`InstructionsModel`), an assembly instruction or some of its tasks
- * (`AssemblyPrintModel`), and the deviation log (`DeviationLogPrintModel`).
+ * (`AssemblyPrintModel`), the deviation log (`DeviationLogPrintModel`), and a check's board sheet
+ * (`BoardSheetModel`).
  */
 import { assemblyPrintImageIds, type AssemblyPrintModel } from './assembly/model';
+import { boardImageIds, type BoardSheetModel } from './board/model';
 import { logPrintImageIds, type DeviationLogPrintModel } from './log/model';
 import { printedImageIds, type PrintModel } from './model';
 import { instructionImageIds, type InstructionsModel } from './quality/instructions';
 import { qualityImageIds, type QualityPrintModel } from './quality/model';
 
 export type Printout =
-  PrintModel | QualityPrintModel | InstructionsModel | AssemblyPrintModel | DeviationLogPrintModel;
+  | PrintModel
+  | QualityPrintModel
+  | InstructionsModel
+  | AssemblyPrintModel
+  | DeviationLogPrintModel
+  | BoardSheetModel;
 
 /**
  * Every uploaded image the document shows (the logo aside), each once; a checklist's appendix
@@ -30,6 +37,8 @@ export function printoutImageIds(model: Printout, { appendix }: { appendix: bool
       return assemblyPrintImageIds(model);
     case 'deviation-log':
       return logPrintImageIds(model);
+    case 'board':
+      return boardImageIds(model);
     default:
       return printedImageIds(model, { appendix });
   }

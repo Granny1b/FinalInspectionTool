@@ -948,6 +948,97 @@ test('a deviation too tall to share a page of four has one of its own, full widt
   );
 });
 
+test('the board sheet lists an inspection’s open deviations by responsible, to tick off at the machine', async ({
+  page,
+  context,
+  cleanup,
+}) => {
+  await signIn(context, INSPECTOR, ['inspector']);
+  const template = await createTemplate('E2E print – board sheet', true);
+  cleanup.template(template.id);
+  const created = await createInspection(page.request, template, 'Magellan#7');
+  cleanup.inspection(created.inspection.id);
+  const { inspection } = created;
+
+  // Four NOK rows, still in progress: two for El, one for Mekanik, one nobody has yet.
+  const items = inspection.templateSnapshot.sections.flatMap((section) => section.items);
+  const results: Record<string, RowResult> = {
+    [items[0]!.id]: { status: 'NOK', comment: 'Sensor cable not labelled.', resp: 'El' },
+    [items[1]!.id]: { status: 'NOK', comment: 'Chain too slack.', resp: 'Mekanik' },
+    [items[2]!.id]: {
+      status: 'NOK',
+      comment: 'No labels on terminal row X2.',
+      resp: 'El',
+      severity: 'critical',
+    },
+    [items[3]!.id]: { status: 'NOK', severity: 'major' },
+  };
+  await save(page.request, created, results, []);
+  // D-02 is closed in the deviation log: it is not on the board.
+  const closed = await page.request.put(
+    `/api/inspections/${inspection.id}/follow-ups/${items[1]!.id}`,
+    { data: { status: 'closed', action: 'Tensioned.', closedOn: '2026-10-07' } },
+  );
+  expect(closed.status()).toBe(200);
+
+  await page.goto(`/inspections/${inspection.id}/print?mode=board`);
+  const pages = await printPdf(page, 'board-sheet');
+  const root = page.locator('[data-print-root]');
+  await expect(root).toHaveAttribute('data-print-mode', 'board');
+  // It is a way to print the inspection beside the other two; it has no Word export.
+  const modes = page.getByRole('group', { name: 'What to print' }).getByRole('button');
+  await expect(modes).toHaveText(['Blank checklist', 'Report', 'Board sheet']);
+  await expect(page.getByRole('button', { name: /Export to Word/ })).toHaveCount(0);
+
+  await expect(root.locator('.board-machine')).toHaveText('Magellan#7');
+  await expect(root.locator('.board-facts')).toContainText(inspection.number);
+  await expect(root.locator('[data-board-count="Open"] dd')).toHaveText('3 of 4');
+  await expect(root.getByRole('img', { name: 'Scan to open this inspection' })).toBeVisible();
+  const groups = root.locator('[data-board-group]');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0)).toHaveAttribute('data-board-group', 'El');
+  await expect(groups.nth(1)).toHaveAttribute('data-board-group', 'No responsible yet');
+  // The most severe first; the checkpoint under what was written about it.
+  const rows = groups.nth(0).locator('[data-board-row]');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute('data-board-row', 'D-03');
+  await expect(rows.nth(0).locator('.paper-pill')).toHaveText('Critical');
+  await expect(rows.nth(0)).toContainText('No labels on terminal row X2.');
+  await expect(rows.nth(0)).toContainText(items[2]!.text);
+  await expect(rows.nth(1)).toHaveAttribute('data-board-row', 'D-01');
+  // Nothing was written about D-04: its checkpoint is what is wrong.
+  await expect(root.locator('[data-board-row="D-04"] .board-wrong')).toHaveText(items[3]!.text);
+  await expect(root.locator('[data-board-row="D-02"]')).toHaveCount(0);
+
+  // One A4 page, footed as the inspection's other printouts and saying what it is.
+  expect(pages).toHaveLength(1);
+  expectPages(
+    pages,
+    `${inspectionFooter(await companyName(page.request), inspection)} · Board sheet`,
+  );
+  const text = pageText(pages[0]!);
+  for (const column of ['Done', 'What is wrong', 'Severity', 'Sign', 'Date']) {
+    expect(text).toContain(compact(column));
+  }
+
+  // With the deviation pages: the three open deviations' cards follow the sheet.
+  // Ticked by the address it changes, a moment after the click.
+  const withPages = page.getByRole('checkbox', { name: 'With deviation pages' });
+  await withPages.click();
+  await expect(withPages).toBeChecked();
+  await expect(page).toHaveURL(/cards=1/);
+  const withCards = await printPdf(page, 'board-sheet-cards');
+  await expect(root.locator('[data-deviation-card]')).toHaveCount(3);
+  await expect(root.locator('[data-deviation-card="D-02"]')).toHaveCount(0);
+  expect(withCards.length).toBeGreaterThan(1);
+  expect(withCards.slice(1).every(isDeviationPage)).toBe(true);
+
+  // And from the inspection's own Print menu.
+  await page.goto(`/inspections/${inspection.id}`);
+  await page.getByRole('button', { name: 'Print / Save PDF' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Blank checklist', 'Report', 'Board sheet']);
+});
+
 test('a template preview prints the draft as a blank checklist', async ({
   page,
   context,

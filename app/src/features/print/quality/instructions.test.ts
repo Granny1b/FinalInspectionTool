@@ -223,16 +223,21 @@ describe('a quality check’s instructions printed from the check', () => {
       updatedAt: '2026-11-06T08:00:00.000Z',
       updatedBy: 'sam@modig.se',
     } as Inspection;
-    expect(qualityCheckPrintout(inspection, 'instructions', CONTEXT)).toEqual(
+    const context = { ...CONTEXT, printedAt: new Date('2026-12-11T13:32:00Z'), cards: false };
+    expect(qualityCheckPrintout(inspection, 'instructions', context)).toEqual(
       checkInstructionsPrint(inspection, CONTEXT),
     );
-    expect(qualityCheckPrintout(inspection, 'report', CONTEXT)).toMatchObject({
+    expect(qualityCheckPrintout(inspection, 'report', context)).toMatchObject({
       document: 'quality',
       mode: 'report',
     });
-    expect(qualityCheckPrintout(inspection, 'deviations', CONTEXT)).toMatchObject({
+    expect(qualityCheckPrintout(inspection, 'deviations', context)).toMatchObject({
       document: 'quality',
       mode: 'deviations',
+    });
+    expect(qualityCheckPrintout(inspection, 'board', context)).toMatchObject({
+      document: 'board',
+      kind: 'quality',
     });
   });
 });
