@@ -121,7 +121,7 @@ export function EditMachineDialog({ machine, etag, onReload, onClose }: EditProp
 type AddProps = {
   machine: Machine;
   checks: readonly MachineCheck[];
-  /** Only quality checks, or only the final inspection; both when left out. */
+  /** Only quality checks, or only final inspections; both when left out. */
   kind?: InspectionKind | undefined;
   onAdded: (title: string) => void;
   onClose: () => void;
@@ -160,7 +160,7 @@ export function AddCheckDialog({ machine, checks, kind, onAdded, onClose }: AddP
   return (
     <Dialog
       dialogRef={dialogRef}
-      title={kind === 'final' ? 'Add the final inspection' : `Add a ${what}`}
+      title={`Add a ${what}`}
       description={`A copy of the ${what} as it is published now, for ${machine.machineName} only.`}
       onClose={onClose}
       busy={add.isPending}

@@ -18,13 +18,14 @@ import {
 import { defaultTemplateName, type ModelContext } from '../features/templates/modelChoice';
 import {
   assemblyInstructions,
-  finalTemplates,
+  machineTemplates,
   machineTemplateOf,
   templateOverviewHref,
   useCreateTemplate,
   useTemplates,
 } from '../features/templates/queries';
 import {
+  finalInspectionsByMachine,
   instructionsByMachine,
   qualityChecksByMachine,
 } from '../features/templates/qualityCheckList';
@@ -37,7 +38,7 @@ import { useAccess } from '../lib/useMe';
 import { useSettings } from '../lib/useSettings';
 
 export function TemplatesPage() {
-  const { isAdmin, canWrite } = useAccess();
+  const { isAdmin } = useAccess();
   const templates = useTemplates();
   const settings = useSettings();
   const location = useLocation();
@@ -52,10 +53,15 @@ export function TemplatesPage() {
   const pageState = location.state as TemplatesPageState | null;
   const deleted = pageState?.deleted;
   const deletedChecks = pageState?.qualityChecks ?? 0;
+  const deletedFinals = pageState?.finalInspections ?? 0;
 
   // The machine templates; what is kept under each is listed with it.
   const finals = useMemo(
-    () => (templates.data ? finalTemplates(templates.data) : undefined),
+    () => (templates.data ? machineTemplates(templates.data) : undefined),
+    [templates.data],
+  );
+  const finalInspections = useMemo(
+    () => finalInspectionsByMachine(templates.data ?? []),
     [templates.data],
   );
   const qualityChecks = useMemo(
@@ -134,7 +140,7 @@ export function TemplatesPage() {
     <>
       <PageHeader
         title="Templates"
-        description="One machine template per model: its name and picture, and under it its assembly instructions, quality checks and final inspection."
+        description="One machine template per model: its name and picture, and under it its assembly instructions, quality checks and final inspections."
         actions={
           finals?.length ? (
             <>
@@ -163,6 +169,10 @@ export function TemplatesPage() {
                 “{deleted || 'Untitled template'}” was deleted.
               </strong>{' '}
               Machines and inspections made from it are kept.
+              {deletedFinals > 0 &&
+                (deletedFinals === 1
+                  ? ' Its final inspection was deleted too.'
+                  : ` Its ${deletedFinals} final inspections were deleted too.`)}
               {deletedChecks > 0 &&
                 (deletedChecks === 1
                   ? ' Its quality check was deleted too.'
@@ -191,7 +201,7 @@ export function TemplatesPage() {
           title="No templates yet"
           hint={
             isAdmin
-              ? 'Create the template of a machine model: its assembly instructions, quality checks and final inspection are then written under it, in any order. Or import a template exported as JSON.'
+              ? 'Create the template of a machine model: its assembly instructions, quality checks and final inspections are then written under it, in any order. Or import a template exported as JSON.'
               : 'Admins set up a template for each machine model. They will be listed here.'
           }
           action={adminActions || undefined}
@@ -199,18 +209,18 @@ export function TemplatesPage() {
       ) : view === 'cards' ? (
         <TemplateCards
           templates={finals}
+          finalInspections={finalInspections}
           qualityChecks={qualityChecks}
           instructions={instructions}
           models={models}
-          showDrafts={canWrite}
         />
       ) : (
         <TemplateList
           templates={finals}
+          finalInspections={finalInspections}
           qualityChecks={qualityChecks}
           instructions={instructions}
           models={models}
-          showDrafts={canWrite}
         />
       )}
       {isAdmin && modelContext && <ModelsToSetUp instructions={orphans} models={modelContext} />}

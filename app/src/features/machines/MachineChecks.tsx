@@ -250,7 +250,10 @@ type SectionProps = Omit<Props, 'checks'> & {
   action?: ReactNode;
 };
 
-/** "Quality checks (5)" over their cards; "Final inspection" over its card. */
+/**
+ * "Quality checks 2 / 5 finalised" over their cards; "Final inspection" over its card, or "Final
+ * inspections 1 / 2 finalised" on a machine with several.
+ */
 export function CheckSection({ kind, checks, empty, id, action, ...props }: SectionProps) {
   const titleId = useId();
   const ofKind = checks.filter(hasChecklist).filter((check) => check.kind === kind);
@@ -258,18 +261,16 @@ export function CheckSection({ kind, checks, empty, id, action, ...props }: Sect
     <section id={id} aria-labelledby={titleId} className="scroll-mt-24">
       <div className="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-2">
         <h2 id={titleId} className="flex items-center gap-2 text-base font-semibold text-ink-900">
-          {kind === 'quality' ? (
-            <>
-              Quality checks
-              {ofKind.length > 0 && (
-                <span className="text-sm font-normal text-ink-500 tabular-nums">
-                  {ofKind.filter((check) => check.state === 'finalised').length} / {ofKind.length}{' '}
-                  finalised
-                </span>
-              )}
-            </>
-          ) : (
-            'Final inspection'
+          {kind === 'quality'
+            ? 'Quality checks'
+            : ofKind.length > 1
+              ? 'Final inspections'
+              : 'Final inspection'}
+          {(kind === 'quality' ? ofKind.length > 0 : ofKind.length > 1) && (
+            <span className="text-sm font-normal text-ink-500 tabular-nums">
+              {ofKind.filter((check) => check.state === 'finalised').length} / {ofKind.length}{' '}
+              finalised
+            </span>
           )}
         </h2>
         {action}

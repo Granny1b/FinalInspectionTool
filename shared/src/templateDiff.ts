@@ -111,6 +111,8 @@ const blank = (value: string | undefined): string => (value?.trim() ? value : ''
 
 /** What a row is called per kind: its text, and the text of its guide. */
 const WORDING: Record<TemplateKind, { text: string; description: string }> = {
+  // A machine template has no rows; it is never compared.
+  machine: { text: 'Checkpoint', description: 'Guide description' },
   final: { text: 'Checkpoint', description: 'Guide description' },
   quality: { text: 'What to check', description: 'More information' },
   assembly: { text: 'Step', description: 'Instructions' },
@@ -298,9 +300,8 @@ function placeRows(kind: TemplateKind, sections: readonly Section[]): Map<string
 
 function frontFields(kind: TemplateKind, document: DiffDocument | null): FieldValue[] {
   const one = (value: string | undefined) => (blank(value) ? [blank(value)] : []);
-  // A final inspection has no front page of its own: it is called after its machine template,
-  // whose name, model and picture are no part of what is published.
-  if (kind === 'final') return [];
+  // A machine template's name, model and picture are no part of anything published.
+  if (kind === 'machine') return [];
   if (kind === 'quality') {
     return [
       { key: 'name', label: 'Name', list: false, values: one(document?.quality?.name) },

@@ -9,11 +9,13 @@ type Props = {
   /** The template's name as the editor shows it. */
   name: string;
   kind: TemplateKind;
+  /** A machine template's final inspections, which go with it (their titles). */
+  finalInspections?: string[];
   /** A machine template's quality checks, which go with it (their titles). */
   qualityChecks: string[];
   /** How many assembly instructions its model has: they are kept, without a template. */
   instructions?: number;
-  /** Published revisions that go with it. */
+  /** A document's published revisions, which go with it. */
   revisions: number;
   busy: boolean;
   /** The failed delete's reason, if it failed. */
@@ -22,10 +24,30 @@ type Props = {
   onClose: () => void;
 };
 
-/** Asks before a template or a document under one is deleted for good; what was made from it is kept. */
+const BUTTONS: Record<TemplateKind, string> = {
+  machine: 'Delete template',
+  final: 'Delete final inspection',
+  quality: 'Delete quality check',
+  assembly: 'Delete instruction',
+};
+
+/** "Its quality check “Frame” is deleted too." / "Its 2 quality checks are deleted too: “A”, “B”." */
+function goesToo(titles: readonly string[], one: string, many: string): string {
+  return titles.length === 1
+    ? `Its ${one} “${titles[0]}” is deleted too.`
+    : `Its ${titles.length} ${many} are deleted too: ${titles.map((title) => `“${title}”`).join(', ')}.`;
+}
+
+/**
+ * Asks before a machine template, or a document under one, is deleted for good. A document (a
+ * final inspection, a quality check, an assembly instruction) goes with its draft and its
+ * revisions; a machine template with the final inspections and quality checks it holds. What was
+ * made from any of them is kept.
+ */
 export function DeleteTemplateDialog({
   name,
   kind,
+  finalInspections = [],
   qualityChecks,
   instructions = 0,
   revisions,
@@ -35,36 +57,30 @@ export function DeleteTemplateDialog({
   onClose,
 }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  // Neither a quality check nor an assembly instruction has inspections or checks of its own.
-  const quality = kind !== 'final';
   const history =
     revisions === 0
       ? 'Its draft'
       : `Its draft and ${revisions === 1 ? 'its published revision' : `all ${revisions} published revisions`}`;
-  // A machine template goes with its final inspection, if it has one.
-  const finalHistory =
-    revisions === 0
-      ? 'The machine template'
-      : `The machine template and its final inspection (${revisions === 1 ? 'one published revision' : `${revisions} published revisions`})`;
-  const checks = qualityChecks.length;
   return (
     <Dialog
       dialogRef={dialogRef}
       title={`Delete “${name}”?`}
       description={
-        quality ? (
-          <>{history} will be deleted; this can’t be undone.</>
-        ) : (
+        kind === 'machine' ? (
           <>
             <p>
-              {finalHistory} will be deleted; this can’t be undone. Machines and inspections already
-              made from it are kept, with their checklists, reports and deviations.
+              The machine template will be deleted; this can’t be undone. Machines and inspections
+              already made from what it holds are kept, with their checklists, reports and
+              deviations.
             </p>
-            {checks > 0 && (
+            {finalInspections.length > 0 && (
               <p className="mt-2 font-medium text-ink-800">
-                {checks === 1
-                  ? `Its quality check “${qualityChecks[0]}” is deleted too.`
-                  : `Its ${checks} quality checks are deleted too: ${qualityChecks.map((name) => `“${name}”`).join(', ')}.`}
+                {goesToo(finalInspections, 'final inspection', 'final inspections')}
+              </p>
+            )}
+            {qualityChecks.length > 0 && (
+              <p className="mt-2 font-medium text-ink-800">
+                {goesToo(qualityChecks, 'quality check', 'quality checks')}
               </p>
             )}
             {instructions > 0 && (
@@ -76,6 +92,14 @@ export function DeleteTemplateDialog({
               </p>
             )}
           </>
+        ) : kind === 'final' ? (
+          <>
+            {history} will be deleted; this can’t be undone. Its machine template and the other
+            documents under it stay. Machines and inspections already made from it are kept, with
+            their checklists, reports and deviations.
+          </>
+        ) : (
+          <>{history} will be deleted; this can’t be undone.</>
         )
       }
       onClose={onClose}
@@ -93,13 +117,7 @@ export function DeleteTemplateDialog({
         </Button>
         <Button variant="danger" onClick={onDelete} disabled={busy}>
           {busy && <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />}
-          {busy
-            ? 'Deleting…'
-            : kind === 'assembly'
-              ? 'Delete instruction'
-              : quality
-                ? 'Delete quality check'
-                : 'Delete template'}
+          {busy ? 'Deleting…' : BUTTONS[kind]}
         </Button>
       </div>
     </Dialog>

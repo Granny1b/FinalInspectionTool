@@ -276,13 +276,18 @@ export const TemplateStatusSchema = z.enum(['draft', 'published']);
 export type TemplateStatus = z.infer<typeof TemplateStatusSchema>;
 
 /**
- * What a template is: a machine model's final inspection checklist, one of its quality checks
- * (in-process checks along the build, such as "Quality check – Pre start up"), or an assembly
- * instruction for the model (its build as tasks of steps, "HHV-3 24-Tools scheme"). An assembly
- * instruction belongs to its model (`modelCode`), not to a machine template: a model is
- * built before anyone writes its final inspection.
+ * What a document in the `templates` container is:
+ * - `machine`: a **machine template**, the holder of a machine model's documents: its name, its
+ *   model and its picture, and nothing else. It is never published; it is in effect as saved.
+ * - `final`: a final inspection kept under a machine template (`parentId`), which may have
+ *   several ("Final inspection – Start-up").
+ * - `quality`: one of its quality checks (in-process checks along the build, such as "Quality
+ *   check – Pre start up"), under the machine template too.
+ * - `assembly`: an assembly instruction for the model (its build as tasks of steps, "HHV-3
+ *   24-Tools scheme"). It belongs to its model (`modelCode`), not to a machine template: a model
+ *   is built before anyone sets up its template.
  */
-export const TEMPLATE_KINDS = ['final', 'quality', 'assembly'] as const;
+export const TEMPLATE_KINDS = ['machine', 'final', 'quality', 'assembly'] as const;
 export const TemplateKindSchema = z.enum(TEMPLATE_KINDS);
 export type TemplateKind = z.infer<typeof TemplateKindSchema>;
 
@@ -301,26 +306,32 @@ export const QualityFrontSchema = z.object({
 export type QualityFront = z.infer<typeof QualityFrontSchema>;
 
 /**
- * One document in the `templates` container. Kind `final` is a **machine template**: the one
- * container a machine model has, with its name, model and picture, under which its assembly
- * instructions (by model) and quality checks (`parentId`) are kept. Its own `sections` are the
- * model's final inspection, which it may not have yet: a machine template needs none of the three
- * to exist. Only that checklist is published in revisions; the name, model and picture are in
- * effect as they are saved.
+ * One document in the `templates` container (see TEMPLATE_KINDS). A machine template (kind
+ * `machine`) is the one holder a machine model has; its final inspections and quality checks name
+ * it as their `parentId`, its assembly instructions share its model. A machine template needs
+ * none of them to exist, and its `sections` are always empty.
+ *
+ * A machine template and its final inspection used to be one document: kind `final` (or none)
+ * without a `parentId`, with the final inspection's checklist as its `sections`. The API splits
+ * one it meets into the two (api/src/lib/templateSplit.ts): such a document keeps its id, its
+ * checklist and its revisions and becomes the final inspection, under a new machine template.
  */
 export const TemplateSchema = z.object({
   id: IdSchema,
-  /** Templates stored before quality checks existed have no kind: they are machine templates. */
+  /** Templates stored before quality checks existed have no kind: see above. */
   kind: TemplateKindSchema.default('final'),
-  /** A quality check's machine template. */
+  /** A final inspection's or a quality check's machine template. */
   parentId: IdSchema.optional(),
   /**
-   * A machine template's own name ("RigiMill MG"): its final inspection is called "Final
-   * inspection – {name}" (`finalInspectionTitle`). A quality check's is "Quality check – {its
-   * front page's name}", kept in step with the front page.
+   * A machine template's own name ("RigiMill MG"). A final inspection's own name ("Start-up"):
+   * it is called "Final inspection – {name}" (`finalInspectionTitle`). A quality check's is
+   * "Quality check – {its front page's name}", kept in step with the front page.
    */
   name: z.string().max(200),
-  /** A quality check has its machine's code, copied when it is created. */
+  /**
+   * A final inspection and a quality check have their machine template's code, copied when they
+   * are created; where it matters (a machine's checks) the machine template's own is read.
+   */
   modelCode: ModelCodeSchema,
   /** Published revision number; a draft carries last published + 1. */
   revision: z.number().int().min(1),

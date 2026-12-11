@@ -234,8 +234,8 @@ export function compareNumbersDescending(a: string, b: string): number {
 
 /**
  * The frozen copy an inspection keeps of its template revision: the name and checklist, and a
- * quality check's front page. A final inspection is named after its machine template ("Final
- * inspection – RigiMill MG"); a quality check has its own title. A deep copy, so later edits to
+ * quality check's front page. A final inspection is called by its name ("Final inspection –
+ * RigiMill MG", "Final inspection – Start-up"); a quality check has its own title. A deep copy, so later edits to
  * the template — or to this object — never leak between the two.
  */
 export function snapshotTemplate(revision: Template): Inspection['templateSnapshot'] {

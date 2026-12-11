@@ -20,8 +20,8 @@ const test = base.extend<{ machine: Template }>({
   machine: async ({}, use, testInfo) => {
     const machine = await createTemplate(`E2E camera machine – ${testInfo.title}`, true);
     await use(machine);
-    await deleteQualityChecks(machine.id);
-    await deleteTemplate(machine.id);
+    await deleteQualityChecks(machine);
+    await deleteTemplate(machine);
   },
 });
 

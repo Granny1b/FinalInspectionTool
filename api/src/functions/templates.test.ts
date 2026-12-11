@@ -23,6 +23,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { context, principal, request } from '../../test/requests';
 import {
   draftTemplate,
+  machineTemplate,
   MODELS,
   resetStorage,
   sampleInspection,
@@ -205,7 +206,7 @@ describe('GET /api/templates', () => {
     expect(response).toMatchObject({ status: 200, jsonBody: [] });
   });
 
-  it('summarises every template, sorted by name', async () => {
+  it('summarises every template, sorted by name: machine templates and the documents under them', async () => {
     // Published as revision 2, draft unchanged since; the stored draft revision is stale.
     const mg = draftTemplate({ revision: 9 });
     await storeTemplate(mg, [1, 2]);
@@ -213,31 +214,18 @@ describe('GET /api/templates', () => {
     const mt = draftTemplate({ name: 'Final inspection – RigiMill MT', modelCode: 'RMMT' });
     await storeTemplate(mt, [1]);
     await storeTemplate({ ...mt, sections: [] });
-    // Never published.
-    const im = draftTemplate({ name: 'Final inspection – IM8', modelCode: 'IM', sections: [] });
+    // A machine template with a picture and no documents yet.
+    const im = machineTemplate({ name: 'IM8', modelCode: 'IM', coverImageId: 'cover1' });
     await storeTemplate(im);
 
     const response = await listTemplates(request({ principal: inspector }), context());
     expect(response.status).toBe(200);
     expect(TemplateListSchema.parse(response.jsonBody)).toEqual([
-      {
-        id: im.id,
-        kind: 'final',
-        name: 'Final inspection – IM8',
-        modelCode: 'IM',
-        publishedRevision: null,
-        publishedName: null,
-        publishedModelCode: null,
-        draftRevision: 1,
-        hasUnpublishedChanges: true,
-        itemCount: 0,
-        // No sections: a machine template without a final inspection yet.
-        sectionTitles: [],
-        updatedAt: im.updatedAt,
-        updatedBy: im.updatedBy,
-      },
       expect.objectContaining({
         id: mg.id,
+        kind: 'final',
+        parentId: mg.parentId,
+        name: 'Final inspection – RigiMill MG',
         publishedRevision: 2,
         publishedName: mg.name,
         publishedModelCode: 'RMMG',
@@ -248,12 +236,65 @@ describe('GET /api/templates', () => {
       }),
       expect.objectContaining({
         id: mt.id,
+        kind: 'final',
+        parentId: mt.parentId,
         publishedRevision: 1,
         draftRevision: 2,
         hasUnpublishedChanges: true,
         itemCount: 0,
+        sectionTitles: [],
       }),
+      // A machine template is never published and has no checklist of its own.
+      {
+        id: im.id,
+        kind: 'machine',
+        name: 'IM8',
+        modelCode: 'IM',
+        publishedRevision: null,
+        publishedName: null,
+        publishedModelCode: null,
+        draftRevision: 1,
+        hasUnpublishedChanges: false,
+        itemCount: 0,
+        coverImageId: 'cover1',
+        updatedAt: im.updatedAt,
+        updatedBy: im.updatedBy,
+      },
+      expect.objectContaining({ id: mg.parentId, kind: 'machine', name: 'RigiMill MG' }),
+      expect.objectContaining({ id: mt.parentId, kind: 'machine', name: 'RigiMill MT' }),
     ]);
+  });
+
+  it('gives a final inspection and a quality check their machine template’s model and picture as they are now', async () => {
+    const machine = machineTemplate({ modelCode: 'RMMT', coverImageId: 'cover2' });
+    await storeTemplate(machine);
+    // Saved, and published, when the machine template was for another model.
+    const inspection = draftTemplate({ parentId: machine.id, modelCode: 'RMMG', revision: 2 });
+    await storeTemplate(inspection, [1]);
+    const check = draftTemplate({
+      kind: 'quality',
+      parentId: machine.id,
+      name: 'Quality check – Frame',
+      quality: { name: 'Frame', department: 'Quality' },
+      modelCode: 'RMMG',
+    });
+    await storeTemplate(check);
+
+    const list = TemplateListSchema.parse(
+      (await listTemplates(request({ principal: inspector }), context())).jsonBody,
+    );
+    expect(list.find((summary) => summary.id === inspection.id)).toMatchObject({
+      modelCode: 'RMMT',
+      publishedModelCode: 'RMMT',
+      coverImageId: 'cover2',
+      hasUnpublishedChanges: false,
+    });
+    const listed = list.find((summary) => summary.id === check.id);
+    expect(listed).toMatchObject({ modelCode: 'RMMT' });
+    expect(listed).not.toHaveProperty('coverImageId');
+    const detail = TemplateDetailSchema.parse((await get(inspection.id)).jsonBody);
+    expect(detail.draft).toMatchObject({ modelCode: 'RMMT', coverImageId: 'cover2' });
+    expect(detail.hasUnpublishedChanges).toBe(false);
   });
 
   it('leaves out a folder with revisions but no draft (an interrupted seed import)', async () => {
@@ -262,21 +303,23 @@ describe('GET /api/templates', () => {
     await containerClient(CONTAINERS.templates).deleteBlob(blobNames.templateDraft(orphan.id));
 
     const response = await listTemplates(request({ principal: inspector }), context());
-    expect(response.jsonBody).toEqual([]);
+    expect(TemplateListSchema.parse(response.jsonBody).map((summary) => summary.id)).toEqual([
+      orphan.parentId,
+    ]);
   });
 });
 
 describe('POST /api/templates', () => {
-  it('creates an empty draft at revision 1 and answers 201 with its ETag', async () => {
-    const response = await create({ name: '  Final inspection – IM8 ', modelCode: 'IM' });
+  it('creates a machine template, which holds documents and has nothing to publish, and answers 201 with its ETag', async () => {
+    const response = await create({ name: '  IM8 ', modelCode: 'IM' });
     expect(response.status).toBe(201);
     const { draft, revisions, hasUnpublishedChanges } = TemplateDetailSchema.parse(
       response.jsonBody,
     );
     expect(draft).toEqual({
       id: expect.any(String),
-      kind: 'final',
-      name: 'Final inspection – IM8',
+      kind: 'machine',
+      name: 'IM8',
       modelCode: 'IM',
       revision: 1,
       status: 'draft',
@@ -285,7 +328,7 @@ describe('POST /api/templates', () => {
       updatedBy: 'boss@modig.se',
     });
     expect(revisions).toEqual([]);
-    expect(hasUnpublishedChanges).toBe(true);
+    expect(hasUnpublishedChanges).toBe(false);
 
     const stored = await storedDraft(draft.id);
     expect(stored).toEqual({ data: draft, etag: etagOf(response) });
@@ -313,14 +356,14 @@ describe('POST /api/templates', () => {
   });
 
   it('409 when another template already uses the model (one template per model)', async () => {
-    await storeTemplate(draftTemplate({ modelCode: 'RMMG' }), [1]);
+    await storeTemplate(machineTemplate({ name: 'RigiMill MG', modelCode: 'RMMG' }));
     const response = await create({ name: 'Another RigiMill MG', modelCode: 'RMMG' });
     expect(response.status).toBe(409);
     // The model's name, as the editor shows it, not its code.
     expect(errorOf(response)).toEqual({
       error: 'conflict',
       message:
-        '"Final inspection – RigiMill MG" is already the template for RigiMill MG: ' +
+        '"RigiMill MG" is already the template for RigiMill MG: ' +
         'there is one template per machine model.',
     });
   });
@@ -426,7 +469,15 @@ describe('POST /api/templates/import', () => {
     return { source, file: templateExport(source, 'RigiMill MG', EXPORTED_AT) };
   }
 
-  it('creates an unpublished draft with the file’s checklist and ids', async () => {
+  /** The first final inspection of an imported machine template, as it is stored. */
+  async function firstInspection(imported: { finalInspectionId?: string | undefined }) {
+    expect(imported.finalInspectionId).toEqual(expect.any(String));
+    const stored = await storedDraft(imported.finalInspectionId!);
+    expect(stored).not.toBeNull();
+    return stored!.data;
+  }
+
+  it('creates a machine template with the file’s checklist, ids kept, as its first final inspection', async () => {
     const { source, file } = exported();
     const response = await importFile({ name: ' Imported ', modelCode: 'IM', file });
     expect(response.status).toBe(201);
@@ -434,24 +485,46 @@ describe('POST /api/templates/import', () => {
     expect(imported).toEqual({
       draft: {
         id: expect.any(String),
-        kind: 'final',
+        kind: 'machine',
         name: 'Imported',
         modelCode: 'IM',
         revision: 1,
         status: 'draft',
-        sections: source.sections,
+        sections: [],
         updatedAt: expect.any(String),
         updatedBy: 'boss@modig.se',
       },
       revisions: [],
-      hasUnpublishedChanges: true,
+      hasUnpublishedChanges: false,
       droppedImages: 0,
+      finalInspectionId: expect.any(String),
     });
     expect(imported.draft.id).not.toBe(source.id);
     expect(await storedDraft(imported.draft.id)).toEqual({
       data: imported.draft,
       etag: etagOf(response),
     });
+    // A draft under the new machine template, named after it, for an admin to publish.
+    expect(await firstInspection(imported)).toEqual({
+      id: imported.finalInspectionId,
+      kind: 'final',
+      parentId: imported.draft.id,
+      name: 'Imported',
+      modelCode: 'IM',
+      revision: 1,
+      status: 'draft',
+      sections: source.sections,
+      updatedAt: expect.any(String),
+      updatedBy: 'boss@modig.se',
+    });
+    const list = TemplateListSchema.parse(
+      (await listTemplates(request({ principal: admin }), context())).jsonBody,
+    );
+    // Both under the one name, so in either order.
+    expect(list.map((summary) => [summary.kind, summary.hasUnpublishedChanges]).sort()).toEqual([
+      ['final', true],
+      ['machine', false],
+    ]);
   });
 
   it('imports a file exported before spare lines were removed, without them', async () => {
@@ -460,7 +533,7 @@ describe('POST /api/templates/import', () => {
     expect(old.template.sections[0]).toHaveProperty('spareRows');
     const response = await importFile({ name: 'Old file', modelCode: 'IM', file: old });
     expect(response.status).toBe(201);
-    const { draft } = ImportTemplateResponseSchema.parse(response.jsonBody);
+    const draft = await firstInspection(ImportTemplateResponseSchema.parse(response.jsonBody));
     expect(draft.sections).toEqual(source.sections);
     const raw = await rawDraft(draft.id);
     expect(raw).not.toHaveProperty('printSettings');
@@ -476,7 +549,7 @@ describe('POST /api/templates/import', () => {
 
     const response = await importFile({ name: 'Copy', modelCode: 'IM', file });
     expect(response.status).toBe(201);
-    const { draft } = ImportTemplateResponseSchema.parse(response.jsonBody);
+    const draft = await firstInspection(ImportTemplateResponseSchema.parse(response.jsonBody));
     const ids = checklistIds(draft.sections);
     expect(ids).toHaveLength(5);
     expect(ids.filter((id) => checklistIds(source.sections).includes(id))).toEqual([]);
@@ -511,8 +584,11 @@ describe('POST /api/templates/import', () => {
       (await importFile({ name: 'Here', modelCode: 'IM', file })).jsonBody,
     );
     expect(kept.droppedImages).toBe(2);
+    // The picture is the machine template's; the checklist its first final inspection's.
     expect(kept.draft.coverImageId).toBe(cover);
-    expect(kept.draft.sections[0]!.items.map((item) => item.guide)).toEqual([
+    const inspection = await firstInspection(kept);
+    expect(inspection).not.toHaveProperty('coverImageId');
+    expect(inspection.sections[0]!.items.map((item) => item.guide)).toEqual([
       { images: [guideImage(photo, marked)] },
       { images: [guideImage(photo)] },
     ]);
@@ -567,7 +643,7 @@ describe('POST /api/templates/import', () => {
   });
 
   it('checks the model like creating a template, adding no model when refused', async () => {
-    await storeTemplate(draftTemplate({ modelCode: 'RMMG' }));
+    await storeTemplate(machineTemplate({ modelCode: 'RMMG' }));
     const { file } = exported();
     expect((await importFile({ name: 'X', modelCode: 'RMMG', file })).status).toBe(409);
     expect((await importFile({ name: 'X', modelCode: 'NOPE', file })).status).toBe(400);
@@ -581,120 +657,83 @@ describe('POST /api/templates/import', () => {
     expect((await loadSettings())?.machineModels).toEqual(MODELS);
   });
 
-  describe('into a machine template (its Final inspection tab)', () => {
-    /** A machine template without a final inspection: nothing published, no checklist begun. */
-    async function emptyMachine(overrides: Partial<Template> = {}) {
-      const machine = draftTemplate({
-        name: 'Mill-Ex',
-        modelCode: 'IM',
-        sections: [],
-        ...overrides,
-      });
-      const etag = await storeTemplate(machine);
-      return { machine, etag };
+  describe('as a final inspection of a machine template (its Final inspections tab)', () => {
+    async function storedMachine(overrides: Partial<Template> = {}) {
+      const machine = machineTemplate({ name: 'Mill-Ex', modelCode: 'IM', ...overrides });
+      await storeTemplate(machine);
+      return machine;
     }
 
-    it('makes the file’s checklist the draft, keeping the template’s name, model and picture', async () => {
+    it('makes a new draft under the machine template, with the chosen name and its model and picture', async () => {
       const coverImageId = await storeImage();
-      const { machine } = await emptyMachine({ coverImageId });
+      const machine = await storedMachine({ coverImageId });
       const { source, file } = exported({ name: 'From elsewhere', coverImageId: newId() });
 
       // A contributor writes final inspections; no machine template is made here.
       const response = await importFile(
-        { kind: 'final', templateId: machine.id, file },
+        { kind: 'final', parentId: machine.id, name: ' Start-up ', file },
         contributor,
       );
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(201);
       const imported = ImportTemplateResponseSchema.parse(response.jsonBody);
       expect(imported).toEqual({
         draft: {
-          ...machine,
+          id: expect.any(String),
+          kind: 'final',
+          parentId: machine.id,
+          name: 'Start-up',
+          modelCode: 'IM',
+          // The machine template's; the file's is not taken, nor counted as left out.
+          coverImageId,
+          revision: 1,
+          status: 'draft',
           sections: source.sections,
           updatedAt: expect.any(String),
           updatedBy: 'elin.berg@modig.se',
         },
         revisions: [],
         hasUnpublishedChanges: true,
-        // The file's cover is not taken, so it is not counted as left out either.
         droppedImages: 0,
       });
-      expect(await storedDraft(machine.id)).toEqual({
-        data: imported.draft,
-        etag: etagOf(response),
-      });
-      // No second template.
-      const list = (await listTemplates(request({ principal: admin }), context())).jsonBody;
-      expect(list).toHaveLength(1);
+      // Stored without the picture: that stays the machine template's to change.
+      const stored = await storedDraft(imported.draft.id);
+      expect(stored?.etag).toBe(etagOf(response));
+      expect(stored?.data).not.toHaveProperty('coverImageId');
+      expect((await storedDraft(machine.id))?.data).toEqual(machine);
     });
 
-    it('409 when there is a final inspection already, begun or published, unless it is to be replaced', async () => {
-      const begun = draftTemplate({ modelCode: 'IM' });
-      await storeTemplate(begun);
-      // Published once, and its draft emptied since: still a final inspection in use.
-      const published = draftTemplate({ modelCode: 'RMMT' });
-      await storeTemplate(published, [1]);
-      await storeTemplate({ ...published, revision: 2, sections: [] });
-      const { file } = exported();
-
-      for (const template of [begun, published]) {
-        const refused = await importFile({ kind: 'final', templateId: template.id, file });
-        expect(refused.status).toBe(409);
-        expect(errorOf(refused).message).toMatch(/already has a final inspection/);
+    it('adds another one each time: a machine template has as many final inspections as are imported', async () => {
+      const machine = await storedMachine();
+      const first = exported();
+      const second = exported();
+      for (const [name, { file }] of [
+        ['Mechanical', first],
+        ['Start-up', second],
+      ] as const) {
+        const response = await importFile({ kind: 'final', parentId: machine.id, name, file });
+        expect(response.status).toBe(201);
       }
-      expect((await storedDraft(begun.id))?.data).toEqual(begun);
+      const list = TemplateListSchema.parse(
+        (await listTemplates(request({ principal: admin }), context())).jsonBody,
+      );
+      expect(
+        list
+          .filter((summary) => summary.kind === 'final')
+          .map((summary) => [summary.name, summary.parentId, summary.sectionTitles]),
+      ).toEqual([
+        ['Mechanical', machine.id, first.source.sections.map((section) => section.title)],
+        ['Start-up', machine.id, second.source.sections.map((section) => section.title)],
+      ]);
     });
 
-    it('replaces the draft when asked to; what is published stays, and is listed', async () => {
-      const machine = draftTemplate({ modelCode: 'IM', revision: 2 });
-      await storeTemplate(machine, [1]);
-      const { source, file } = exported();
-
-      const response = await importFile({
-        kind: 'final',
-        templateId: machine.id,
-        replace: true,
-        file,
-      });
-      expect(response.status).toBe(200);
-      const imported = ImportTemplateResponseSchema.parse(response.jsonBody);
-      expect(imported.draft).toMatchObject({
-        id: machine.id,
-        name: machine.name,
-        revision: 2,
-        status: 'draft',
-        sections: source.sections,
-      });
-      expect(imported.revisions.map((revision) => revision.revision)).toEqual([1]);
-      expect(imported.hasUnpublishedChanges).toBe(true);
-      const revision = await readJson(
-        CONTAINERS.templates,
-        blobNames.templateRevision(machine.id, 1),
-        TemplateSchema,
-      );
-      expect(revision?.data.sections).toEqual(machine.sections);
-    });
-
-    it('keeps the ids the template has itself, and gives new ones when another template uses any', async () => {
-      // Its own export, reworded: the rows are still the same checkpoints.
-      const machine = draftTemplate({ modelCode: 'IM', revision: 2 });
-      await storeTemplate(machine, [1]);
-      const reworded = machine.sections.map((section) => ({
-        ...section,
-        title: `${section.title} (new)`,
-      }));
-      const own = templateExport({ ...machine, sections: reworded }, undefined, EXPORTED_AT);
-      const kept = ImportTemplateResponseSchema.parse(
-        (await importFile({ kind: 'final', templateId: machine.id, replace: true, file: own }))
-          .jsonBody,
-      );
-      expect(kept.draft.sections).toEqual(reworded);
-
-      // Another template's export: its rows are that template's checkpoints.
-      const other = draftTemplate({ modelCode: 'RMMT' });
+    it('keeps the file’s ids when they are free, and gives new ones when a template uses any', async () => {
+      const machine = await storedMachine();
+      // Another final inspection's export: its rows are that final inspection's checkpoints.
+      const other = draftTemplate({ parentId: machine.id, modelCode: 'IM' });
       await storeTemplate(other);
       const theirs = templateExport(other, undefined, EXPORTED_AT);
       const { draft } = ImportTemplateResponseSchema.parse(
-        (await importFile({ kind: 'final', templateId: machine.id, replace: true, file: theirs }))
+        (await importFile({ kind: 'final', parentId: machine.id, name: 'Copy', file: theirs }))
           .jsonBody,
       );
       expect(draft.sections.map((section) => section.title)).toEqual(
@@ -702,10 +741,16 @@ describe('POST /api/templates/import', () => {
       );
       const ids = checklistIds(draft.sections);
       expect(ids.filter((id) => checklistIds(other.sections).includes(id))).toEqual([]);
+
+      const { source, file } = exported();
+      const kept = ImportTemplateResponseSchema.parse(
+        (await importFile({ kind: 'final', parentId: machine.id, name: 'New', file })).jsonBody,
+      );
+      expect(kept.draft.sections).toEqual(source.sections);
     });
 
     it('leaves out the guide images that are not stored here, counting them', async () => {
-      const { machine } = await emptyMachine();
+      const machine = await storedMachine();
       const photo = await storeImage();
       const { source } = exported();
       const [section, other] = source.sections;
@@ -722,25 +767,78 @@ describe('POST /api/templates/import', () => {
       ];
       const file = templateExport({ ...source, sections }, undefined, EXPORTED_AT);
       const imported = ImportTemplateResponseSchema.parse(
-        (await importFile({ kind: 'final', templateId: machine.id, file })).jsonBody,
+        (await importFile({ kind: 'final', parentId: machine.id, name: 'Guides', file })).jsonBody,
       );
       expect(imported.droppedImages).toBe(1);
       expect(imported.draft.sections[0]!.items[0]!.guide).toEqual({ images: [guideImage(photo)] });
     });
 
-    it('404 for a template that does not exist, 400 for a quality check, 403 for an inspector', async () => {
-      const { machine } = await emptyMachine();
+    it('400 without a name, or under another document; 404 for no machine template; 403 for an inspector', async () => {
+      const machine = await storedMachine();
       const { file } = exported();
-      expect((await importFile({ kind: 'final', templateId: newId(), file })).status).toBe(404);
-      const check = draftTemplate({ kind: 'quality', parentId: machine.id, modelCode: 'IM' });
-      await storeTemplate(check);
-      const wrong = await importFile({ kind: 'final', templateId: check.id, file });
-      expect(wrong.status).toBe(400);
-      expect(errorOf(wrong).message).toMatch(/on a machine template/);
-      const refused = await importFile({ kind: 'final', templateId: machine.id, file }, inspector);
-      expect(refused.status).toBe(403);
-      expect((await storedDraft(machine.id))?.data).toEqual(machine);
+      const body = { kind: 'final', parentId: machine.id, name: 'Start-up', file };
+      expect((await importFile({ ...body, name: ' ' })).status).toBe(400);
+      expect((await importFile({ ...body, parentId: newId() })).status).toBe(404);
+      const inspection = draftTemplate({ parentId: machine.id, modelCode: 'IM' });
+      await storeTemplate(inspection);
+      const nested = await importFile({ ...body, parentId: inspection.id });
+      expect(nested.status).toBe(400);
+      expect(errorOf(nested).message).toMatch(/under a machine template/);
+      expect((await importFile(body, inspector)).status).toBe(403);
+      const list = TemplateListSchema.parse(
+        (await listTemplates(request({ principal: admin }), context())).jsonBody,
+      );
+      expect(list.map((summary) => summary.id).sort()).toEqual([machine.id, inspection.id].sort());
     });
+  });
+});
+
+describe('POST /api/templates with kind final', () => {
+  it('creates an empty final inspection under the machine template, for its model, as a contributor may', async () => {
+    const machine = machineTemplate({ modelCode: 'RMMT', coverImageId: 'cover3' });
+    await storeTemplate(machine);
+    const response = await create(
+      { kind: 'final', parentId: machine.id, name: ' Start-up ' },
+      contributor,
+    );
+    expect(response.status).toBe(201);
+    const detail = TemplateDetailSchema.parse(response.jsonBody);
+    expect(detail).toEqual({
+      draft: {
+        id: expect.any(String),
+        kind: 'final',
+        parentId: machine.id,
+        name: 'Start-up',
+        modelCode: 'RMMT',
+        coverImageId: 'cover3',
+        revision: 1,
+        status: 'draft',
+        sections: [],
+        updatedAt: expect.any(String),
+        updatedBy: 'elin.berg@modig.se',
+      },
+      revisions: [],
+      hasUnpublishedChanges: true,
+    });
+    expect((await storedDraft(detail.draft.id))?.etag).toBe(etagOf(response));
+    // Any number of them, under one name or several.
+    expect((await create({ kind: 'final', parentId: machine.id, name: 'Start-up' })).status).toBe(
+      201,
+    );
+  });
+
+  it('400 without a name or under another document, 404 for no machine template, 403 for an inspector', async () => {
+    const machine = machineTemplate();
+    await storeTemplate(machine);
+    const body = { kind: 'final', parentId: machine.id, name: 'Start-up' };
+    expect((await create({ ...body, name: '  ' })).status).toBe(400);
+    expect((await create({ ...body, parentId: newId() })).status).toBe(404);
+    const inspection = draftTemplate({ parentId: machine.id });
+    await storeTemplate(inspection);
+    const nested = await create({ ...body, parentId: inspection.id });
+    expect(nested.status).toBe(400);
+    expect(errorOf(nested).message).toMatch(/under a machine template/);
+    expect((await create(body, inspector)).status).toBe(403);
   });
 });
 
@@ -772,16 +870,25 @@ describe('DELETE /api/templates/{id}', () => {
     await containerClient(CONTAINERS.images)
       .getBlockBlobClient(blobNames.image(coverImageId))
       .upload('jpeg', 4);
-    const template = draftTemplate({ revision: 3, coverImageId });
-    const etag = await storeTemplate(template, [1, 2]);
+    const machine = machineTemplate({ coverImageId });
+    const machineEtag = await storeTemplate(machine);
+    const template = draftTemplate({ parentId: machine.id, revision: 3 });
+    await storeTemplate(template, [1, 2]);
+    const other = draftTemplate({ parentId: machine.id, name: 'Start-up' });
+    await storeTemplate(other);
+    const check = draftTemplate({ kind: 'quality', parentId: machine.id, name: 'Frame' });
+    await storeTemplate(check, [1]);
     const inspection = sampleInspection({}, { ...template, status: 'published', revision: 2 });
     await writeInspection(inspection, {});
 
-    const response = await remove(template.id, etag);
+    // A machine template goes with everything it holds.
+    const response = await remove(machine.id, machineEtag);
     expect(response).toMatchObject({ status: 204 });
     expect(response.jsonBody).toBeUndefined();
-    expect(await blobsOf(template.id)).toEqual([]);
-    expect((await get(template.id)).status).toBe(404);
+    for (const { id } of [machine, template, other, check]) {
+      expect(await blobsOf(id)).toEqual([]);
+      expect((await get(id)).status).toBe(404);
+    }
     expect((await listTemplates(request({ principal: admin }), context())).jsonBody).toEqual([]);
 
     const kept = await readJson(
@@ -795,6 +902,34 @@ describe('DELETE /api/templates/{id}', () => {
         .getBlobClient(blobNames.image(coverImageId))
         .exists(),
     ).toBe(true);
+  });
+
+  it('deletes one final inspection on its own, leaving its machine template and the others', async () => {
+    const machine = machineTemplate();
+    await storeTemplate(machine);
+    const template = draftTemplate({ parentId: machine.id, revision: 3 });
+    const etag = await storeTemplate(template, [1, 2]);
+    const other = draftTemplate({ parentId: machine.id, name: 'Start-up' });
+    await storeTemplate(other, [1]);
+    const inspection = sampleInspection({}, { ...template, status: 'published', revision: 2 });
+    await writeInspection(inspection, {});
+
+    expect((await remove(template.id, etag)).status).toBe(204);
+    expect(await blobsOf(template.id)).toEqual([]);
+    expect((await get(template.id)).status).toBe(404);
+    expect(await blobsOf(machine.id)).toHaveLength(1);
+    expect(await blobsOf(other.id)).toHaveLength(2);
+    const list = TemplateListSchema.parse(
+      (await listTemplates(request({ principal: admin }), context())).jsonBody,
+    );
+    expect(list.map((summary) => summary.id).sort()).toEqual([machine.id, other.id].sort());
+    // What was inspected with it stays as it was.
+    const kept = await readJson(
+      CONTAINERS.inspections,
+      blobNames.inspection(inspection.id),
+      InspectionSchema,
+    );
+    expect(kept?.data).toEqual(inspection);
   });
 
   it('keeps the deviations in Insights, as they were last inspected', async () => {
@@ -834,12 +969,11 @@ describe('DELETE /api/templates/{id}', () => {
     const file = templateExport(template, 'RigiMill MG', '2026-11-04T08:00:00.000Z');
     expect((await remove(template.id, etag)).status).toBe(204);
 
-    // Its model is free again, too.
     const response = await importTemplate(
       request({
         principal: admin,
         method: 'POST',
-        body: JSON.stringify({ name: template.name, modelCode: 'RMMG', file }),
+        body: JSON.stringify({ kind: 'final', parentId: template.parentId, name: 'Again', file }),
       }),
       context(),
     );
@@ -848,6 +982,12 @@ describe('DELETE /api/templates/{id}', () => {
     expect(draft.id).not.toBe(template.id);
     // KPIs follow a row by its id, so the re-imported rows carry on their history.
     expect(checklistIds(draft.sections)).toEqual(checklistIds(template.sections));
+
+    // A deleted machine template frees its model, too.
+    const machine = await storedDraft(template.parentId!);
+    expect((await create({ name: 'Second', modelCode: 'RMMG' })).status).toBe(409);
+    expect((await remove(template.parentId!, machine!.etag)).status).toBe(204);
+    expect((await create({ name: 'Second', modelCode: 'RMMG' })).status).toBe(201);
   });
 
   it('400 without If-Match, and with "*"', async () => {
@@ -889,15 +1029,23 @@ describe('what a contributor may write', () => {
   const quality = (parentId: string) => ({ kind: 'quality', parentId, name: 'Pre start up' });
   const assembly = { kind: 'assembly', name: 'RMMG build', modelCode: 'RMMG' };
 
-  it('makes quality checks and assembly instructions, not machine templates or models', async () => {
-    const machine = draftTemplate();
+  it('makes final inspections, quality checks and assembly instructions, not machine templates or models', async () => {
+    const machine = machineTemplate();
     await storeTemplate(machine);
     expect((await create(quality(machine.id), contributor)).status).toBe(201);
+    expect(
+      (await create({ kind: 'final', parentId: machine.id, name: 'Start-up' }, contributor)).status,
+    ).toBe(201);
     expect((await create(assembly, contributor)).status).toBe(201);
 
-    const template = await create({ name: 'RigiMill HG', modelCode: 'RMHG' }, contributor);
-    expect(template.status).toBe(403);
-    expect(errorOf(template).message).toBe('Only an admin can make a machine template.');
+    for (const body of [
+      { name: 'RigiMill HG', modelCode: 'RMHG' },
+      { kind: 'machine', name: 'RigiMill HG', modelCode: 'RMHG' },
+    ]) {
+      const template = await create(body, contributor);
+      expect(template.status).toBe(403);
+      expect(errorOf(template).message).toBe('Only an admin can make a machine template.');
+    }
     const newModel = { code: 'NEW1', name: 'New One' };
     const withModel = await create({ ...assembly, modelCode: 'NEW1', newModel }, contributor);
     expect(withModel.status).toBe(403);
@@ -905,39 +1053,45 @@ describe('what a contributor may write', () => {
     expect((await loadSettings())?.machineModels).toEqual(MODELS);
   });
 
-  it('reads and saves a draft: a machine template’s checklist, not its name, model or picture', async () => {
-    const template = draftTemplate();
+  it('reads and saves a final inspection, its name too; a machine template is an admin’s to change', async () => {
+    const machine = machineTemplate();
+    const machineEtag = await storeTemplate(machine);
+    const template = draftTemplate({ parentId: machine.id });
     const etag = await storeTemplate(template);
     expect((await get(template.id, contributor)).status).toBe(200);
+    expect((await get(machine.id, contributor)).status).toBe(200);
 
     const sections = [
       ...template.sections,
       { id: newId(), title: 'Gantry', items: [{ id: newId(), text: 'Covers - Intact' }] },
     ];
-    const saved = await put(template.id, { ...editable(template), sections }, etag, contributor);
+    const saved = await put(
+      template.id,
+      { ...editable(template), name: 'Mechanical', sections },
+      etag,
+      contributor,
+    );
     expect(saved.status).toBe(200);
     expect((await storedDraft(template.id))?.data).toMatchObject({
+      name: 'Mechanical',
       sections,
       updatedBy: 'elin.berg@modig.se',
     });
 
-    const next = etagOf(saved);
-    for (const change of [{ name: 'Renamed' }, { modelCode: 'RMHG' }, { coverImageId: newId() }]) {
+    for (const change of [{ name: 'Renamed' }, { modelCode: 'RMMT' }, { coverImageId: newId() }]) {
       const refused = await put(
-        template.id,
-        { ...editable(template), sections, ...change },
-        next,
+        machine.id,
+        { ...editable(machine), ...change },
+        machineEtag,
         contributor,
       );
       expect(refused.status).toBe(403);
-      expect(errorOf(refused).message).toBe(
-        'Only an admin can change a machine template’s name, model or picture.',
-      );
+      expect(errorOf(refused).message).toBe('Only an admin can change a machine template.');
     }
-    expect((await storedDraft(template.id))?.data.name).toBe(template.name);
-    // An admin still can.
+    expect((await storedDraft(machine.id))?.data).toEqual(machine);
+    // An admin can.
     expect(
-      (await put(template.id, { ...editable(template), sections, name: 'Renamed' }, next)).status,
+      (await put(machine.id, { ...editable(machine), name: 'Renamed' }, machineEtag)).status,
     ).toBe(200);
   });
 
@@ -1085,12 +1239,46 @@ describe('PUT /api/templates/{id}', () => {
     expect((await storedDraft(template.id))?.data.revision).toBe(5);
   });
 
-  it('removes the cover image when the editor leaves it out', async () => {
-    const template = draftTemplate({ coverImageId: newId() });
-    const etag = await storeTemplate(template);
-    const { coverImageId: _, ...withoutCover } = editable(template);
-    const response = await put(template.id, withoutCover, etag);
+  it('removes a machine template’s picture when the editor leaves it out', async () => {
+    const machine = machineTemplate({ coverImageId: newId() });
+    const etag = await storeTemplate(machine);
+    const { coverImageId: _, ...withoutCover } = editable(machine);
+    const response = await put(machine.id, withoutCover, etag);
     expect(SaveTemplateResponseSchema.parse(response.jsonBody).draft.coverImageId).toBeUndefined();
+    expect((await storedDraft(machine.id))?.data).not.toHaveProperty('coverImageId');
+  });
+
+  it('keeps a final inspection under its machine template, for its model and with its picture, whatever is sent', async () => {
+    const machine = machineTemplate({ coverImageId: 'cover4' });
+    await storeTemplate(machine);
+    const template = draftTemplate({ parentId: machine.id });
+    const etag = await storeTemplate(template);
+    const response = await put(
+      template.id,
+      { ...editable(template), modelCode: 'IM', coverImageId: 'other1', parentId: newId() },
+      etag,
+    );
+    expect(response.status).toBe(200);
+    // Answered as it is read: with the machine template's picture.
+    expect(SaveTemplateResponseSchema.parse(response.jsonBody).draft).toMatchObject({
+      parentId: machine.id,
+      modelCode: 'RMMG',
+      coverImageId: 'cover4',
+    });
+    // Stored without it: the picture is the machine template's alone.
+    const stored = (await storedDraft(template.id))?.data;
+    expect(stored).toMatchObject({ parentId: machine.id, modelCode: 'RMMG' });
+    expect(stored).not.toHaveProperty('coverImageId');
+  });
+
+  it('400 for a checklist on a machine template: it only holds documents', async () => {
+    const machine = machineTemplate();
+    const etag = await storeTemplate(machine);
+    const { sections } = draftTemplate();
+    const response = await put(machine.id, { ...editable(machine), sections }, etag);
+    expect(response.status).toBe(400);
+    expect(errorOf(response).message).toMatch(/no checklist of its own/);
+    expect((await storedDraft(machine.id))?.data).toEqual(machine);
   });
 
   it('400 without If-Match, and with "*"', async () => {
@@ -1182,46 +1370,60 @@ describe('PUT /api/templates/{id}', () => {
     expect(response.status).toBe(404);
   });
 
-  it('changes the model to a free one from the settings', async () => {
-    const { template, etag } = await seeded();
-    const response = await put(template.id, { ...editable(template), modelCode: 'IM' }, etag);
-    expect(response.status).toBe(200);
-    expect((await storedDraft(template.id))?.data.modelCode).toBe('IM');
-  });
-
-  it('400 when changing to a model that is not in the settings', async () => {
-    const { template, etag } = await seeded();
-    const response = await put(template.id, { ...editable(template), modelCode: 'NOPE' }, etag);
-    expect(response.status).toBe(400);
-  });
-
-  it('409 when changing to a model another template uses', async () => {
-    const { template, etag } = await seeded();
-    await storeTemplate(draftTemplate({ modelCode: 'RMMT' }));
-    const response = await put(template.id, { ...editable(template), modelCode: 'RMMT' }, etag);
-    expect(response.status).toBe(409);
-    expect((await storedDraft(template.id))?.data.modelCode).toBe('RMMG');
-  });
-
-  it('412, not a model error, for a stale save that also changes the model', async () => {
-    const { template, etag } = await seeded();
-    await storeTemplate(draftTemplate({ modelCode: 'RMMT' }));
-    const first = await put(template.id, { ...editable(template), name: 'First' }, etag);
-    const before = await storedDraft(template.id);
-    expect(before?.etag).toBe(etagOf(first));
-
-    // An outdated editor must see the conflict, whatever else is wrong with its save.
-    for (const modelCode of ['RMMT', 'NOPE']) {
-      const stale = await put(template.id, { ...editable(template), modelCode }, etag);
-      expect(stale.status).toBe(412);
+  describe('of a machine template', () => {
+    async function seededMachine() {
+      const machine = machineTemplate();
+      const etag = await storeTemplate(machine);
+      return { machine, etag };
     }
-    expect(await storedDraft(template.id)).toEqual(before);
-  });
 
-  it('still saves a template whose model has since been removed from the settings', async () => {
-    const { template, etag } = await seeded();
-    await writeSettings([{ code: 'IM', name: 'IM8' }]);
-    const response = await put(template.id, { ...editable(template), name: 'Still here' }, etag);
-    expect(response.status).toBe(200);
+    it('changes the model to a free one from the settings, for everything it holds', async () => {
+      const { machine, etag } = await seededMachine();
+      const inspection = draftTemplate({ parentId: machine.id, revision: 2 });
+      await storeTemplate(inspection, [1]);
+      const response = await put(machine.id, { ...editable(machine), modelCode: 'IM' }, etag);
+      expect(response.status).toBe(200);
+      expect((await storedDraft(machine.id))?.data.modelCode).toBe('IM');
+      // Its final inspection is for the new model at once, without a save or a publish.
+      const detail = TemplateDetailSchema.parse((await get(inspection.id)).jsonBody);
+      expect(detail.draft.modelCode).toBe('IM');
+      expect(detail.hasUnpublishedChanges).toBe(false);
+    });
+
+    it('400 when changing to a model that is not in the settings', async () => {
+      const { machine, etag } = await seededMachine();
+      const response = await put(machine.id, { ...editable(machine), modelCode: 'NOPE' }, etag);
+      expect(response.status).toBe(400);
+    });
+
+    it('409 when changing to a model another machine template uses', async () => {
+      const { machine, etag } = await seededMachine();
+      await storeTemplate(machineTemplate({ name: 'RigiMill MT', modelCode: 'RMMT' }));
+      const response = await put(machine.id, { ...editable(machine), modelCode: 'RMMT' }, etag);
+      expect(response.status).toBe(409);
+      expect((await storedDraft(machine.id))?.data.modelCode).toBe('RMMG');
+    });
+
+    it('412, not a model error, for a stale save that also changes the model', async () => {
+      const { machine, etag } = await seededMachine();
+      await storeTemplate(machineTemplate({ name: 'RigiMill MT', modelCode: 'RMMT' }));
+      const first = await put(machine.id, { ...editable(machine), name: 'First' }, etag);
+      const before = await storedDraft(machine.id);
+      expect(before?.etag).toBe(etagOf(first));
+
+      // An outdated editor must see the conflict, whatever else is wrong with its save.
+      for (const modelCode of ['RMMT', 'NOPE']) {
+        const stale = await put(machine.id, { ...editable(machine), modelCode }, etag);
+        expect(stale.status).toBe(412);
+      }
+      expect(await storedDraft(machine.id)).toEqual(before);
+    });
+
+    it('still saves one whose model has since been removed from the settings', async () => {
+      const { machine, etag } = await seededMachine();
+      await writeSettings([{ code: 'IM', name: 'IM8' }]);
+      const response = await put(machine.id, { ...editable(machine), name: 'Still here' }, etag);
+      expect(response.status).toBe(200);
+    });
   });
 });

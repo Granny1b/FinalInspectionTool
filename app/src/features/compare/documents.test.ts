@@ -26,7 +26,7 @@ const MODELS = [
 ];
 
 describe('compareGroups', () => {
-  it('groups documents by machine: final inspection, quality checks in their order, instructions', () => {
+  it('groups documents by machine: final inspections, quality checks in their order, instructions', () => {
     const templates = [
       summary({ id: 'asm', kind: 'assembly', name: 'RMMG build' }),
       summary({
@@ -43,7 +43,11 @@ describe('compareGroups', () => {
         name: 'Quality check – Z',
         position: 0,
       }),
-      summary({ id: 'mg' }),
+      // The machine template itself has nothing to compare.
+      summary({ id: 'mg', kind: 'machine', publishedRevision: null }),
+      summary({ id: 'fi2', parentId: 'mg', name: 'Start-up' }),
+      summary({ id: 'fi1', parentId: 'mg' }),
+      summary({ id: 'fi3', parentId: 'mg', name: '' }),
       summary({ id: 'im-asm', kind: 'assembly', name: '', modelCode: 'IM' }),
     ];
     expect(compareGroups(templates, MODELS)).toEqual([
@@ -56,7 +60,9 @@ describe('compareGroups', () => {
         modelCode: 'RMMG',
         label: 'RigiMill MG',
         documents: [
-          { id: 'mg', label: 'Final inspection – RigiMill MG' },
+          { id: 'fi3', label: 'Untitled final inspection' },
+          { id: 'fi1', label: 'Final inspection – RigiMill MG' },
+          { id: 'fi2', label: 'Final inspection – Start-up' },
           { id: 'qc1', label: 'Quality check – Z' },
           { id: 'qc2', label: 'Quality check – B' },
           { id: 'asm', label: 'RMMG build' },
@@ -65,19 +71,22 @@ describe('compareGroups', () => {
     ]);
   });
 
-  it('leaves out a machine template that has no final inspection yet', () => {
-    const empty = summary({ id: 'mg', publishedRevision: null, itemCount: 0, sectionTitles: [] });
-    expect(compareGroups([empty], MODELS)).toEqual([]);
+  it('leaves out a machine template: it holds documents and is none', () => {
+    const holder = summary({ id: 'mg', kind: 'machine', publishedRevision: null, itemCount: 0 });
+    expect(compareGroups([holder], MODELS)).toEqual([]);
   });
 });
 
 describe('links', () => {
   it('opens a document in its editor', () => {
-    const machine = summary({ id: 'mg' });
+    const machine = summary({ id: 'mg', kind: 'machine' });
+    const final = summary({ id: 'fi', parentId: 'mg' });
     const check = summary({ id: 'qc', kind: 'quality', parentId: 'mg' });
     const instruction = summary({ id: 'asm', kind: 'assembly' });
-    const all = [machine, check, instruction];
-    expect(editorHref(all, machine)).toBe('/templates/mg');
+    const all = [machine, final, check, instruction];
+    expect(editorHref(all, final)).toBe('/templates/mg/final-inspections/fi');
+    // One from before final inspections were kept under a machine template is looked up.
+    expect(editorHref(all, summary({ id: 'old' }))).toBe('/templates/old');
     expect(editorHref(all, check)).toBe('/templates/mg/quality-checks/qc');
     expect(editorHref(all, instruction)).toBe('/templates/mg/assembly/asm');
     // A model without a machine template yet: where the instruction is read.

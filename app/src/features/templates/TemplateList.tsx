@@ -2,35 +2,39 @@ import type { MachineModel, TemplateSummary } from '@modig/shared';
 import { formatDate } from '../../lib/format';
 import { usePersonName } from '../../lib/usePeople';
 import { modelName } from '../../lib/useSettings';
-import { Badge, PublishedBadge } from './Badge';
-import { hasFinalInspection } from './finalInspection';
-import { CELL, CountCell, EditedCell, MachineRow, MachineTable } from './MachineTable';
-import { instructionNames, qualityCheckNames } from './qualityCheckList';
+import { CountCell, EditedCell, MachineRow, MachineTable } from './MachineTable';
+import {
+  finalInspectionNames,
+  instructionNames,
+  lastEdited,
+  qualityCheckNames,
+} from './qualityCheckList';
 import { templateOverviewHref } from './queries';
 
 type Props = {
   /** The machine templates, one per machine model. */
   templates: TemplateSummary[];
+  /** Each template's final inspections, by its id. */
+  finalInspections: ReadonlyMap<string, TemplateSummary[]>;
   /** Each template's quality checks, by its id. */
   qualityChecks: ReadonlyMap<string, TemplateSummary[]>;
   /** Each template's assembly instructions, by its id. */
   instructions: ReadonlyMap<string, TemplateSummary[]>;
   models: MachineModel[] | undefined;
-  /** Admins also see which drafts have unpublished changes. */
-  showDrafts: boolean;
 };
 
 /**
  * One row per machine template, with what is kept under it in the order of a build: its assembly
- * instructions, its quality checks and its final inspection. The whole row opens it. A narrow
- * screen keeps the name, the model and the final inspection (MachineTable).
+ * instructions, its quality checks and its final inspections, each as how many and their names
+ * ("(draft)" for one never published). The whole row opens it. A narrow screen keeps the name,
+ * the model and the final inspections (MachineTable).
  */
 export function TemplateList({
   templates,
+  finalInspections,
   qualityChecks,
   instructions,
   models,
-  showDrafts,
 }: Props) {
   const personName = usePersonName();
   return (
@@ -40,51 +44,33 @@ export function TemplateList({
         { label: 'Machine model' },
         { label: 'Assembly', from: 'sm' },
         { label: 'Quality checks', from: 'sm' },
-        { label: 'Final inspection' },
+        { label: 'Final inspections' },
         { label: 'Last edited', from: 'md' },
       ]}
     >
-      {templates.map((template) => (
-        <MachineRow
-          key={template.id}
-          href={templateOverviewHref(template.id)}
-          name={template.name || 'Untitled template'}
-          model={modelName(models, template.modelCode)}
-        >
-          <CountCell
-            count={(instructions.get(template.id) ?? []).length}
-            names={instructionNames(instructions.get(template.id) ?? [])}
-          />
-          <CountCell
-            count={(qualityChecks.get(template.id) ?? []).length}
-            names={qualityCheckNames(qualityChecks.get(template.id) ?? [])}
-          />
-          <td className={CELL}>
-            {hasFinalInspection(template) ? (
-              <>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <PublishedBadge revision={template.publishedRevision} />
-                  {showDrafts &&
-                    template.hasUnpublishedChanges &&
-                    template.publishedRevision !== null && (
-                      <Badge tone="brand">Unpublished changes</Badge>
-                    )}
-                </div>
-                <div className="mt-1 text-xs text-ink-500 tabular-nums">
-                  {template.itemCount} {template.itemCount === 1 ? 'row' : 'rows'}
-                </div>
-              </>
-            ) : (
-              <span className="text-ink-700">None</span>
-            )}
-          </td>
-          <EditedCell
-            date={formatDate(template.updatedAt)}
-            by={personName(template.updatedBy)}
-            email={template.updatedBy}
-          />
-        </MachineRow>
-      ))}
+      {templates.map((template) => {
+        const finals = finalInspections.get(template.id) ?? [];
+        const checks = qualityChecks.get(template.id) ?? [];
+        const written = instructions.get(template.id) ?? [];
+        const edited = lastEdited(template, [...finals, ...checks]);
+        return (
+          <MachineRow
+            key={template.id}
+            href={templateOverviewHref(template.id)}
+            name={template.name || 'Untitled template'}
+            model={modelName(models, template.modelCode)}
+          >
+            <CountCell count={written.length} names={instructionNames(written)} />
+            <CountCell count={checks.length} names={qualityCheckNames(checks)} />
+            <CountCell count={finals.length} names={finalInspectionNames(finals)} always />
+            <EditedCell
+              date={formatDate(edited.updatedAt)}
+              by={personName(edited.updatedBy)}
+              email={edited.updatedBy}
+            />
+          </MachineRow>
+        );
+      })}
     </MachineTable>
   );
 }

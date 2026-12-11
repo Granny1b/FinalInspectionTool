@@ -6,7 +6,7 @@ import { PageHeader } from '../../components/PageHeader';
 export function TemplateNotFound({
   what = 'template',
 }: {
-  what?: 'template' | 'revision' | 'quality check' | 'assembly instruction';
+  what?: 'template' | 'revision' | 'final inspection' | 'quality check' | 'assembly instruction';
 }) {
   return (
     <>
@@ -17,7 +17,9 @@ export function TemplateNotFound({
         hint={
           what === 'revision'
             ? 'The link may be mistyped, or that revision was never published.'
-            : what === 'quality check' || what === 'assembly instruction'
+            : what === 'final inspection' ||
+                what === 'quality check' ||
+                what === 'assembly instruction'
               ? `The link may be mistyped, or the ${what} was deleted.`
               : 'The link may be mistyped.'
         }

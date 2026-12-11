@@ -147,9 +147,8 @@ export function modelLabel(choice: ModelChoice, context: ModelContext): string {
 }
 
 /**
- * A machine template is called after its model until the admin types a name of their own. (Its
- * final inspection is then "Final inspection – {name}"; templates made when a template was only
- * a final inspection are still named that way themselves.)
+ * A machine template is called after its model until the admin types a name of their own. (A
+ * final inspection under it has a name of its own: "Final inspection – {its name}".)
  */
 export function defaultTemplateName(modelName: string): string {
   return modelName.trim();

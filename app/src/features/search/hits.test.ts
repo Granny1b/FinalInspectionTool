@@ -103,7 +103,9 @@ const data = (overrides: Partial<SearchData> = {}): SearchData => ({
   templates: [
     summary({ id: 'ins1', kind: 'assembly', name: 'HHV-3 24-Tools scheme', modelCode: 'HHV3' }),
     summary({ id: 'draft', kind: 'assembly', name: 'Unfinished', publishedRevision: null }),
-    summary({ id: 'f1' }),
+    summary({ id: 'mt1', kind: 'machine', name: 'RigiMill MG', publishedRevision: null }),
+    summary({ id: 'f1', parentId: 'mt1', name: 'Start-up' }),
+    summary({ id: 'f2', parentId: 'mt1', name: 'Hand-over', publishedRevision: null }),
   ],
   instructions: [instruction],
   models: [{ code: 'HHV3', name: 'HHV 3' }],
@@ -118,6 +120,26 @@ const titles = (query: string, overrides?: Partial<SearchData>) =>
   find(query, overrides).groups.map((group) => [group.group, group.hits.map((hit) => hit.title)]);
 
 describe('the search', () => {
+  it('finds a machine template and the final inspections under it', () => {
+    const [template] = find('rigimill mg').groups.flatMap((group) => group.hits);
+    expect(template).toMatchObject({
+      title: 'RigiMill MG',
+      detail: 'Machine template · RMMG',
+      href: '/templates/mt1/overview',
+    });
+    expect(find('start-up').groups[0]?.hits[0]).toMatchObject({
+      title: 'Final inspection – Start-up',
+      detail: 'Final inspection · RMMG · Rev 1',
+      href: '/templates/mt1/final-inspections/f1',
+    });
+    // A draft never published is its writers' business.
+    expect(find('hand-over').groups).toEqual([]);
+    expect(find('hand-over', { canWrite: true }).groups[0]?.hits[0]).toMatchObject({
+      title: 'Final inspection – Hand-over',
+      detail: 'Final inspection · RMMG · Not published',
+    });
+  });
+
   it('finds a machine by its id, serial number or model', () => {
     expect(titles('magellan')[0]).toEqual(['machines', ['Magellan#1']]);
     expect(find('1001').groups[0]?.hits[0]?.href).toBe('/machines/m1');

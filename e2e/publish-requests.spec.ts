@@ -31,14 +31,14 @@ const test = base.extend<{ machine: Machine }>({
     const template = await createTemplate(`E2E sign-off – ${testInfo.title}`, true);
     const check = await createQualityCheck(template, true);
     await use({ template, check });
-    await deleteQualityChecks(template.id);
-    await deleteTemplate(template.id);
+    await deleteQualityChecks(template);
+    await deleteTemplate(template);
   },
 });
 
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const editorUrl = ({ template, check }: Machine) =>
-  `/templates/${template.id}/quality-checks/${check.id}`;
+  `/templates/${template.parentId}/quality-checks/${check.id}`;
 
 /** A document's card on the Publish requests page: the one whose links lead to it. */
 const requestCard = (page: Page, check: Template) =>

@@ -4923,3 +4923,82 @@ cards' height followed the number of chips, so nothing lined up.
   card. The button above the list stays.
 - **Dragging quality checks is unchanged** but for the direction: the handle is first in the row.
 - **On a phone** the columns wrap under the title, as wide as their text.
+
+## A machine template is a holder; final inspections are documents under it (2026-12-11)
+
+Asked why a final inspection could not be deleted from its own ⋯ menu, the answer was that it was
+not a document: the machine template and its final inspection were one stored document (kind
+`final`), so deleting one deleted the other, and a template could have only one. The user:
+"I want assembly instructions, quality checks and final inspection all to work the same. And be
+placed under a template. I want to be able to also make several final inspections [...] I want
+the template to be the holder. It should not be bound to a final inspection." This supersedes
+"Still one stored document" and both "Not done" items of _A machine template is a container, not
+a final inspection (2026-12-03)_, and the replace behaviour of _Import JSON on the Final
+inspection tab (2026-12-11)_.
+
+- **Two kinds where there was one.** `machine` is the template: a name, a model, a picture,
+  `sections: []`, one draft and no revisions. It is never published (publish and a publish
+  request answer 400) and is no check of a machine. `final` is a final inspection: a document
+  under a machine template (`parentId`), with a name of its own, a checklist, a draft and
+  revisions, exactly as `quality` is. A template holds as many as its model needs.
+- **The three kinds work the same.** New on the tab, Import JSON on the tab (adds another, never
+  replaces), a row per document, an editor with Publish and revisions, Export JSON, Compare, and
+  **Delete** in the document's own ⋯ menu (admins), which deletes that document only. Contributors
+  write all three; machine templates are made, changed and deleted by admins only.
+- **A final inspection's name is its own and is published.** It is called "Final inspection –
+  {name}" (`finalInspectionTitle`, unchanged), and the name is part of a revision, as a quality
+  check's is. A template's first final inspection is suggested the template's name, so a model
+  with one reads as before: "Final inspection – RigiMill MG". Renaming a template no longer
+  renames the final inspection under it. Publishing one needs its name.
+- **The model and the picture are the template's, read from it every time.** A final inspection
+  and a quality check record a `modelCode` (and old revisions a cover), but what is used is the
+  holder's (`underHolder` in the API: drafts, published revisions, summaries, a machine's
+  checks). So moving a template to another model moves everything under it at once, without
+  rewriting them, and they never count as unpublished changes. A final inspection stores no
+  cover.
+- **Existing data is split when it is first read** (`api/src/lib/templateSplit.ts`); there is no
+  migration to run. A stored document of kind `final` without a `parentId` is one from before:
+  - **With a final inspection** (sections or a published revision): the document keeps its id
+    and becomes the final inspection, so every inspection's `templateId`, every revision,
+    Insights, change and publish requests still point at it. A machine template is made beside it
+    with an id derived from the old one (`holderIdOf`, a hash, so two readers at once make the
+    same one), the name without a leading "Final inspection –", the model and the picture. Its
+    quality checks and their saved order move to the new id.
+  - **Without one**: it becomes the machine template in place, and nothing else changes.
+  - The steps are ordered so that a run that stops is completed by the next read: the holder
+    first (create-if-absent), the quality checks, the order, and last the document itself, whose
+    `parentId` is what marks it done.
+  - One consequence: a final inspection whose template was renamed since its last publish shows
+    "Unpublished changes" once, because the name is now published content and its last revision
+    has the old one. Publishing settles it.
+- **Addresses.** A final inspection is at `/templates/{template}/final-inspections/{id}` (and
+  `…/revisions/{n}`), its tab at `/templates/{template}/final-inspections`. The old ones still
+  lead somewhere: `/templates/{id}` looks the id up and goes to whatever it is now (for an old
+  template, its final inspection), `/templates/{id}/final-inspection` goes to the tab, and a tab
+  address with a final inspection's id goes to the same tab of its machine template.
+- **API.** `POST /api/templates` with `{ kind: 'final', parentId, name }` makes one;
+  `POST /api/templates/import` with the same and a file adds one (201). Importing a whole
+  template (the Templates page) makes the machine template and its first final inspection, and
+  answers with `finalInspectionId` too. `DELETE` of a machine template deletes what is under it
+  (final inspections and quality checks; assembly instructions go by model and stay); of a
+  document, that document. The `templateId` + `replace` import is gone.
+- **Machines.** A machine is offered every published final inspection of its model's template
+  (New machine, Add final inspection) and can have several; each card is titled by its name. The
+  page says "Final inspections 1 / 2 finalised" when there is more than one, and the stage rules
+  already counted them (`machineStage`): ready when none is started, done when all are finalised.
+- **Templates page.** The Final inspections column and badge say how many there are and their
+  names, as Assembly and Quality checks do; "Last edited" is the latest of the template and the
+  documents under it.
+- **Seed.** Writes a machine template "RigiMill MG" and, under it, the final inspection "RigiMill
+  MG" (published revision and draft); the machine template is written last and marks the import
+  done. A database seeded before this is left alone and split by the API as above.
+- **Not done: an order for final inspections.** They are listed by name; quality checks have a
+  dragged order because they are done in sequence. Nobody asked, and two is the expected most.
+- **Tests:** the split and its interruptions, concurrency and idempotence
+  (`api/src/functions/template-split.test.ts`); create, import, save, delete and roles for both
+  kinds (`templates.test.ts`); several final inspections on a machine (`machines.test.ts`); the
+  publish and unpublished-changes rules (`shared/src/templates.test.ts`); the app's lists, links
+  and choices (`qualityCheckList.test.ts`, `machines/model.test.ts`, `compare/documents.test.ts`,
+  `search/hits.test.ts`); the seed (`seed/lib/*.test.ts`). End to end (`e2e/templates.spec.ts`):
+  a second final inspection is added and the first deleted from its ⋯ menu, Import JSON on the
+  tab adds another, a new template starts one from its tab, and the old addresses redirect.

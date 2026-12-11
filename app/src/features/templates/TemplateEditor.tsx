@@ -61,7 +61,7 @@ import { QUALITY_NAME_ID, QualityFrontCard } from '../qualityChecks/QualityFront
 import { downloadQualityCheck } from '../qualityChecks/transfer';
 import { Badge } from './Badge';
 import { ChecklistHeading } from './ChecklistHeading';
-import { FinalFrontCard } from './FinalFrontCard';
+import { FINAL_NAME_ID, FinalFrontCard } from './FinalFrontCard';
 import { DeleteTemplateDialog } from './DeleteTemplateDialog';
 import {
   changedPlace,
@@ -80,18 +80,20 @@ import {
   assemblyHref,
   assemblyInstructionsOf,
   finalInspectionHref,
+  finalInspectionsHref,
+  finalInspectionsOf,
   machineTemplateOf,
   templateAssemblyHref,
-  templateFinalHref,
   templateOverviewHref,
   fetchTemplate,
-  finalTemplates,
+  machineTemplates,
   publishDraft,
   qualityCheckHref,
   qualityChecksHref,
   qualityChecksOf,
   saveDraft,
   templateKeys,
+  templateLookupHref,
   useDeleteTemplate,
   useTemplates,
   type LoadedTemplate,
@@ -106,13 +108,6 @@ type Props = {
   loaded: LoadedTemplate;
   /** Loads the draft again and reopens the editor on it; false if loading failed. */
   onReload: () => Promise<boolean>;
-  /**
-   * A machine template shows one part of itself at a time. `overview` is the template as the
-   * container it is: its name, model and picture, saved as they are changed and never published,
-   * and what is kept under it. `checklist` is its final inspection: the checklist, published in
-   * revisions as a quality check or an assembly instruction is. Both edit the one stored draft.
-   */
-  part?: 'overview' | 'checklist';
 };
 
 /** What the server owns and tells us after each save or publish. */
@@ -139,17 +134,17 @@ const NO_ISSUES: PublishIssue[] = [];
  * where an admin has Publish: the request waits on the document until an admin publishes the
  * draft or sends the request back with a comment.
  *
- * The machine template's own page (`part="overview"`) has none of that: a template is the
- * container of those documents, with a name, a model and a picture that are saved as they are
+ * The machine template's own page (its Overview) has none of that: a machine template is the
+ * holder of those documents, with a name, a model and a picture that are saved as they are
  * changed. Nothing is published there and it needs nothing under it.
  */
-export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) {
+export function TemplateEditor({ loaded, onReload }: Props) {
   const id = loaded.detail.draft.id;
   const { kind, parentId } = loaded.detail.draft;
   const quality = kind === 'quality';
   const assembly = kind === 'assembly';
-  /** The landing page of a machine template: its settings, without the checklist. */
-  const overview = kind === 'final' && part === 'overview';
+  /** The landing page of a machine template: its settings; it has no checklist. */
+  const overview = kind === 'machine';
   /** What this is called in the dialogs and menus. */
   const noun = assembly
     ? 'assembly instruction'
@@ -296,9 +291,9 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     () => (issueKey ? (JSON.parse(issueKey) as PublishIssue[]) : NO_ISSUES),
     [issueKey],
   );
-  // The name publishing needs: an instruction's, or a quality check's, which its title follows.
-  // A final inspection has none of its own; it is called after its machine template.
-  const nameBlank = quality ? !draft.quality?.name.trim() : assembly && !draft.name.trim();
+  // The name publishing needs: a final inspection's, an instruction's, or a quality check's,
+  // which its title follows.
+  const nameBlank = quality ? !draft.quality?.name.trim() : !overview && !draft.name.trim();
 
   const [publishing, setPublishing] = useState<PublishIssue[] | null>(null);
   const [publishConflict, setPublishConflict] = useState(false);
@@ -412,7 +407,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   const takenModels = useMemo(
     () =>
       new Set(
-        finalTemplates(templates.data ?? [])
+        machineTemplates(templates.data ?? [])
           .filter((template) => template.id !== id)
           .map((template) => template.modelCode),
       ),
@@ -424,7 +419,9 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
       ? draft.name.trim() || 'Untitled assembly instruction'
       : overview
         ? draft.name.trim() || 'Untitled template'
-        : finalInspectionTitle(draft.name);
+        : draft.name.trim()
+          ? finalInspectionTitle(draft.name)
+          : 'Untitled final inspection';
   const machine = templates.data?.find((template) => template.id === parentId);
   // An assembly instruction is kept under its model's machine template.
   const machineTemplate = assembly
@@ -434,10 +431,14 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     settings.data?.machineModels,
     machine?.modelCode ?? draft.modelCode,
   );
-  // Deleting a machine template deletes its quality checks too, and leaves its model's assembly
-  // instructions without one: the dialog says both.
+  // Deleting a machine template deletes its final inspections and quality checks too, and leaves
+  // its model's assembly instructions without one: the dialog says so.
   const qualityChecks = useMemo(
     () => (overview ? qualityChecksOf(templates.data ?? [], id) : []),
+    [overview, templates.data, id],
+  );
+  const finalInspections = useMemo(
+    () => (overview ? finalInspectionsOf(templates.data ?? [], id) : []),
     [overview, templates.data, id],
   );
   const instructionCount = overview
@@ -448,11 +449,14 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   const remove = useDeleteTemplate(id);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  // How many quality checks went with it, counted before the list is loaded again without them.
-  const deletedChecks = useRef(0);
+  // How many documents went with it, counted before the list is loaded again without them.
+  const deletedWith = useRef({ qualityChecks: 0, finalInspections: 0 });
 
   function deleteTemplate() {
-    deletedChecks.current = qualityChecks.length;
+    deletedWith.current = {
+      qualityChecks: qualityChecks.length,
+      finalInspections: finalInspections.length,
+    };
     remove.mutate(
       // Whatever is unsaved is saved first, so the delete names the draft's latest version (a
       // failed save leaves the ETag of the last one that worked; a conflict refuses the delete).
@@ -469,13 +473,16 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
     );
   }
 
-  // After the render that let go of the leave guard. A quality check goes back to its machine's
-  // Quality checks, an instruction to its Assembly tab, a machine template to the list.
+  // After the render that let go of the leave guard. A document goes back to its tab under its
+  // machine template (Final inspections, Quality checks, Assembly), a machine template to the
+  // list.
   useEffect(() => {
     if (!deleted) return;
+    const went = deletedWith.current;
     const state: TemplatesPageState = {
       deleted: draftRef.current.name.trim(),
-      ...(deletedChecks.current > 0 && { qualityChecks: deletedChecks.current }),
+      ...(went.qualityChecks > 0 && { qualityChecks: went.qualityChecks }),
+      ...(went.finalInspections > 0 && { finalInspections: went.finalInspections }),
     };
     const back = assembly
       ? machineTemplate
@@ -483,10 +490,12 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
         : '/assembly'
       : quality && parentId
         ? qualityChecksHref(parentId)
-        : '/templates';
+        : kind === 'final' && parentId
+          ? finalInspectionsHref(parentId)
+          : '/templates';
     void navigate(back, { replace: true, state });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- where to go is read when it is deleted
-  }, [deleted, navigate, quality, assembly, parentId]);
+  }, [deleted, navigate, quality, assembly, kind, parentId]);
 
   function exportJson() {
     if (quality) return downloadQualityCheck(draftRef.current, machineName);
@@ -517,10 +526,17 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
       </StepButton>
     </div>
   );
-  // A document is exported and deleted from its own page. A machine template is deleted from its
-  // landing page, with what is kept under it; its final inspection alone is exported from its own.
+  // A document is exported and deleted from its own page: a final inspection, a quality check
+  // and an assembly instruction alike. A machine template is deleted from its landing page, with
+  // the final inspections and quality checks kept under it.
   const deleteItem = {
-    label: assembly ? 'Delete instruction' : quality ? 'Delete quality check' : 'Delete template',
+    label: assembly
+      ? 'Delete instruction'
+      : quality
+        ? 'Delete quality check'
+        : overview
+          ? 'Delete template'
+          : 'Delete final inspection',
     icon: Trash2,
     danger: true,
     onSelect: () => {
@@ -541,15 +557,15 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   const documentItems = [exportItem, compareItem, ...(isAdmin ? [deleteItem] : [])];
   const actionMenu = (
     <ActionMenu
-      label={actionsLabel(kind, overview)}
+      label={ACTIONS_LABELS[kind]}
       triggerData={{ 'data-template-menu': '' }}
       trigger={
         <>
           <Ellipsis size={16} aria-hidden="true" />
-          <span className="sr-only">{actionsLabel(kind, overview)}</span>
+          <span className="sr-only">{ACTIONS_LABELS[kind]}</span>
         </>
       }
-      items={overview ? [deleteItem] : kind === 'final' ? [exportItem, compareItem] : documentItems}
+      items={overview ? [deleteItem] : documentItems}
     />
   );
 
@@ -583,14 +599,16 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
         ) : (
           <BackLink to="/templates" label="Templates" />
         )
-      ) : (
+      ) : parentId ? (
         <Breadcrumbs
           items={[
             { to: '/templates', label: 'Templates' },
-            { to: templateOverviewHref(id), label: machineName },
-            { to: templateFinalHref(id), label: 'Final inspection' },
+            { to: templateOverviewHref(parentId), label: machineName },
+            { to: finalInspectionsHref(parentId), label: 'Final inspections' },
           ]}
         />
+      ) : (
+        <BackLink to="/templates" label="Templates" />
       )}
 
       {overview ? (
@@ -802,11 +820,13 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           />
         ) : (
           <FinalFrontCard
-            templateId={id}
-            title={title}
+            templateId={parentId}
+            name={draft.name}
             modelName={machineName}
-            coverImageId={draft.coverImageId}
+            coverImageId={machine?.coverImageId ?? draft.coverImageId}
             revision={server.revision}
+            nameError={checking && nameBlank ? 'The final inspection needs a name.' : undefined}
+            onChange={update}
           />
         )}
         {overview ? (
@@ -818,7 +838,9 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
                 ? assemblyHref(id)
                 : quality && parentId
                   ? qualityCheckHref(parentId, id)
-                  : finalInspectionHref(id)
+                  : parentId
+                    ? finalInspectionHref(parentId, id)
+                    : templateLookupHref(id)
             }
             revisions={server.revisions}
             compareHref={server.revisions.length > 0 ? compareHref(id) : undefined}
@@ -833,7 +855,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
         )}
       </div>
 
-      {!overview && (
+      {kind !== 'machine' && (
         <section aria-labelledby="checklist-title" className="mt-10">
           <ChecklistHeading
             id="checklist-title"
@@ -859,7 +881,7 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
           revision={server.revision}
           issues={publishing}
           nameBlank={nameBlank}
-          nameFieldId={quality ? QUALITY_NAME_ID : TEMPLATE_NAME_ID}
+          nameFieldId={quality ? QUALITY_NAME_ID : assembly ? TEMPLATE_NAME_ID : FINAL_NAME_ID}
           description={
             quality || assembly
               ? 'A published revision can’t be changed: later edits go into the next one.'
@@ -876,6 +898,9 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
         <DeleteTemplateDialog
           name={title}
           kind={kind}
+          finalInspections={finalInspections.map((inspection) =>
+            finalInspectionTitle(inspection.name),
+          )}
           qualityChecks={qualityChecks.map((check) => check.name || 'Untitled quality check')}
           instructions={instructionCount}
           revisions={server.revisions.length}
@@ -908,15 +933,12 @@ export function TemplateEditor({ loaded, onReload, part = 'checklist' }: Props) 
   );
 }
 
-function actionsLabel(kind: Template['kind'], overview: boolean): string {
-  return kind === 'assembly'
-    ? 'Instruction actions'
-    : kind === 'quality'
-      ? 'Quality check actions'
-      : overview
-        ? 'Template actions'
-        : 'Final inspection actions';
-}
+const ACTIONS_LABELS = {
+  machine: 'Template actions',
+  final: 'Final inspection actions',
+  quality: 'Quality check actions',
+  assembly: 'Instruction actions',
+} as const;
 
 /**
  * Undo or Redo: an icon button with its shortcut in the tooltip. `inactive` (aria-disabled, not

@@ -29,16 +29,17 @@ const ADMIN = 'anna.andersson@modig.se';
 const INSPECTOR = 'sam.andersson@modig.se';
 
 /**
- * A throwaway machine: a published machine template (model E2E, not in the settings, so
- * its name is its code). Its quality checks, made in the test or in the UI, go with it.
+ * A throwaway machine: a machine template (model E2E, not in the settings, so its name is its
+ * code) with a published final inspection, which is what the fixture gives: the machine template
+ * is its `parentId`. Its quality checks, made in the test or in the UI, go with it.
  */
 const test = base.extend<{ machine: Template }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take an object pattern first
   machine: async ({}, use, testInfo) => {
     const machine = await createTemplate(`E2E QC machine – ${testInfo.title}`, true);
     await use(machine);
-    await deleteQualityChecks(machine.id);
-    await deleteTemplate(machine.id);
+    await deleteQualityChecks(machine);
+    await deleteTemplate(machine);
   },
 });
 
@@ -62,7 +63,7 @@ test.describe('an admin', () => {
     machine,
   }) => {
     test.setTimeout(120_000);
-    await page.goto(`/templates/${machine.id}/overview`);
+    await page.goto(`/templates/${machine.parentId}/overview`);
     await expect(page.getByRole('heading', { level: 1, name: 'E2E' })).toBeVisible();
     await tabs(page).getByRole('link', { name: 'Quality checks (0)' }).click();
     await expect(tabs(page).getByRole('link', { name: 'Quality checks (0)' })).toHaveAttribute(
@@ -80,7 +81,9 @@ test.describe('an admin', () => {
       'It is called “Quality check – Pre start up”.',
     );
     await dialog.getByRole('button', { name: 'Create quality check' }).click();
-    await page.waitForURL(new RegExp(`/templates/${machine.id}/quality-checks/[A-Za-z0-9]{16}$`));
+    await page.waitForURL(
+      new RegExp(`/templates/${machine.parentId}/quality-checks/[A-Za-z0-9]{16}$`),
+    );
     const id = page.url().split('/').at(-1)!;
     await expect(
       page.getByRole('heading', { level: 1, name: 'Quality check – Pre start up' }),
@@ -167,7 +170,7 @@ test.describe('an admin', () => {
     const draft = await savedDraft(page.request, id);
     expect(draft).toMatchObject({
       kind: 'quality',
-      parentId: machine.id,
+      parentId: machine.parentId,
       name: 'Quality check – Pre start-up',
       modelCode: 'E2E',
       quality: { name: 'Pre start-up', department: 'Quality' },
@@ -240,7 +243,7 @@ test.describe('an admin', () => {
     machine,
   }) => {
     const check = await createQualityCheck(machine, true);
-    await page.goto(`/templates/${machine.id}/quality-checks/${check.id}`);
+    await page.goto(`/templates/${machine.parentId}/quality-checks/${check.id}`);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Quality check – Pre start up' }),
     ).toBeVisible();
@@ -300,7 +303,9 @@ test.describe('an admin', () => {
     );
     await dialog.getByLabel('Name').fill('Run in');
     await dialog.getByRole('button', { name: 'Import quality check' }).click();
-    await page.waitForURL(new RegExp(`/templates/${machine.id}/quality-checks/[A-Za-z0-9]{16}$`));
+    await page.waitForURL(
+      new RegExp(`/templates/${machine.parentId}/quality-checks/[A-Za-z0-9]{16}$`),
+    );
     const importedId = page.url().split('/').at(-1)!;
     expect(importedId).not.toBe(check.id);
     await expect(
@@ -311,7 +316,7 @@ test.describe('an admin', () => {
     const imported = await savedDraft(page.request, importedId);
     expect(imported).toMatchObject({
       kind: 'quality',
-      parentId: machine.id,
+      parentId: machine.parentId,
       quality: { ...check.quality, name: 'Run in' },
     });
     // Fresh ids, the rest as exported.
@@ -338,7 +343,7 @@ test.describe('an admin', () => {
   }) => {
     const check = await createQualityCheck(machine);
     // The template is deleted from its landing page.
-    await page.goto(`/templates/${machine.id}/overview`);
+    await page.goto(`/templates/${machine.parentId}/overview`);
     await page.getByRole('button', { name: 'Template actions' }).click();
     await page.getByRole('menuitem', { name: 'Delete template' }).click();
     const confirm = page.getByRole('dialog', { name: `Delete “${machine.name}”?` });
@@ -359,12 +364,12 @@ test.describe('an inspector', () => {
 
   test('sees a quality check read-only and cannot change it', async ({ page, machine }) => {
     const check = await createQualityCheck(machine, true);
-    await page.goto(`/templates/${machine.id}/quality-checks`);
+    await page.goto(`/templates/${machine.parentId}/quality-checks`);
     await expect(page.getByRole('button', { name: /New quality check|Import JSON/ })).toHaveCount(
       0,
     );
     await page.getByRole('link', { name: 'Quality check – Pre start up' }).click();
-    await page.waitForURL(`**/templates/${machine.id}/quality-checks/${check.id}`);
+    await page.waitForURL(`**/templates/${machine.parentId}/quality-checks/${check.id}`);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Quality check – Pre start up' }),
     ).toBeVisible();
@@ -396,7 +401,7 @@ test.describe('an inspector', () => {
         headers: { 'If-Match': '"x"' },
       }),
       await page.request.post('/api/templates', {
-        data: { kind: 'quality', parentId: machine.id, name: 'Run in' },
+        data: { kind: 'quality', parentId: machine.parentId, name: 'Run in' },
       }),
     ];
     expect(forbidden.map((response) => response.status())).toEqual([403, 403, 403, 403, 403]);

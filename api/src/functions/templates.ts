@@ -1,31 +1,32 @@
 /**
  * Templates (brief §5.2, §8): list, create, import and delete templates, read and save a
- * template's draft. Publishing and published revisions are in template-revisions.ts. A quality
- * check is a template too (`kind: 'quality'`, under its machine template):
- * the same routes create, import, save and delete it. So is an assembly instruction
- * (`kind: 'assembly'`, for a machine model, which may have several).
+ * template's draft. Publishing and published revisions are in template-revisions.ts.
+ *
+ * A machine template (`kind: 'machine'`) holds a machine model's documents: its final inspections
+ * (`kind: 'final'`) and quality checks (`kind: 'quality'`), each a template of its own under it
+ * (`parentId`), and the model's assembly instructions (`kind: 'assembly'`, for the model). The
+ * same routes create, import, save and delete all of them.
  *
  *   GET    /api/templates         inspector    TemplateSummary[]
- *   POST   /api/templates         contributor  CreateTemplateRequest | CreateQualityCheckRequest |
- *                                              CreateAssemblyRequest → 201 TemplateDetail + ETag
- *   POST   /api/templates/import  contributor  ImportTemplateRequest | ImportQualityCheckRequest |
- *                                              ImportAssemblyRequest
- *                                              → 201 ImportTemplateResponse + ETag;
- *                                              ImportFinalInspectionRequest (into a machine
- *                                              template that exists) → 200, the same
+ *   POST   /api/templates         contributor  CreateTemplateRequest | CreateFinalInspectionRequest |
+ *                                              CreateQualityCheckRequest | CreateAssemblyRequest
+ *                                              → 201 TemplateDetail + ETag
+ *   POST   /api/templates/import  contributor  ImportTemplateRequest | ImportFinalInspectionRequest |
+ *                                              ImportQualityCheckRequest | ImportAssemblyRequest
+ *                                              → 201 ImportTemplateResponse + ETag
  *   GET    /api/templates/{id}    contributor  TemplateDetail + ETag
  *   PUT    /api/templates/{id}    contributor  If-Match, TemplateDraftInput
  *                                              → SaveTemplateResponse + ETag
- *   DELETE /api/templates/{id}    admin        If-Match → 204 (a machine template's
- *                                              quality checks go with it)
+ *   DELETE /api/templates/{id}    admin        If-Match → 204 (a machine template's final
+ *                                              inspections and quality checks go with it)
  *   GET    /api/templates/{id}/quality-check-order  inspector  QualityCheckOrder (+ ETag once set)
  *   PUT    /api/templates/{id}/quality-check-order  admin      If-Match (If-None-Match: * the
  *                                                              first time), QualityCheckOrder
  *
- * Contributors write the documents: quality checks, assembly instructions and a machine
- * template's final inspection, all as drafts that an admin publishes. What is in effect without
- * being published stays the admins': a machine template itself (making one, its name, model and
- * picture), a new machine model, the order of quality checks, and deleting.
+ * Contributors write the documents: final inspections, quality checks and assembly instructions,
+ * all as drafts that an admin publishes. What is in effect without being published stays the
+ * admins': a machine template itself (making one, its name, model and picture), a new machine
+ * model, the order of quality checks, and deleting.
  */
 import { app, type HttpRequest } from '@azure/functions';
 import {
@@ -58,6 +59,9 @@ import {
   type Section,
   type Template,
   type TemplateDetail,
+  type TemplateDraftInput,
+  type TemplateExport,
+  type TemplateKind,
 } from '@modig/shared';
 import type { User } from '../lib/auth';
 import {
@@ -76,22 +80,25 @@ import {
 import { loadSettings, updateSettings } from '../lib/settings';
 import { writeJson } from '../lib/storage';
 import {
-  deleteQualityCheck,
+  deleteDocumentUnder,
   deleteQualityCheckOrder,
   deleteTemplate as deleteStoredTemplate,
   duplicateIds,
   findTemplateForModel,
   loadAllTemplates,
-  loadDetail,
   loadLatestPublished,
   loadQualityCheckOrder,
+  loadDetail,
+  loadDocumentsUnder,
   loadQualityChecks,
   loadSummaries,
   loadTemplate,
   nextRevision,
   storedImages,
+  underHolder,
   templateNotFound,
   usedChecklistIds,
+  type StoredTemplate,
   writeQualityCheckOrder,
 } from '../lib/templates';
 
@@ -125,118 +132,132 @@ export const createTemplate = endpoint({ role: 'contributor' }, async (req, _con
       sections: [],
       updatedBy: user.email,
     });
+  } else if (body.kind === 'final') {
+    const machine = await loadMachine(body.parentId);
+    created = await writeNewDraft({
+      kind: 'final',
+      parentId: machine.id,
+      name: body.name,
+      modelCode: machine.draft.modelCode,
+      // The editor starts from an empty state with "+ Add section".
+      sections: [],
+      updatedBy: user.email,
+    });
+    created.draft = underHolder(machine.draft, created.draft);
   } else {
     const { name, modelCode, newModel } = body;
     await prepareModel(modelCode, newModel, user.email);
+    // A machine template holds documents and has none of its own.
     created = await writeNewDraft({
-      kind: 'final',
+      kind: 'machine',
       name,
       modelCode,
-      // The editor starts from an empty state with "+ Add section".
       sections: [],
       updatedBy: user.email,
     });
   }
   const { draft, etag } = created;
-  const detail: TemplateDetail = { draft, revisions: [], hasUnpublishedChanges: true };
+  const detail: TemplateDetail = {
+    draft,
+    revisions: [],
+    hasUnpublishedChanges: hasUnpublishedChanges(draft, null),
+  };
   return json(201, detail, etagHeader(etag));
 });
 
 /**
- * A new draft from a template file. Its section and row ids are kept when no template uses any
- * of them (re-importing an exported template keeps its checkpoints' history in Insights);
- * otherwise every section and row gets a new one. Images this installation doesn't have are left
- * out, and the answer says how many.
+ * A new machine template from a template file, with the file's checklist as its first final
+ * inspection (a draft, named after the template: "Final inspection – RigiMill MG") and the file's
+ * picture as the template's. See `importedChecklist` for the ids and the images.
  */
 export const importTemplate = endpoint({ role: 'contributor' }, async (req, _context, user) => {
   const body = await readJsonBody(req, ImportAnyTemplateRequestSchema);
-  // A final inspection's checklist is a draft a contributor writes: no machine template is made.
-  if ('templateId' in body) return importFinalInspection(body, user.email);
   checkMayCreate(body, user);
   if (body.kind === 'assembly') return importAssembly(body, user.email);
   if (body.kind === 'quality') return importQualityCheck(body, user.email);
+  if (body.kind === 'final') return importFinalInspection(body, user.email);
   const { name, modelCode, newModel, file } = body;
-  const { coverImageId, sections } = file.template;
-  checkIds(sections);
-
-  const [used, stored] = await Promise.all([
-    usedChecklistIds(),
-    storedImages(templateImageIds(file.template)),
-  ]);
-  const idsFree = checklistIds(sections).every((id) => !used.has(id));
-  const { template: checklist, dropped } = withAvailableImages(
-    { coverImageId, sections: idsFree ? sections : withNewIds(sections) },
-    stored,
-  );
+  const { checklist, dropped } = await importedChecklist(file.template);
 
   // Last, so a refused import never adds a machine model.
   await prepareModel(modelCode, newModel, user.email);
   const { draft, etag } = await writeNewDraft({
-    kind: 'final',
+    kind: 'machine',
     name,
     modelCode,
     ...(checklist.coverImageId && { coverImageId: checklist.coverImageId }),
+    sections: [],
+    updatedBy: user.email,
+  });
+  const inspection = await writeNewDraft({
+    kind: 'final',
+    parentId: draft.id,
+    name,
+    modelCode,
     sections: checklist.sections,
     updatedBy: user.email,
   });
   const imported: ImportTemplateResponse = {
     draft,
     revisions: [],
-    hasUnpublishedChanges: true,
+    hasUnpublishedChanges: false,
     droppedImages: dropped,
+    finalInspectionId: inspection.draft.id,
   };
   return json(201, imported, etagHeader(etag));
 });
 
 /**
- * A template file's checklist as the draft of a machine template's final inspection, in place of
- * the draft's own. Only the checklist is taken: the name, the model and the picture stay the
- * machine template's. Its ids are kept when no other template uses any of them, so a file
- * exported from this final inspection keeps its checkpoints' history in Insights; otherwise every
- * section and row gets a new one. A final inspection that is there already (published, or a
- * checklist begun) is replaced only when the request says so, and what is published stays in use
- * until the new draft is.
+ * A new final inspection draft from a template file, under the machine template it is imported
+ * on and with the name chosen there: another one beside those the template has. Only the file's
+ * checklist is taken; the model and the picture are the machine template's.
  */
 async function importFinalInspection(body: ImportFinalInspectionRequest, by: string) {
-  const { templateId, replace, file } = body;
-  const { sections } = file.template;
-  checkIds(sections);
-  const current = await loadTemplate(templateId);
-  if (!current) throw templateNotFound();
-  if (current.draft.kind !== 'final') {
-    throw new BadRequestError('A final inspection is imported on a machine template.');
-  }
-  if (!replace && (current.revisions.length > 0 || current.draft.sections.length > 0)) {
-    throw new ConflictError(
-      'This machine template already has a final inspection. Reload the page to see it.',
-    );
-  }
+  const { parentId, name, file } = body;
+  // The file's picture is not taken, so it is not looked for (or counted as left out) either.
+  const { coverImageId: _picture, ...template } = file.template;
+  const [machine, { checklist, dropped }] = await Promise.all([
+    loadMachine(parentId),
+    importedChecklist(template),
+  ]);
+  const { draft, etag } = await writeNewDraft({
+    kind: 'final',
+    parentId: machine.id,
+    name,
+    modelCode: machine.draft.modelCode,
+    sections: checklist.sections,
+    updatedBy: by,
+  });
+  const imported: ImportTemplateResponse = {
+    draft: underHolder(machine.draft, draft),
+    revisions: [],
+    hasUnpublishedChanges: true,
+    droppedImages: dropped,
+  };
+  return json(201, imported, etagHeader(etag));
+}
 
+/**
+ * A template file's checklist and picture as they are stored here. Its section and row ids are
+ * kept when no template uses any of them (re-importing an exported final inspection keeps its
+ * checkpoints' history in Insights); otherwise every section and row gets a new one. Images this
+ * installation doesn't have are left out, and `dropped` says how many.
+ */
+async function importedChecklist(
+  template: Pick<TemplateExport['template'], 'coverImageId' | 'sections'>,
+) {
+  const { coverImageId, sections } = template;
+  checkIds(sections);
   const [used, stored] = await Promise.all([
-    usedChecklistIds(templateId),
-    storedImages(templateImageIds({ sections })),
+    usedChecklistIds(),
+    storedImages(templateImageIds(template)),
   ]);
   const idsFree = checklistIds(sections).every((id) => !used.has(id));
   const { template: checklist, dropped } = withAvailableImages(
-    { sections: idsFree ? sections : withNewIds(sections) },
+    { coverImageId, sections: idsFree ? sections : withNewIds(sections) },
     stored,
   );
-  const draft = TemplateSchema.parse({
-    ...current.draft,
-    sections: checklist.sections,
-    status: 'draft',
-    revision: nextRevision(current.revisions),
-    updatedAt: new Date().toISOString(),
-    updatedBy: by,
-  });
-  // Over the draft that was read: a save in between is a 412, not a checklist lost unseen.
-  await writeJson(CONTAINERS.templates, blobNames.templateDraft(templateId), draft, {
-    ifMatch: current.etag,
-  });
-  const found = await loadDetail(templateId);
-  if (!found) throw templateNotFound();
-  const imported: ImportTemplateResponse = { ...found.detail, droppedImages: dropped };
-  return json(200, imported, etagHeader(found.etag));
+  return { checklist, dropped };
 }
 
 /**
@@ -318,64 +339,87 @@ export const saveTemplate = endpoint({ role: 'contributor' }, async (req, _conte
   if (!current) throw templateNotFound();
   // Checked here as well as by the write, so a stale editor gets the 412, not a model error.
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
-  const { kind, parentId } = current.draft;
-  // A machine template's name, model and picture are in effect as they are saved, without a
-  // publish: an admin's to change. Its checklist is a draft like any other.
-  if (
-    kind === 'final' &&
-    !hasRole(user.roles, 'admin') &&
-    (input.name !== current.draft.name ||
-      input.modelCode !== current.draft.modelCode ||
-      input.coverImageId !== current.draft.coverImageId)
-  ) {
-    throw new ForbiddenError(
-      'Only an admin can change a machine template’s name, model or picture.',
-    );
-  }
-  // An unchanged model is not re-checked: a model removed from the settings later must not make
-  // its template unsaveable. A quality check keeps its machine's model.
-  if (kind === 'final' && input.modelCode !== current.draft.modelCode) {
-    await checkModel(input.modelCode, id);
-  }
-
-  const { quality, ...content } = input;
+  const { kind, modelCode } = current.draft;
   const draft: Template = {
     id,
     kind,
-    ...(kind === 'quality'
-      ? {
-          ...content,
-          ...(parentId && { parentId }),
-          modelCode: current.draft.modelCode,
-          // Its name follows its front page; a front page left out stays as it was.
-          ...withQuality(quality ?? current.draft.quality ?? newQualityFront(EMPTY_FRONT)),
-        }
-      : kind === 'assembly'
-        ? // An assembly instruction keeps the model it was written for.
-          { ...content, modelCode: current.draft.modelCode }
-        : // A machine template has no front page of a quality check.
-          content),
+    ...documentContent(current, input, hasRole(user.roles, 'admin')),
     status: 'draft',
     revision: nextRevision(current.revisions),
     updatedAt: new Date().toISOString(),
     updatedBy: user.email,
   };
+  if (kind === 'machine' && draft.modelCode !== modelCode) {
+    // An unchanged model is not re-checked: a model removed from the settings later must not
+    // make its template unsaveable.
+    await checkModel(draft.modelCode, id);
+  }
   const [etag, published] = await Promise.all([
     writeJson(CONTAINERS.templates, blobNames.templateDraft(id), draft, { ifMatch }),
     loadLatestPublished(current),
   ]);
+  // Answered as it is read: under its machine template.
+  const shown = underHolder(current.holder, draft);
   const saved: SaveTemplateResponse = {
-    draft,
-    hasUnpublishedChanges: hasUnpublishedChanges(draft, published),
+    draft: shown,
+    hasUnpublishedChanges: hasUnpublishedChanges(shown, published),
   };
   return json(200, saved, etagHeader(etag));
 });
 
 /**
+ * What a save stores of the editor's input, by the kind of document.
+ *
+ * A machine template is its name, model and picture, in effect as they are saved, without a
+ * publish: an admin's to change. It has no checklist. A final inspection is its name and
+ * checklist and a quality check its front page and checklist, drafts like any other; both keep
+ * the machine template they are under and are for its model. An assembly instruction keeps the
+ * model it was written for.
+ */
+function documentContent(
+  current: StoredTemplate,
+  input: TemplateDraftInput,
+  admin: boolean,
+): Pick<Template, 'name' | 'modelCode' | 'sections'> & Partial<Template> {
+  const { kind, parentId, modelCode } = current.draft;
+  const { name, sections } = input;
+  switch (kind) {
+    case 'machine': {
+      if (!admin) throw new ForbiddenError('Only an admin can change a machine template.');
+      if (sections.length > 0) {
+        throw new BadRequestError(
+          'A machine template has no checklist of its own: its final inspections have.',
+        );
+      }
+      return {
+        name,
+        modelCode: input.modelCode,
+        ...(input.coverImageId && { coverImageId: input.coverImageId }),
+        sections: [],
+      };
+    }
+    case 'final':
+      return { ...(parentId && { parentId }), name, modelCode, sections };
+    case 'quality':
+      return {
+        ...(parentId && { parentId }),
+        // Its name follows its front page; a front page left out stays as it was.
+        ...withQuality(input.quality ?? current.draft.quality ?? newQualityFront(EMPTY_FRONT)),
+        modelCode,
+        sections,
+      };
+    case 'assembly':
+      return { name, modelCode, sections };
+  }
+}
+
+/**
  * Deletes the draft and every published revision (admins); If-Match is the draft they look at,
- * so nobody's newer save is deleted unseen. A machine template's quality checks go with
- * it, after it (best effort: the machine's template is already gone). Inspections, their
- * deviation rows and all images stay.
+ * so nobody's newer save is deleted unseen. A final inspection, a quality check or an assembly
+ * instruction is deleted on its own. A machine template's final inspections and quality checks
+ * go with it, after it (best effort: the machine template is already gone); the model's assembly
+ * instructions stay, as they are the model's. Inspections, checks and assemblies of machines,
+ * their deviation rows and all images stay: they are copies.
  */
 export const deleteTemplate = endpoint({ role: 'admin' }, async (req, context) => {
   const id = idParam(req);
@@ -385,12 +429,12 @@ export const deleteTemplate = endpoint({ role: 'admin' }, async (req, context) =
   // As for saves: an outdated page sees the conflict, before anything is deleted.
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
   await deleteStoredTemplate(id, ifMatch, context);
-  if (current.draft.kind === 'final') {
-    const checks = await loadQualityChecks(id).catch((error: unknown) => {
-      context.warn(`Deleted template ${id}; listing its quality checks failed`, error);
+  if (current.draft.kind === 'machine') {
+    const documents = await loadDocumentsUnder(id).catch((error: unknown) => {
+      context.warn(`Deleted machine template ${id}; listing its documents failed`, error);
       return [];
     });
-    await Promise.all(checks.map((check) => deleteQualityCheck(check.id, context)));
+    await Promise.all(documents.map((document) => deleteDocumentUnder(document.id, context)));
     await deleteQualityCheckOrder(id).catch((error: unknown) => {
       context.warn(`Deleted template ${id}; deleting its quality check order failed`, error);
     });
@@ -405,7 +449,7 @@ export const deleteTemplate = endpoint({ role: 'admin' }, async (req, context) =
 export const getQualityCheckOrder = endpoint({ role: 'inspector' }, async (req) => {
   const id = idParam(req);
   const template = await loadTemplate(id);
-  if (!template || template.draft.kind !== 'final') throw templateNotFound();
+  if (!template || template.draft.kind !== 'machine') throw templateNotFound();
   const stored = await loadQualityCheckOrder(id);
   const body: QualityCheckOrder = { order: stored?.data.order ?? [] };
   return json(200, body, stored ? etagHeader(stored.etag) : undefined);
@@ -422,7 +466,7 @@ export const saveQualityCheckOrder = endpoint({ role: 'admin' }, async (req) => 
   const condition = orderCondition(req);
   const { order } = await readJsonBody(req, QualityCheckOrderSchema);
   const template = await loadTemplate(id);
-  if (!template || template.draft.kind !== 'final') throw templateNotFound();
+  if (!template || template.draft.kind !== 'machine') throw templateNotFound();
   const checks = new Set((await loadQualityChecks(id)).map((check) => check.id));
   if (order.length !== checks.size || new Set(order).size !== order.length) {
     throw new BadRequestError('The order must have each of the machine’s quality checks once.');
@@ -455,16 +499,14 @@ function orderCondition(req: HttpRequest): { ifMatch: string } | { ifNoneMatch: 
 }
 
 /**
- * What a contributor may make is a document under a machine template: a quality check or an
- * assembly instruction for a model the settings already have. A machine template, and a machine
- * model added along with a document, are in effect at once: an admin's to make.
+ * What a contributor may make is a document: a final inspection or a quality check under a
+ * machine template, or an assembly instruction for a model the settings already have. A machine
+ * template, and a machine model added along with a document, are in effect at once: an admin's
+ * to make.
  */
-function checkMayCreate(
-  body: { kind?: 'final' | 'quality' | 'assembly' | undefined; newModel?: unknown },
-  user: User,
-): void {
+function checkMayCreate(body: { kind?: TemplateKind | undefined; newModel?: unknown }, user: User) {
   if (hasRole(user.roles, 'admin')) return;
-  if (body.kind !== 'quality' && body.kind !== 'assembly') {
+  if (body.kind === undefined || body.kind === 'machine') {
     throw new ForbiddenError('Only an admin can make a machine template.');
   }
   if (body.newModel) throw new ForbiddenError('Only an admin can add a machine model.');
@@ -478,17 +520,16 @@ function withQuality(quality: QualityFront): { name: string; quality: QualityFro
 const EMPTY_FRONT = { name: '' };
 
 /**
- * The machine a quality check belongs to: its machine template. 404 when it doesn't
- * exist, 400 when the id is a quality check's.
+ * The machine template a new final inspection or quality check is made under. 404 when it doesn't
+ * exist, 400 when the id is another kind of document's.
  */
 async function loadMachine(parentId: string) {
   const machine = await loadTemplate(parentId);
-  if (!machine) {
-    throw new NotFoundError('The machine template of this quality check does not exist.');
-  }
-  if (machine.draft.kind !== 'final') {
+  if (!machine) throw new NotFoundError('The machine template does not exist.');
+  if (machine.draft.kind !== 'machine') {
     throw new BadRequestError(
-      'A quality check belongs to a machine template, not to another quality check.',
+      'Final inspections and quality checks are kept under a machine template, not under ' +
+        'another document.',
     );
   }
   return machine;
@@ -528,10 +569,10 @@ async function prepareModel(
 ): Promise<void> {
   if (!newModel) return checkModel(modelCode);
   // A template may already use the code without the settings having it (a model removed since);
-  // in any case, as for the settings' codes. Quality checks have their machine's code.
+  // in any case, as for the settings' codes. The documents under it share its code.
   const other = (await loadAllTemplates()).find(
     (template) =>
-      template.draft.kind === 'final' &&
+      template.draft.kind === 'machine' &&
       template.draft.modelCode.toLowerCase() === modelCode.toLowerCase(),
   );
   if (other) {

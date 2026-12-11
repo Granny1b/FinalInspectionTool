@@ -6,6 +6,7 @@ export const NOUNS: Record<
   TemplateKind,
   { row: string; rows: string; section: string; sections: string }
 > = {
+  machine: { row: 'row', rows: 'rows', section: 'section', sections: 'sections' },
   final: { row: 'row', rows: 'rows', section: 'section', sections: 'sections' },
   quality: { row: 'row', rows: 'rows', section: 'section', sections: 'sections' },
   assembly: { row: 'step', rows: 'steps', section: 'task', sections: 'tasks' },

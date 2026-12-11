@@ -53,8 +53,8 @@ const test = base.extend<{ made: string[]; machine: Machine }>({
     await deleteChangeRequestsOf([check.id]);
     await deleteInspectionsOf([template.id, check.id]);
     await deleteMachinesOf([model]);
-    await deleteQualityChecks(template.id);
-    await deleteTemplate(template.id);
+    await deleteQualityChecks(template);
+    await deleteTemplate(template);
   },
 });
 
@@ -246,7 +246,7 @@ test('an inspector flags a row of a quality check while doing it; an admin opens
   // Open the row: the quality check's editor, at that row.
   await card.getByRole('link', { name: 'Open the row' }).click();
   await expect(page).toHaveURL(
-    new RegExp(`/templates/${machine.template.id}/quality-checks/${machine.check.id}#row-`),
+    new RegExp(`/templates/${machine.template.parentId}/quality-checks/${machine.check.id}#row-`),
   );
   await expect(page.locator('[data-item-text]:focus')).toHaveValue(
     'Warning signs inside the electrical cabinet.',

@@ -27,8 +27,9 @@ const IsoDateTime = z.iso.datetime({ offset: true });
 /**
  * The parts of a draft the editor may change. `id`, `kind`, `parentId`, `revision`, `status`,
  * `updatedAt` and `updatedBy` are owned by the server and never taken from the client. A quality
- * check's editor sends its front page (`quality`); its name follows from it and its model is its
- * machine's, whatever is sent.
+ * check's editor sends its front page (`quality`); its name follows from it. A final inspection's
+ * and a quality check's model is their machine template's, whatever is sent; only a machine
+ * template has a picture, and it has no sections.
  */
 export const TemplateDraftInputSchema = TemplateSchema.pick({
   name: true,
@@ -44,6 +45,22 @@ const TemplateNameSchema = z.string().trim().min(1, 'Name is required').max(200)
 /** A quality check's name ("Pre start up"), required when it is created and to publish it. */
 const QualityNameSchema = z.string().trim().min(1, 'Name is required').max(200);
 
+/** A machine template: the holder of a model's documents (see TEMPLATE_KINDS). */
+export function isMachineTemplate(template: { kind?: TemplateKind | undefined }): boolean {
+  return template.kind === 'machine';
+}
+
+/**
+ * A document stored when a machine template and its final inspection were one: kind `final` (or
+ * none) and no parent. The API splits it into the two before anything reads it.
+ */
+export function isUnsplitTemplate(template: {
+  kind?: TemplateKind | undefined;
+  parentId?: string | undefined;
+}): boolean {
+  return (template.kind ?? 'final') === 'final' && !template.parentId;
+}
+
 /** A machine model created along with its template must have the template's model code. */
 const newModelMatches = {
   check: (request: { modelCode: string; newModel?: MachineModel | undefined }) =>
@@ -52,14 +69,14 @@ const newModelMatches = {
 };
 
 /**
- * POST /api/templates. `newModel` is a machine model launched since: the server adds it to the
- * settings first (409 if its code or name is already there), so a template never waits for an
- * admin to edit the settings.
+ * POST /api/templates: a new machine template, holding nothing yet. `newModel` is a machine model
+ * launched since: the server adds it to the settings first (409 if its code or name is already
+ * there), so a template never waits for an admin to edit the settings.
  */
 export const CreateTemplateRequestSchema = z
   .object({
-    /** A machine template (the default); see CreateQualityCheckRequestSchema. */
-    kind: z.literal('final').optional(),
+    /** A machine template (the default); see the requests for what is kept under one. */
+    kind: z.literal('machine').optional(),
     name: TemplateNameSchema,
     modelCode: ModelCodeSchema,
     newModel: MachineModelSchema.optional(),
@@ -80,6 +97,18 @@ export const CreateQualityCheckRequestSchema = z.object({
 export type CreateQualityCheckRequest = z.infer<typeof CreateQualityCheckRequestSchema>;
 
 /**
+ * POST /api/templates with `kind: 'final'`: a new, empty final inspection under the machine
+ * template `parentId`, which may have several. It gets that template's model; its title is
+ * "Final inspection – {name}".
+ */
+export const CreateFinalInspectionRequestSchema = z.object({
+  kind: z.literal('final'),
+  parentId: IdSchema,
+  name: TemplateNameSchema,
+});
+export type CreateFinalInspectionRequest = z.infer<typeof CreateFinalInspectionRequestSchema>;
+
+/**
  * POST /api/templates with `kind: 'assembly'`: a new, empty assembly instruction for a machine
  * model (one of the settings', or `newModel`, added to them first). A model may have several.
  */
@@ -94,22 +123,24 @@ export const CreateAssemblyRequestSchema = z
 export type CreateAssemblyRequest = z.infer<typeof CreateAssemblyRequestSchema>;
 
 /**
- * Everything POST /api/templates accepts: a machine template, a quality check or an
- * assembly instruction.
+ * Everything POST /api/templates accepts: a machine template, or a final inspection, a quality
+ * check or an assembly instruction.
  */
 export const CreateAnyTemplateRequestSchema = z.union([
   CreateAssemblyRequestSchema,
   CreateQualityCheckRequestSchema,
+  CreateFinalInspectionRequestSchema,
   CreateTemplateRequestSchema,
 ]);
 
 /**
- * POST /api/templates/import: a new draft from a template file (templateTransfer.ts), for the
- * model and under the name the admin chose; `newModel` as for creating a template.
+ * POST /api/templates/import: a new machine template for the model and under the name the admin
+ * chose (`newModel` as for creating one), with a template file's checklist
+ * (templateTransfer.ts) as its first final inspection, named as the file is.
  */
 export const ImportTemplateRequestSchema = z
   .object({
-    kind: z.literal('final').optional(),
+    kind: z.literal('machine').optional(),
     name: TemplateNameSchema,
     modelCode: ModelCodeSchema,
     newModel: MachineModelSchema.optional(),
@@ -119,16 +150,14 @@ export const ImportTemplateRequestSchema = z
 export type ImportTemplateRequest = z.infer<typeof ImportTemplateRequestSchema>;
 
 /**
- * POST /api/templates/import with `templateId`: the file's checklist becomes the draft of that
- * machine template's final inspection (its Final inspection tab's Import JSON). The template
- * keeps its name, model and picture. A final inspection that is already there, published or
- * begun, is only replaced when `replace` says so (409 otherwise): what is published stays in use
- * until the new draft is.
+ * POST /api/templates/import with `kind: 'final'`: a new final inspection draft from a template
+ * file, under the machine template `parentId` (its Final inspections tab's Import JSON), with
+ * the name chosen there. Only the file's checklist is taken.
  */
 export const ImportFinalInspectionRequestSchema = z.object({
   kind: z.literal('final'),
-  templateId: IdSchema,
-  replace: z.boolean().optional(),
+  parentId: IdSchema,
+  name: TemplateNameSchema,
   file: TemplateExportSchema,
 });
 export type ImportFinalInspectionRequest = z.infer<typeof ImportFinalInspectionRequestSchema>;
@@ -187,22 +216,22 @@ export const TemplateRevisionInfoSchema = z.object({
 export type TemplateRevisionInfo = z.infer<typeof TemplateRevisionInfoSchema>;
 
 /**
- * GET /api/templates — one entry per document: machine templates (kind `final`, with their final
- * inspection), quality checks and assembly instructions alike.
+ * GET /api/templates — one entry per document: machine templates, and the final inspections,
+ * quality checks and assembly instructions alike.
  */
 export const TemplateSummarySchema = z.object({
   id: IdSchema,
   kind: TemplateKindSchema.default('final'),
-  /** A quality check's machine template. */
+  /** A final inspection's or a quality check's machine template. */
   parentId: IdSchema.optional(),
   name: z.string(),
   modelCode: ModelCodeSchema,
   /** Latest published revision, or null if the template has never been published. */
   publishedRevision: z.number().int().min(1).nullable(),
   /**
-   * Name and model of that revision: what a machine's copy is made from. For a quality check or
-   * an assembly instruction they differ from `name` and `modelCode` (the draft's) while an admin's
-   * change is unpublished; a machine template's are always its own, as they are saved.
+   * Name and model of that revision: what a machine's copy is made from. They differ from `name`
+   * and `modelCode` (the draft's) while a change is unpublished. A machine template has none: it
+   * is never published.
    */
   publishedName: z.string().nullable(),
   publishedModelCode: ModelCodeSchema.nullable(),
@@ -210,13 +239,13 @@ export const TemplateSummarySchema = z.object({
   draftRevision: z.number().int().min(1),
   hasUnpublishedChanges: z.boolean(),
   itemCount: z.number().int().min(0),
-  /** The draft's cover photo, for the card view. */
+  /** A machine template's picture. */
   coverImageId: IdSchema.optional(),
   /** Quality checks only, from the draft: the front page and the time. */
   quality: QualityFrontSchema.optional(),
   /**
    * From the draft: the titles of its sections (a final inspection's, a quality check's) or tasks
-   * (an assembly instruction's). A machine template with none has no final inspection yet.
+   * (an assembly instruction's). A machine template has none.
    */
   sectionTitles: z.array(z.string()).optional(),
   totalHours: z.number().min(0).optional(),
@@ -267,8 +296,9 @@ export const TemplateDetailSchema = z.object({
 export type TemplateDetail = z.infer<typeof TemplateDetailSchema>;
 
 /**
- * From POST /api/templates/import: the new draft (ETag in the header) and what was left out. 201,
- * or 200 for a final inspection imported into its machine template, which was there before.
+ * 201 from POST /api/templates/import: the new draft (ETag in the header) and what was left out.
+ * For a template file imported as a new machine template, the draft is the machine template's
+ * and `finalInspectionId` its first final inspection.
  */
 export const ImportTemplateResponseSchema = TemplateDetailSchema.extend({
   /**
@@ -276,6 +306,7 @@ export const ImportTemplateResponseSchema = TemplateDetailSchema.extend({
    * images are not stored in this installation.
    */
   droppedImages: z.number().int().min(0),
+  finalInspectionId: IdSchema.optional(),
 });
 export type ImportTemplateResponse = z.infer<typeof ImportTemplateResponseSchema>;
 
@@ -343,9 +374,8 @@ export type PublishIssue = z.infer<typeof PublishIssueSchema>;
  * show a status and would finalise as an empty report. A row needs its text: a checkpoint without
  * one would reach inspections.
  *
- * A quality check and an assembly instruction need their name. A final inspection has none of
- * its own: it is its machine template's, named after it, and the template's name, model and
- * picture are no part of what is published.
+ * Every document needs its name: a final inspection's ("Start-up"), a quality check's on its
+ * front page, an assembly instruction's. A machine template is never published.
  */
 export function validateForPublish(template: {
   name: string;
@@ -361,10 +391,12 @@ export function validateForPublish(template: {
   // A quality check's title follows from the name on its front page.
   if (quality && !template.quality?.name.trim()) {
     issues.push({ target: { kind: 'template' }, message: 'The quality check needs a name.' });
-  } else if (assembly && !template.name.trim()) {
+  } else if (!quality && !template.name.trim()) {
     issues.push({
       target: { kind: 'template' },
-      message: 'The assembly instruction needs a name.',
+      message: assembly
+        ? 'The assembly instruction needs a name.'
+        : 'The final inspection needs a name.',
     });
   }
   if (template.sections.length === 0) {
@@ -451,17 +483,18 @@ export function sameTemplateContent(a: TemplateContent, b: TemplateContent): boo
 /**
  * True when the draft differs from the latest published revision (or nothing is published).
  *
- * A machine template (kind `final`) publishes its final inspection's checklist only: its name,
- * model and picture are the template's own, in effect as they are saved, so a change to one of
- * them is nothing to publish.
+ * A machine template is never published, so it has nothing unpublished. A final inspection and a
+ * quality check publish their name and their checklist: the model is their machine template's,
+ * and so is the picture a final inspection carries (revisions published while a machine template
+ * and its final inspection were one document recorded both), neither of which is a change to
+ * the document.
  */
 export function hasUnpublishedChanges(draft: Template, latestPublished: Template | null): boolean {
+  if (draft.kind === 'machine') return false;
   if (!latestPublished) return true;
-  if (draft.kind === 'quality' || draft.kind === 'assembly') {
-    return !sameTemplateContent(draft, latestPublished);
-  }
-  const { name, modelCode, coverImageId } = draft;
-  return !sameTemplateContent(draft, { ...latestPublished, name, modelCode, coverImageId });
+  if (draft.kind === 'assembly') return !sameTemplateContent(draft, latestPublished);
+  const { modelCode, coverImageId } = draft;
+  return !sameTemplateContent(draft, { ...latestPublished, modelCode, coverImageId });
 }
 
 // ---------------------------------------------------------------------------------------------

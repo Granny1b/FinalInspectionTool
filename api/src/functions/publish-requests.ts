@@ -44,7 +44,12 @@ import {
   loadPublishRequests,
   writePublishRequest,
 } from '../lib/publishRequests';
-import { loadLatestPublished, loadTemplate, templateNotFound } from '../lib/templates';
+import {
+  loadLatestPublished,
+  loadTemplate,
+  machineTemplateNotPublished,
+  templateNotFound,
+} from '../lib/templates';
 
 function requestNotFound(): NotFoundError {
   return new NotFoundError('Nobody has asked for this to be published.');
@@ -63,6 +68,7 @@ export const requestPublish = endpoint({ role: 'contributor' }, async (req, _con
   const current = await loadTemplate(id);
   if (!current) throw templateNotFound();
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
+  if (current.draft.kind === 'machine') throw machineTemplateNotPublished();
   const issues = validateForPublish(current.draft);
   if (issues.length > 0) {
     const problems = issues.length === 1 ? 'one problem' : `${issues.length} problems`;

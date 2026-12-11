@@ -59,8 +59,8 @@ const test = base.extend<{ machine: { model: string; template: Template; check: 
     await use({ model, template, check });
     await deleteInspectionsOf([template.id, check.id]);
     await deleteMachinesOf([model]);
-    await deleteQualityChecks(template.id);
-    await deleteTemplate(template.id);
+    await deleteQualityChecks(template);
+    await deleteTemplate(template);
   },
 });
 

@@ -23,14 +23,17 @@ type Tone = 'done' | 'active' | 'idle';
 
 /**
  * A machine's build at a glance, in the order it is done: assembly, then the quality checks, then
- * the final inspection. Each says how far it has come (green when done) and jumps to its section.
+ * the final inspection (or inspections: a model can have several). Each says how far it has come
+ * (green when done) and jumps to its section.
  */
 export function MachineOverview({ assemblies, checks, showAssembly = true }: Props) {
   const steps = (assemblies ?? []).reduce((sum, assembly) => sum + assembly.steps, 0);
   const signed = (assemblies ?? []).reduce((sum, assembly) => sum + assembly.signed, 0);
   const quality = checks.filter((check) => check.kind === 'quality');
   const qualityDone = quality.filter((check) => check.state === 'finalised').length;
-  const final = checks.find((check) => check.kind === 'final');
+  const finals = checks.filter((check) => check.kind === 'final');
+  const finalsDone = finals.filter((check) => check.state === 'finalised').length;
+  const final = finals[0];
 
   const all: { id: string; label: string; icon: LucideIcon; tone: Tone; text: string }[] = [
     {
@@ -63,15 +66,22 @@ export function MachineOverview({ assemblies, checks, showAssembly = true }: Pro
     },
     {
       id: MACHINE_SECTIONS.final,
-      label: 'Final inspection',
+      label: finals.length > 1 ? 'Final inspections' : 'Final inspection',
       icon: ClipboardCheck,
       ...(!final
         ? { tone: 'idle', text: 'Not added' }
-        : final.state === 'finalised'
-          ? { tone: 'done', text: 'Finalised' }
-          : final.state === 'in_progress'
-            ? { tone: 'active', text: 'In progress' }
-            : { tone: 'idle', text: 'Not started' }),
+        : finals.length > 1
+          ? finalsDone === finals.length
+            ? { tone: 'done', text: `All ${finals.length} finalised` }
+            : {
+                tone: finals.some((check) => check.state !== 'not_started') ? 'active' : 'idle',
+                text: `${finalsDone} of ${finals.length} finalised`,
+              }
+          : final.state === 'finalised'
+            ? { tone: 'done', text: 'Finalised' }
+            : final.state === 'in_progress'
+              ? { tone: 'active', text: 'In progress' }
+              : { tone: 'idle', text: 'Not started' }),
     },
   ];
   const stages = showAssembly ? all : all.filter(({ id }) => id !== MACHINE_SECTIONS.assembly);

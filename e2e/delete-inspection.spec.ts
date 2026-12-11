@@ -29,7 +29,7 @@ const test = base.extend<{
   published: async ({}, use, testInfo) => {
     const template = await createTemplate(`E2E delete inspection – ${testInfo.title}`, true);
     await use(template);
-    await deleteTemplate(template.id);
+    await deleteTemplate(template);
   },
   created: async ({ published }, use) => {
     const ids: string[] = [];

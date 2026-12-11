@@ -13,6 +13,8 @@ describe('recentKindOf', () => {
     expect(recentKindOf('/templates/abc123')).toBe('template');
     expect(recentKindOf('/templates/abc123/quality-checks/def456')).toBe('template');
     expect(recentKindOf('/templates/abc123/overview')).toBe('template');
+    expect(recentKindOf('/templates/abc123/final-inspections/def456')).toBe('template');
+    expect(recentKindOf('/templates/abc123/final-inspections')).toBeNull();
     expect(recentKindOf('/templates/abc123/assembly/def456')).toBe('template');
     expect(recentKindOf('/templates/abc123/assembly')).toBeNull();
   });

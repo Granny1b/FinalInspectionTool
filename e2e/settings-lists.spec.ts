@@ -159,7 +159,7 @@ test('an admin adds a model and list entries, which inspections then offer, and 
       await expect(page.locator('main header [role="status"]')).toHaveText('Saved');
     } finally {
       if (inspectionId) await deleteInspection(inspectionId);
-      await deleteTemplate(template.id);
+      await deleteTemplate(template);
     }
 
     // Removing a saved model asks first, and says what happens to what uses it.

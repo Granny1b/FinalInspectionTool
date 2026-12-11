@@ -47,7 +47,7 @@ const test = base.extend<Fixtures>({
     await deleteSpotChecksOf([machine.machine.id]);
     await deleteInspectionsOf([final.id]);
     await deleteMachines([machine.machine.id]);
-    await deleteTemplate(final.id);
+    await deleteTemplate(final);
   },
 });
 

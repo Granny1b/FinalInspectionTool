@@ -25,7 +25,7 @@ type Props = {
 
 /**
  * What a new machine gets, in the order of its build: its assembly instructions, its quality
- * checks and its final inspection, a checkbox each, all ticked to start with. "Select none" /
+ * checks and its final inspections, a checkbox each, all ticked to start with. "Select none" /
  * "Select all" flips them at once.
  */
 export function CheckPicker({ step, groups, value, onChange }: Props) {

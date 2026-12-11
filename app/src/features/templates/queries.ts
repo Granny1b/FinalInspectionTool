@@ -10,6 +10,7 @@ import {
   TemplateListSchema,
   TemplateSchema,
   type CreateAssemblyRequest,
+  type CreateFinalInspectionRequest,
   type CreateQualityCheckRequest,
   type CreateTemplateRequest,
   type ImportAssemblyRequest,
@@ -64,7 +65,10 @@ function withEtag<T>({ data, etag }: ApiResponse<T>): { data: T; etag: string } 
   return { data, etag };
 }
 
-/** Every template: the machine templates, and the quality checks and instructions under them. */
+/**
+ * Every template: the machine templates, and the final inspections, quality checks and assembly
+ * instructions kept under them.
+ */
 export function useTemplates() {
   return useQuery({
     queryKey: templateKeys.list,
@@ -73,9 +77,25 @@ export function useTemplates() {
   });
 }
 
-/** The machine templates of a list: one per machine model. */
-export function finalTemplates(list: readonly TemplateSummary[]): TemplateSummary[] {
-  return list.filter((template) => template.kind === 'final');
+/** The machine templates of a list: one per machine model, each the holder of its documents. */
+export function machineTemplates(list: readonly TemplateSummary[]): TemplateSummary[] {
+  return list.filter((template) => template.kind === 'machine');
+}
+
+/** The final inspections kept under machine template `parentId`, by name. */
+export function finalInspectionsOf(
+  list: readonly TemplateSummary[],
+  parentId: string,
+): TemplateSummary[] {
+  return list.filter((template) => template.kind === 'final' && template.parentId === parentId);
+}
+
+/**
+ * Of those, the ones an inspector works from: the published ones. A draft never published is the
+ * business of those who write it.
+ */
+export function publishedOnly(list: readonly TemplateSummary[]): TemplateSummary[] {
+  return list.filter((template) => template.publishedRevision !== null);
 }
 
 /** The quality checks kept under machine template `parentId`. */
@@ -106,18 +126,26 @@ export function templateOverviewHref(templateId: string): string {
   return `/templates/${templateId}/overview`;
 }
 
-/** A machine template's Final inspection tab: its final inspection, if it has one yet. */
-export function templateFinalHref(templateId: string): string {
-  return `/templates/${templateId}/final-inspection`;
+/** A machine template's Final inspections tab. */
+export function finalInspectionsHref(parentId: string): string {
+  return `/templates/${parentId}/final-inspections`;
 }
 
 /**
- * A machine template's final inspection itself: its editor for admins, its latest published
- * revision for everyone else. The template's own address, as it was when a template was only
- * that, so older links still open the checklist.
+ * A final inspection under its machine template: its editor for those who write, its latest
+ * published revision for everyone else.
  */
-export function finalInspectionHref(templateId: string): string {
-  return `/templates/${templateId}`;
+export function finalInspectionHref(parentId: string, id: string): string {
+  return `${finalInspectionsHref(parentId)}/${id}`;
+}
+
+/**
+ * The address a document had when a machine template and its final inspection were one, and
+ * where anything is found by its id alone: the page there sends on to where the document is now
+ * (`templateHref`).
+ */
+export function templateLookupHref(id: string): string {
+  return `/templates/${id}`;
 }
 
 /** A machine template's Assembly tab: the model's assembly instructions, where they are written. */
@@ -131,14 +159,14 @@ export function assemblyEditorHref(templateId: string, instructionId: string): s
 }
 
 /**
- * The machine template of a model: the container that holds the model, the name and the picture,
- * and under which its assembly instructions, quality checks and final inspection are kept.
+ * The machine template of a model: the holder with the model, the name and the picture, under
+ * which its assembly instructions, quality checks and final inspections are kept.
  */
 export function machineTemplateOf(
   list: readonly TemplateSummary[],
   modelCode: string,
 ): TemplateSummary | undefined {
-  return list.find((template) => template.kind === 'final' && template.modelCode === modelCode);
+  return list.find((template) => template.kind === 'machine' && template.modelCode === modelCode);
 }
 
 /** The assembly instructions of a model. */
@@ -162,14 +190,43 @@ export function assemblyEditHref(
 }
 
 /**
- * Where a document is opened: a machine template's final inspection, a quality check under its
- * machine template, or an assembly instruction.
+ * Where a template is opened: a machine template's landing page; a final inspection or a quality
+ * check under its machine template; an assembly instruction. A document whose machine template
+ * is unknown is looked up by its id.
  */
 export function templateHref(template: Pick<TemplateSummary, 'id' | 'kind' | 'parentId'>): string {
-  if (template.kind === 'assembly') return assemblyHref(template.id);
-  return template.kind === 'quality' && template.parentId
-    ? qualityCheckHref(template.parentId, template.id)
-    : finalInspectionHref(template.id);
+  switch (template.kind) {
+    case 'assembly':
+      return assemblyHref(template.id);
+    case 'machine':
+      return templateOverviewHref(template.id);
+    case 'quality':
+      return template.parentId
+        ? qualityCheckHref(template.parentId, template.id)
+        : templateLookupHref(template.id);
+    case 'final':
+      return template.parentId
+        ? finalInspectionHref(template.parentId, template.id)
+        : templateLookupHref(template.id);
+  }
+}
+
+/**
+ * The machine template a tab's address is for. Addresses made when a machine template and its
+ * final inspection were one name that final inspection (it kept the id): its machine template is
+ * the one meant. Null for anything else that is not a machine template.
+ */
+export function machineTemplateFor(
+  list: readonly TemplateSummary[],
+  id: string,
+): { template: TemplateSummary; redirected: boolean } | null {
+  const found = list.find((template) => template.id === id);
+  if (found?.kind === 'machine') return { template: found, redirected: false };
+  const parent =
+    found?.kind === 'final' && found.parentId
+      ? list.find((template) => template.id === found.parentId && template.kind === 'machine')
+      : undefined;
+  return parent ? { template: parent, redirected: true } : null;
 }
 
 /** A machine's Quality checks tab. */
@@ -219,12 +276,16 @@ export function useTemplateRevision(id: string, revision: number | null) {
   });
 }
 
-/** A new machine template, or a quality check or an assembly instruction under one. */
+/** A new machine template, or a final inspection, a quality check or an assembly instruction under one. */
 export function useCreateTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (
-      request: CreateTemplateRequest | CreateQualityCheckRequest | CreateAssemblyRequest,
+      request:
+        | CreateTemplateRequest
+        | CreateFinalInspectionRequest
+        | CreateQualityCheckRequest
+        | CreateAssemblyRequest,
     ): Promise<LoadedTemplate> => {
       const { data, etag } = withEtag(
         await apiFetch('/api/templates', {
@@ -243,11 +304,7 @@ export function useCreateTemplate() {
  * The editor opens straight from a create's or an import's answer instead of loading it again.
  * A new machine model went into the settings with it.
  */
-function opened(
-  queryClient: QueryClient,
-  created: LoadedTemplate,
-  request: { newModel?: unknown } | { kind: 'quality' | 'assembly' } | { templateId: string },
-) {
+function opened(queryClient: QueryClient, created: LoadedTemplate, request: object) {
   queryClient.setQueryData(templateKeys.detail(created.detail.draft.id), created);
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: templateKeys.list }),
@@ -261,9 +318,10 @@ function opened(
 const SETTINGS_KEY = ['settings'];
 
 /**
- * A new draft from a template file, or a quality check from a quality check file; or a template
- * file's checklist as the final inspection of a machine template that exists. Resolves to the
- * draft and the number of images left out.
+ * A new draft from a file: a machine template with the file's checklist as its first final
+ * inspection, or a final inspection, a quality check or an assembly instruction under a machine
+ * template that exists. Resolves to the draft, the number of images left out and, for a new
+ * machine template, its first final inspection's id.
  */
 export function useImportTemplate() {
   const queryClient = useQueryClient();
@@ -274,7 +332,11 @@ export function useImportTemplate() {
         | ImportFinalInspectionRequest
         | ImportQualityCheckRequest
         | ImportAssemblyRequest,
-    ): Promise<{ loaded: LoadedTemplate; droppedImages: number }> => {
+    ): Promise<{
+      loaded: LoadedTemplate;
+      droppedImages: number;
+      finalInspectionId: string | undefined;
+    }> => {
       const { data, etag } = withEtag(
         await apiFetch('/api/templates/import', {
           method: 'POST',
@@ -282,8 +344,8 @@ export function useImportTemplate() {
           schema: ImportTemplateResponseSchema,
         }),
       );
-      const { droppedImages, ...detail } = data;
-      return { loaded: { detail, etag }, droppedImages };
+      const { droppedImages, finalInspectionId, ...detail } = data;
+      return { loaded: { detail, etag }, droppedImages, finalInspectionId };
     },
     onSuccess: ({ loaded }, request) => opened(queryClient, loaded, request),
   });

@@ -58,8 +58,8 @@ const test = base.extend<{ machine: { model: string; template: Template; check: 
     const check = await createQualityCheck(template, true);
     await use({ model, template, check });
     await deleteInspectionsOf([template.id, check.id]);
-    await deleteQualityChecks(template.id);
-    await deleteTemplate(template.id);
+    await deleteQualityChecks(template);
+    await deleteTemplate(template);
   },
 });
 
@@ -491,7 +491,7 @@ test('a quality check’s template prints its instructions, pictures included; a
       { imageId: photoId, annotations: [], verdict: 'bad' },
     ],
   });
-  const checkPage = `/templates/${machine.template.id}/quality-checks/${guided.id}`;
+  const checkPage = `/templates/${machine.template.parentId}/quality-checks/${guided.id}`;
 
   // An inspector prints the latest revision from the quality check's page.
   await page.goto(checkPage);

@@ -50,7 +50,7 @@ const test = base.extend<{ published: Template; inspections: Inspections }>({
   published: async ({}, use, testInfo) => {
     const template = await createTemplate(`E2E inspections – ${testInfo.title}`, true);
     await use(template);
-    await deleteTemplate(template.id);
+    await deleteTemplate(template);
   },
   // eslint-disable-next-line no-empty-pattern -- as above
   inspections: async ({}, use) => {
@@ -282,7 +282,7 @@ test.describe('an inspector', () => {
       ).toHaveAttribute('href', `/machines/${inspection.machineRef}`);
     } finally {
       await deleteMachinesOf([model]);
-      await deleteTemplate(own.id);
+      await deleteTemplate(own);
     }
   });
 
@@ -600,7 +600,7 @@ test.describe('an inspector', () => {
       createdAt: expect.stringMatching(ISO_DATE_TIME),
       // A final inspection's, with its checklist's name.
       kind: 'final',
-      // A final inspection is named after its machine template.
+      // The final inspection's own name (here the same as its machine template's).
       checkName: `Final inspection – ${published.name}`,
       // Not followed up yet in the deviation log.
       status: 'open',

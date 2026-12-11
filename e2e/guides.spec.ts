@@ -505,11 +505,11 @@ test('leaving the template editor while the guide editor has changes asks first'
   // Opened from the list, so Back stays in the app.
   await page.goto('/templates');
   await page.getByRole('link', { name: template.name, exact: true }).click();
-  // The machine template's landing page; its Final inspection tab has the final inspection as a
-  // card, which opens its checklist.
+  // The machine template's landing page; its Final inspections tab lists the final inspection,
+  // which opens its checklist.
   await page
     .getByRole('navigation', { name: 'Machine template', exact: true })
-    .getByRole('link', { name: 'Final inspection' })
+    .getByRole('link', { name: 'Final inspections' })
     .click();
   await page.getByRole('link', { name: `Final inspection – ${template.name}` }).click();
   await page.locator(`#row-${row.id}`).hover();
@@ -522,7 +522,9 @@ test('leaving the template editor while the guide editor has changes asks first'
   await page.goBack();
   const leave = page.getByRole('dialog', { name: 'Leave without saving?' });
   await expect(leave).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/templates/${template.id}$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/templates/${template.parentId}/final-inspections/${template.id}$`),
+  );
   await leave.getByRole('button', { name: 'Cancel' }).click();
   await expect(leave).toBeHidden();
   await expect(description).toHaveValue('Rails clean, no chips.');
@@ -536,9 +538,9 @@ test('leaving the template editor while the guide editor has changes asks first'
   await page.goBack();
   await expect(leave).toBeVisible();
 
-  // Leave: back on the machine template's Final inspection tab, without the guide.
+  // Leave: back on the machine template's Final inspections tab, without the guide.
   await leave.getByRole('button', { name: 'Leave' }).click();
-  await expect(page).toHaveURL(new RegExp(`/templates/${template.id}/final-inspection$`));
+  await expect(page).toHaveURL(new RegExp(`/templates/${template.parentId}/final-inspections$`));
   expect(
     (await savedDraft(page.request, template.id)).sections[0]!.items[1]!.guide,
   ).toBeUndefined();

@@ -1,6 +1,6 @@
 /**
  * Machines: the machines being built, "Magellan#1" of the RigiMill MG, each with its own copies of
- * the model's quality checks and its final inspection. A machine is made with the checks ticked
+ * the model's quality checks and final inspections. A machine is made with the checks ticked
  * for it; each check is an inspection (`machineRef` = the machine's id) copied from its template's
  * latest published revision, not started until someone starts it. Its checklist is the machine's
  * own from then on: later template revisions never reach it unless an admin updates it

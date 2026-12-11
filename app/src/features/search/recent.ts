@@ -129,7 +129,9 @@ export function recentKindOf(pathname: string): RecentKind | null {
     [new RegExp(`^/quality-checks/(?!new$)${id}$`), 'quality'],
     [new RegExp(`^/spot-checks/${id}$`), 'spot'],
     [
-      new RegExp(`^/templates/${id}(/overview|/assembly/${id}|/quality-checks/${id})?$`),
+      new RegExp(
+        `^/templates/${id}(/overview|/assembly/${id}|/quality-checks/${id}|/final-inspections/${id})?$`,
+      ),
       'template',
     ],
   ];

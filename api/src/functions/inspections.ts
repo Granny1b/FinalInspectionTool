@@ -95,6 +95,11 @@ export const createInspection = endpoint({ role: 'inspector' }, async (req, _con
   if (kind === 'assembly') {
     throw new BadRequestError('An assembly instruction can’t be used for an inspection.');
   }
+  if (kind === 'machine') {
+    throw new BadRequestError(
+      'An inspection is started from a final inspection or a quality check, not from a machine template.',
+    );
+  }
   const front = createFront(kind, body);
   const revision = await loadLatestPublished(template);
   if (!revision) {

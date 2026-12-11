@@ -23,6 +23,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { context, principal, request } from '../../test/requests';
 import {
   draftTemplate,
+  machineTemplate,
   resetStorage,
   sampleInspection,
   storeTemplate,
@@ -316,31 +317,46 @@ describe('POST /api/inspections', () => {
     expect(inspection.front.photoId).toBeUndefined();
   });
 
-  it('takes the machine template’s name, model and picture as they are saved, unpublished or not', async () => {
+  it('takes its machine template’s model and picture as they are saved, and its own name as it is published', async () => {
     const template = await publishedTemplate();
     const coverImageId = newId();
     // An admin renames the machine template, moves it to another model and changes its picture:
-    // none of it is the final inspection's to publish.
-    await storeTemplate({ ...template, modelCode: 'RMMT', name: 'RigiMill MT', coverImageId });
+    // in effect at once, and none of it the final inspection's to publish.
+    await storeTemplate(
+      machineTemplate({
+        id: template.parentId!,
+        name: 'RigiMill MT',
+        modelCode: 'RMMT',
+        coverImageId,
+      }),
+    );
+    // The final inspection's name is its own: a new one waits to be published.
+    await storeTemplate({ ...template, name: 'Start-up' });
     const list = TemplateListSchema.parse(
       (await listTemplates(request({ principal: inspector }), context())).jsonBody,
     );
-    expect(list).toEqual([
+    expect(list.find((summary) => summary.id === template.id)).toEqual(
       expect.objectContaining({
-        id: template.id,
-        name: 'RigiMill MT',
+        name: 'Start-up',
         modelCode: 'RMMT',
         publishedRevision: 2,
-        publishedName: 'RigiMill MT',
+        publishedName: template.name,
         publishedModelCode: 'RMMT',
-        hasUnpublishedChanges: false,
+        hasUnpublishedChanges: true,
       }),
-    ]);
+    );
     const { inspection } = await created(template);
     expect(inspection.templateRevision).toBe(2);
     expect(inspection.front).toMatchObject({ modelCode: 'RMMT', photoId: coverImageId });
-    // Called after its machine template.
-    expect(inspection.templateSnapshot.name).toBe('Final inspection – RigiMill MT');
+    expect(inspection.templateSnapshot.name).toBe('Final inspection – RigiMill MG');
+  });
+
+  it('is not started from a machine template', async () => {
+    const machine = machineTemplate();
+    await storeTemplate(machine);
+    const response = await create({ templateId: machine.id, front });
+    expect(response.status).toBe(400);
+    expect(errorOf(response).message).toMatch(/not from a machine template/);
   });
 
   it('freezes a revision stored before spare lines were removed without them', async () => {

@@ -2,9 +2,9 @@ import type { PublishIssue } from '@modig/shared';
 import { TEMPLATE_NAME_ID } from './TemplateSettingsCard';
 
 /**
- * Where a document-level problem is fixed: the name (a quality check's or an assembly
- * instruction's; a final inspection has none of its own, it is named after its machine template),
- * or the checklist (a missing section or row). validateForPublish (shared) reports a blank name
+ * Where a document-level problem is fixed: the name (a final inspection's, a quality check's or
+ * an assembly instruction's, each on its own front page), or the checklist (a missing section or
+ * row). validateForPublish (shared) reports a blank name
  * before the checklist, so with a blank name the first one is the name's.
  */
 export function templateIssueField(

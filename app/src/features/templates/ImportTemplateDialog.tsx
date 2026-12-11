@@ -26,9 +26,9 @@ type Props = {
 };
 
 /**
- * Import JSON: the file's checklist becomes a new, unpublished draft for a model without a
- * template (or a new model) under the name chosen here. Opens it in the editor, after saying how
- * many images were left out when there were any.
+ * Import JSON: a new machine template for a model without one (or a new model) under the name
+ * chosen here, with the file's checklist as its first final inspection, an unpublished draft.
+ * Opens the template, after saying how many images were left out when there were any.
  */
 export function ImportTemplateDialog({ file, fileName, models, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -79,7 +79,7 @@ export function ImportTemplateDialog({ file, fileName, models, onClose }: Props)
           <p className="flex items-start gap-2">
             <CircleCheck size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-ok-fg" />
             <span>
-              {`It is a new draft. ${images} from the file ${
+              {`Its final inspection is a new draft. ${images} from the file ${
                 imported.droppedImages === 1 ? 'was' : 'were'
               } left out: ${
                 imported.droppedImages === 1 ? 'it is' : 'they are'
@@ -106,8 +106,9 @@ export function ImportTemplateDialog({ file, fileName, models, onClose }: Props)
         <>
           From “{fileName}”:{' '}
           {template.sections.length === 1 ? '1 section' : `${template.sections.length} sections`},{' '}
-          {rows === 1 ? '1 row' : `${rows} rows`}. It becomes a new draft; images come along only if
-          they are stored in this installation.
+          {rows === 1 ? '1 row' : `${rows} rows`}. It becomes a new machine template with this
+          checklist as its first final inspection, a draft; images come along only if they are
+          stored in this installation.
         </>
       }
       onClose={onClose}

@@ -19,9 +19,11 @@ describe('buildTemplateDocuments', () => {
     parsed = await parseRealWorkbook();
   });
 
-  it('builds published revision 2 and a draft carrying revision 3', () => {
+  it('builds a machine template and, under it, published revision 2 and a draft carrying revision 3', () => {
     const templateId = newId();
-    const { published, draft } = buildTemplateDocuments(parsed, {
+    const machineTemplateId = newId();
+    const { machine, published, draft } = buildTemplateDocuments(parsed, {
+      machineTemplateId,
       templateId,
       sourceFile: REAL_WORKBOOK_FILE,
       now,
@@ -32,7 +34,8 @@ describe('buildTemplateDocuments', () => {
     expect(published).toEqual({
       id: templateId,
       kind: 'final',
-      name: 'Final inspection – RigiMill MG',
+      parentId: machineTemplateId,
+      name: 'RigiMill MG',
       modelCode: 'RMMG',
       revision: 2,
       status: 'published',
@@ -43,12 +46,31 @@ describe('buildTemplateDocuments', () => {
     });
     const { changeNote: _changeNote, ...content } = published;
     expect(draft).toEqual({ ...content, status: 'draft', revision: 3 });
+
+    // The holder: a model and a name, no checklist, never published.
+    expect(TemplateSchema.parse(machine)).toEqual(machine);
+    expect(machine).toEqual({
+      id: machineTemplateId,
+      kind: 'machine',
+      name: 'RigiMill MG',
+      modelCode: 'RMMG',
+      revision: 1,
+      status: 'draft',
+      sections: [],
+      updatedAt: now,
+      updatedBy: 'seed (Final_Inspection_rev_2.xlsm)',
+    });
   });
 
   it('requires the RigiMill MG model', () => {
     const withoutRmmg = { ...parsed, models: parsed.models.filter((m) => m.code !== 'RMMG') };
     expect(() =>
-      buildTemplateDocuments(withoutRmmg, { templateId: newId(), sourceFile: 'x.xlsm', now }),
+      buildTemplateDocuments(withoutRmmg, {
+        machineTemplateId: newId(),
+        templateId: newId(),
+        sourceFile: 'x.xlsm',
+        now,
+      }),
     ).toThrow(/RMMG is missing/);
   });
 

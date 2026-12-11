@@ -60,7 +60,7 @@ export const TemplateSettingsCard = memo(function TemplateSettingsCard({
           <Field
             id={TEMPLATE_NAME_ID}
             label="Template name"
-            hint="What the template is called in lists. Its final inspection is named after it."
+            hint="What the template is called in lists. The documents under it have names of their own."
           >
             {(control) => (
               <input
