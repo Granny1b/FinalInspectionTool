@@ -119,6 +119,21 @@ export const ImportTemplateRequestSchema = z
 export type ImportTemplateRequest = z.infer<typeof ImportTemplateRequestSchema>;
 
 /**
+ * POST /api/templates/import with `templateId`: the file's checklist becomes the draft of that
+ * machine template's final inspection (its Final inspection tab's Import JSON). The template
+ * keeps its name, model and picture. A final inspection that is already there, published or
+ * begun, is only replaced when `replace` says so (409 otherwise): what is published stays in use
+ * until the new draft is.
+ */
+export const ImportFinalInspectionRequestSchema = z.object({
+  kind: z.literal('final'),
+  templateId: IdSchema,
+  replace: z.boolean().optional(),
+  file: TemplateExportSchema,
+});
+export type ImportFinalInspectionRequest = z.infer<typeof ImportFinalInspectionRequestSchema>;
+
+/**
  * POST /api/templates/import with `kind: 'quality'`: a new quality check draft from a quality
  * check file, under the machine whose machine template is `parentId`, with the name the
  * admin chose (the rest of the front page comes from the file).
@@ -150,6 +165,7 @@ export type ImportAssemblyRequest = z.infer<typeof ImportAssemblyRequestSchema>;
 export const ImportAnyTemplateRequestSchema = z.union([
   ImportAssemblyRequestSchema,
   ImportQualityCheckRequestSchema,
+  ImportFinalInspectionRequestSchema,
   ImportTemplateRequestSchema,
 ]);
 
@@ -250,7 +266,10 @@ export const TemplateDetailSchema = z.object({
 });
 export type TemplateDetail = z.infer<typeof TemplateDetailSchema>;
 
-/** 201 from POST /api/templates/import: the new draft (ETag in the header) and what was left out. */
+/**
+ * From POST /api/templates/import: the new draft (ETag in the header) and what was left out. 201,
+ * or 200 for a final inspection imported into its machine template, which was there before.
+ */
 export const ImportTemplateResponseSchema = TemplateDetailSchema.extend({
   /**
    * Image ids of the file (cover, guide images, their marked-up copies) left out because those

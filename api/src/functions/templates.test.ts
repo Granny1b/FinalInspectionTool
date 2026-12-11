@@ -580,6 +580,168 @@ describe('POST /api/templates/import', () => {
     expect(taken.status).toBe(409);
     expect((await loadSettings())?.machineModels).toEqual(MODELS);
   });
+
+  describe('into a machine template (its Final inspection tab)', () => {
+    /** A machine template without a final inspection: nothing published, no checklist begun. */
+    async function emptyMachine(overrides: Partial<Template> = {}) {
+      const machine = draftTemplate({
+        name: 'Mill-Ex',
+        modelCode: 'IM',
+        sections: [],
+        ...overrides,
+      });
+      const etag = await storeTemplate(machine);
+      return { machine, etag };
+    }
+
+    it('makes the file’s checklist the draft, keeping the template’s name, model and picture', async () => {
+      const coverImageId = await storeImage();
+      const { machine } = await emptyMachine({ coverImageId });
+      const { source, file } = exported({ name: 'From elsewhere', coverImageId: newId() });
+
+      // A contributor writes final inspections; no machine template is made here.
+      const response = await importFile(
+        { kind: 'final', templateId: machine.id, file },
+        contributor,
+      );
+      expect(response.status).toBe(200);
+      const imported = ImportTemplateResponseSchema.parse(response.jsonBody);
+      expect(imported).toEqual({
+        draft: {
+          ...machine,
+          sections: source.sections,
+          updatedAt: expect.any(String),
+          updatedBy: 'elin.berg@modig.se',
+        },
+        revisions: [],
+        hasUnpublishedChanges: true,
+        // The file's cover is not taken, so it is not counted as left out either.
+        droppedImages: 0,
+      });
+      expect(await storedDraft(machine.id)).toEqual({
+        data: imported.draft,
+        etag: etagOf(response),
+      });
+      // No second template.
+      const list = (await listTemplates(request({ principal: admin }), context())).jsonBody;
+      expect(list).toHaveLength(1);
+    });
+
+    it('409 when there is a final inspection already, begun or published, unless it is to be replaced', async () => {
+      const begun = draftTemplate({ modelCode: 'IM' });
+      await storeTemplate(begun);
+      // Published once, and its draft emptied since: still a final inspection in use.
+      const published = draftTemplate({ modelCode: 'RMMT' });
+      await storeTemplate(published, [1]);
+      await storeTemplate({ ...published, revision: 2, sections: [] });
+      const { file } = exported();
+
+      for (const template of [begun, published]) {
+        const refused = await importFile({ kind: 'final', templateId: template.id, file });
+        expect(refused.status).toBe(409);
+        expect(errorOf(refused).message).toMatch(/already has a final inspection/);
+      }
+      expect((await storedDraft(begun.id))?.data).toEqual(begun);
+    });
+
+    it('replaces the draft when asked to; what is published stays, and is listed', async () => {
+      const machine = draftTemplate({ modelCode: 'IM', revision: 2 });
+      await storeTemplate(machine, [1]);
+      const { source, file } = exported();
+
+      const response = await importFile({
+        kind: 'final',
+        templateId: machine.id,
+        replace: true,
+        file,
+      });
+      expect(response.status).toBe(200);
+      const imported = ImportTemplateResponseSchema.parse(response.jsonBody);
+      expect(imported.draft).toMatchObject({
+        id: machine.id,
+        name: machine.name,
+        revision: 2,
+        status: 'draft',
+        sections: source.sections,
+      });
+      expect(imported.revisions.map((revision) => revision.revision)).toEqual([1]);
+      expect(imported.hasUnpublishedChanges).toBe(true);
+      const revision = await readJson(
+        CONTAINERS.templates,
+        blobNames.templateRevision(machine.id, 1),
+        TemplateSchema,
+      );
+      expect(revision?.data.sections).toEqual(machine.sections);
+    });
+
+    it('keeps the ids the template has itself, and gives new ones when another template uses any', async () => {
+      // Its own export, reworded: the rows are still the same checkpoints.
+      const machine = draftTemplate({ modelCode: 'IM', revision: 2 });
+      await storeTemplate(machine, [1]);
+      const reworded = machine.sections.map((section) => ({
+        ...section,
+        title: `${section.title} (new)`,
+      }));
+      const own = templateExport({ ...machine, sections: reworded }, undefined, EXPORTED_AT);
+      const kept = ImportTemplateResponseSchema.parse(
+        (await importFile({ kind: 'final', templateId: machine.id, replace: true, file: own }))
+          .jsonBody,
+      );
+      expect(kept.draft.sections).toEqual(reworded);
+
+      // Another template's export: its rows are that template's checkpoints.
+      const other = draftTemplate({ modelCode: 'RMMT' });
+      await storeTemplate(other);
+      const theirs = templateExport(other, undefined, EXPORTED_AT);
+      const { draft } = ImportTemplateResponseSchema.parse(
+        (await importFile({ kind: 'final', templateId: machine.id, replace: true, file: theirs }))
+          .jsonBody,
+      );
+      expect(draft.sections.map((section) => section.title)).toEqual(
+        other.sections.map((section) => section.title),
+      );
+      const ids = checklistIds(draft.sections);
+      expect(ids.filter((id) => checklistIds(other.sections).includes(id))).toEqual([]);
+    });
+
+    it('leaves out the guide images that are not stored here, counting them', async () => {
+      const { machine } = await emptyMachine();
+      const photo = await storeImage();
+      const { source } = exported();
+      const [section, other] = source.sections;
+      const [first, second] = section!.items;
+      const sections = [
+        {
+          ...section!,
+          items: [
+            { ...first!, guide: { images: [guideImage(photo), guideImage(newId())] } },
+            second!,
+          ],
+        },
+        other!,
+      ];
+      const file = templateExport({ ...source, sections }, undefined, EXPORTED_AT);
+      const imported = ImportTemplateResponseSchema.parse(
+        (await importFile({ kind: 'final', templateId: machine.id, file })).jsonBody,
+      );
+      expect(imported.droppedImages).toBe(1);
+      expect(imported.draft.sections[0]!.items[0]!.guide).toEqual({ images: [guideImage(photo)] });
+    });
+
+    it('404 for a template that does not exist, 400 for a quality check, 403 for an inspector', async () => {
+      const { machine } = await emptyMachine();
+      const { file } = exported();
+      expect((await importFile({ kind: 'final', templateId: newId(), file })).status).toBe(404);
+      const check = draftTemplate({ kind: 'quality', parentId: machine.id, modelCode: 'IM' });
+      await storeTemplate(check);
+      const wrong = await importFile({ kind: 'final', templateId: check.id, file });
+      expect(wrong.status).toBe(400);
+      expect(errorOf(wrong).message).toMatch(/on a machine template/);
+      const refused = await importFile({ kind: 'final', templateId: machine.id, file }, inspector);
+      expect(refused.status).toBe(403);
+      expect((await storedDraft(machine.id))?.data).toEqual(machine);
+    });
+  });
 });
 
 describe('DELETE /api/templates/{id}', () => {

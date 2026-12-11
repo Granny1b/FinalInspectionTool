@@ -4884,3 +4884,42 @@ and Tab no longer reach the opened machine.
 - **The test's assertion is as it was**, and it now also steps on from a link in a panel. Tried
   against both Chromium versions, by mouse, Enter and Space, with the processor slowed six
   times.
+
+## Import JSON on the Final inspection tab (2026-12-11)
+
+The Assembly and Quality checks tabs import a file where the document belongs; a final inspection
+could only be imported from the Templates page, as a whole new machine template for a model
+without one. A machine template that exists (Mill-Ex, made first for its assembly instructions)
+had no way to take a final inspection from a file.
+
+- **The same button on the third tab**, for those who write (contributors, as the checklist's
+  draft is theirs to edit). It takes the same template file as the Templates page's import.
+- **Only the checklist is taken.** The name, model and picture are the machine template's, in
+  effect without a publish and an admin's to change; the file's are ignored (and its cover is not
+  counted among the pictures left out).
+- **A machine has one final inspection, so a second import replaces.** The other tabs add a
+  document; here the file takes the draft's place. The dialog says what is there (sections, rows,
+  the published revision that stays in use) and the button is red. The server refuses (409)
+  unless the request says `replace`, so a page that showed "none yet" cannot overwrite a
+  checklist someone began meanwhile; the write is conditional on the draft that was read.
+- **Ids as for a new template, but its own don't count as taken.** A file exported from this
+  final inspection keeps its rows' ids and so their history in Insights; rows another template
+  uses get new ids.
+- **One route.** `POST /api/templates/import` with `templateId`, beside the three it had, and 200
+  rather than 201: nothing new is made.
+
+## A template's tabs are lists (2026-12-11)
+
+The three tabs showed their documents as cards, two beside each other, each with its sections as
+chips. Asked for as a list: a model with a dozen instructions was a long page of boxes, and the
+cards' height followed the number of chips, so nothing lined up.
+
+- **One row per document**, drawn by all three tabs with the same component as before
+  (`DocumentRow` in place of `DocumentCard`): the title with its revision badges, the sections or
+  tasks on one line under it (cut off where the row ends; the document's own page has them all),
+  and the counts and last edit in columns of fixed width, so they line up down the list.
+- **The whole row is still the link**; a chevron stands where the card's "Open" was.
+- **"New instruction" and "New quality check" are the list's last row**, in place of the dashed
+  card. The button above the list stays.
+- **Dragging quality checks is unchanged** but for the direction: the handle is first in the row.
+- **On a phone** the columns wrap under the title, as wide as their text.

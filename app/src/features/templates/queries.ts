@@ -13,6 +13,7 @@ import {
   type CreateQualityCheckRequest,
   type CreateTemplateRequest,
   type ImportAssemblyRequest,
+  type ImportFinalInspectionRequest,
   type ImportQualityCheckRequest,
   type ImportTemplateRequest,
   type PublishIssue,
@@ -245,7 +246,7 @@ export function useCreateTemplate() {
 function opened(
   queryClient: QueryClient,
   created: LoadedTemplate,
-  request: { newModel?: unknown } | { kind: 'quality' | 'assembly' },
+  request: { newModel?: unknown } | { kind: 'quality' | 'assembly' } | { templateId: string },
 ) {
   queryClient.setQueryData(templateKeys.detail(created.detail.draft.id), created);
   return Promise.all([
@@ -260,14 +261,19 @@ function opened(
 const SETTINGS_KEY = ['settings'];
 
 /**
- * A new draft from a template file, or a quality check from a quality check file; resolves to it
- * and the number of images left out.
+ * A new draft from a template file, or a quality check from a quality check file; or a template
+ * file's checklist as the final inspection of a machine template that exists. Resolves to the
+ * draft and the number of images left out.
  */
 export function useImportTemplate() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (
-      request: ImportTemplateRequest | ImportQualityCheckRequest | ImportAssemblyRequest,
+      request:
+        | ImportTemplateRequest
+        | ImportFinalInspectionRequest
+        | ImportQualityCheckRequest
+        | ImportAssemblyRequest,
     ): Promise<{ loaded: LoadedTemplate; droppedImages: number }> => {
       const { data, etag } = withEtag(
         await apiFetch('/api/templates/import', {

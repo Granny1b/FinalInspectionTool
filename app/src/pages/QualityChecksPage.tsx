@@ -9,7 +9,7 @@ import { LoadError, PageLoading } from '../components/PageStates';
 import { useQualityCheckOrder, useSaveQualityCheckOrder } from '../features/machines/queries';
 import { CreateQualityCheckDialog } from '../features/qualityChecks/CreateQualityCheckDialog';
 import { ImportQualityCheckDialog } from '../features/qualityChecks/ImportQualityCheckDialog';
-import { QualityCheckCards } from '../features/qualityChecks/QualityCheckCards';
+import { QualityCheckList } from '../features/qualityChecks/QualityCheckList';
 import { readQualityCheckFile } from '../features/qualityChecks/transfer';
 import type { TemplatesPageState } from '../features/templates/listView';
 import { MachineHeader } from '../features/templates/MachineHeader';
@@ -23,7 +23,7 @@ import { modelName, useSettings } from '../lib/useSettings';
 
 /**
  * /templates/:id/quality-checks — a machine template's Quality checks tab: its quality checks as
- * cards, and for those who write them New quality check and Import JSON. Admins set their order.
+ * a list, and for those who write them New quality check and Import JSON. Admins set their order.
  */
 export function QualityChecksPage() {
   const { id = '' } = useParams();
@@ -138,7 +138,7 @@ export function QualityChecksPage() {
       >
         In-process checks along the build, before the final inspection, in the order they are done.
         Each one is a checklist of its own, published in revisions.
-        {isAdmin && checks.length > 1 && ' Drag a card by its handle to change the order.'}
+        {isAdmin && checks.length > 1 && ' Drag a row by its handle to change the order.'}
       </TabIntro>
 
       {(deleted !== undefined || fileError || saveOrder.isError) && (
@@ -200,7 +200,7 @@ export function QualityChecksPage() {
             action={canWrite ? newButton : undefined}
           />
         ) : (
-          <QualityCheckCards
+          <QualityCheckList
             checks={checks}
             canWrite={canWrite}
             onNew={() => setCreating(true)}

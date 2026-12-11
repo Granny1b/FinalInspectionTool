@@ -3,6 +3,7 @@ import {
   checklistIds,
   CONFLICT_MESSAGE,
   MachineModelSchema,
+  templateExport,
   TemplateDetailSchema,
   TemplateExportSchema,
   TemplateListSchema,
@@ -141,20 +142,20 @@ test.describe('an admin', () => {
     await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
     await expect(page.getByText(/Draft · Rev|Published Rev/)).toHaveCount(0);
 
-    // The Final inspection tab is laid out as the other two: the document as a card.
+    // The Final inspection tab is laid out as the other two: the document as a row of a list.
     await tabs(page).getByRole('link', { name: 'Final inspection' }).click();
     await expect(page).toHaveURL(new RegExp(`/templates/${published.id}/final-inspection$`));
-    const card = page.getByRole('listitem').filter({
+    const listed = page.getByRole('listitem').filter({
       has: page.getByRole('link', { name: finalTitle(published) }),
     });
-    await expect(card).toContainText('Rev 1');
-    await expect(card.getByRole('list', { name: 'Sections' }).getByRole('listitem')).toHaveText(
+    await expect(listed).toContainText('Rev 1');
+    await expect(listed.getByRole('list', { name: 'Sections' }).getByRole('listitem')).toHaveText(
       published.sections.map((section, index) => new RegExp(`${index + 1}.*${section.title}`)),
     );
     await expect(page.locator('[data-item-text]')).toHaveCount(0);
 
-    // The card opens the final inspection itself, with its own Publish and revisions.
-    await card.getByRole('link', { name: finalTitle(published) }).click();
+    // The row opens the final inspection itself, with its own Publish and revisions.
+    await listed.getByRole('link', { name: finalTitle(published) }).click();
     await expect(page).toHaveURL(new RegExp(`/templates/${published.id}$`));
     await expect(
       page.getByRole('heading', { level: 1, name: finalTitle(published) }),
@@ -1032,6 +1033,90 @@ test.describe('an admin', () => {
         if (id) await deleteTemplate(id);
       }
     });
+
+    test('Import JSON on the Final inspection tab makes a file the machine’s final inspection, and asks before replacing one', async ({
+      page,
+      template,
+    }) => {
+      // A machine template without a final inspection, and a file from another template.
+      const machine = await createTemplate(`${template.name} (machine)`, false, { sections: [] });
+      const content = JSON.stringify(
+        templateExport(template, 'Somewhere else', new Date().toISOString()),
+      );
+      const chooseFile = async (chosen: { name: string; buffer: Buffer }) => {
+        const chooser = page.waitForEvent('filechooser');
+        await page.getByRole('button', { name: 'Import JSON' }).click();
+        await (await chooser).setFiles({ ...chosen, mimeType: 'application/json' });
+      };
+      const importing = () =>
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            new URL(response.url()).pathname === '/api/templates/import',
+        );
+      try {
+        await page.goto(`/templates/${machine.id}/final-inspection`);
+        await expect(page.getByText('No final inspection yet')).toBeVisible();
+
+        // A file that is not a template is explained, and nothing is imported.
+        await chooseFile({ name: 'notes.json', buffer: Buffer.from('{"notes":"Bring gloves"}') });
+        await expect(page.getByRole('alert')).toContainText(
+          '“notes.json” can’t be imported. This is not a template file.',
+        );
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        // Nothing to replace: it only says what comes in.
+        await chooseFile({ name: 'checklist.json', buffer: Buffer.from(content) });
+        const dialog = page.getByRole('dialog', { name: 'Import final inspection' });
+        await expect(dialog).toContainText('From “checklist.json”: 2 sections, 6 rows');
+        await expect(dialog).not.toContainText('already has a final inspection');
+        const first = importing();
+        await dialog.getByRole('button', { name: 'Import final inspection' }).click();
+        expect((await first).status()).toBe(200);
+        // It opens in the editor, as the machine template's own final inspection.
+        await page.waitForURL(`**/templates/${machine.id}`);
+        await expect(
+          page.getByRole('heading', { level: 1, name: finalTitle(machine) }),
+        ).toBeVisible();
+        const draft = await savedDraft(page.request, machine.id);
+        expect(draft).toMatchObject({ id: machine.id, name: machine.name, modelCode: 'E2E' });
+        expect(rowTexts(draft)).toEqual(rowTexts(template));
+        // The other template still uses its ids: these rows are new checkpoints.
+        const ids = new Set(checklistIds(template.sections));
+        expect(checklistIds(draft.sections).filter((itemId) => ids.has(itemId))).toEqual([]);
+
+        // Again, now that there is one: it says what is replaced, and Cancel leaves it.
+        await page.goto(`/templates/${machine.id}/final-inspection`);
+        const row = page.getByRole('listitem').filter({
+          has: page.getByRole('link', { name: finalTitle(machine) }),
+        });
+        await expect(row).toContainText('Not published');
+        const shorter = templateExport(
+          { ...template, sections: [template.sections[0]!] },
+          undefined,
+          new Date().toISOString(),
+        );
+        await chooseFile({ name: 'shorter.json', buffer: Buffer.from(JSON.stringify(shorter)) });
+        const replacing = page.getByRole('dialog', { name: 'Replace the final inspection?' });
+        await expect(replacing).toContainText(
+          'already has a final inspection (2 sections, 6 rows in its draft)',
+        );
+        await replacing.getByRole('button', { name: 'Cancel' }).click();
+        await expect(replacing).toBeHidden();
+        expect(rowTexts(await savedDraft(page.request, machine.id))).toEqual(rowTexts(template));
+
+        await chooseFile({ name: 'shorter.json', buffer: Buffer.from(JSON.stringify(shorter)) });
+        const second = importing();
+        await replacing.getByRole('button', { name: 'Replace checklist' }).click();
+        expect((await second).status()).toBe(200);
+        await page.waitForURL(`**/templates/${machine.id}`);
+        expect(rowTexts(await savedDraft(page.request, machine.id))).toEqual([
+          template.sections[0]!.items.map((item) => item.text),
+        ]);
+      } finally {
+        await deleteTemplate(machine.id);
+      }
+    });
   });
 });
 
@@ -1051,8 +1136,10 @@ test.describe('an inspector', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Machine template' })).toBeVisible();
     await expect(page.getByRole('main')).toContainText(published.name);
     await expect(page.locator('main').locator('input, textarea, select')).toHaveCount(0);
-    // The Final inspection tab shows the published one as a card, which opens it.
+    // The Final inspection tab shows the published one as a row, which opens it; nothing to
+    // import there for someone who only reads.
     await tabs(page).getByRole('link', { name: 'Final inspection' }).click();
+    await expect(page.getByRole('button', { name: 'Import JSON' })).toHaveCount(0);
     await page.getByRole('link', { name: finalTitle(published) }).click();
     await expect(
       page.getByRole('heading', { level: 1, name: finalTitle(published) }),

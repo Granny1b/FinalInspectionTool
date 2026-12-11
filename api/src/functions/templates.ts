@@ -10,7 +10,9 @@
  *                                              CreateAssemblyRequest → 201 TemplateDetail + ETag
  *   POST   /api/templates/import  contributor  ImportTemplateRequest | ImportQualityCheckRequest |
  *                                              ImportAssemblyRequest
- *                                              → 201 ImportTemplateResponse + ETag
+ *                                              → 201 ImportTemplateResponse + ETag;
+ *                                              ImportFinalInspectionRequest (into a machine
+ *                                              template that exists) → 200, the same
  *   GET    /api/templates/{id}    contributor  TemplateDetail + ETag
  *   PUT    /api/templates/{id}    contributor  If-Match, TemplateDraftInput
  *                                              → SaveTemplateResponse + ETag
@@ -46,6 +48,7 @@ import {
   withAvailableImages,
   withNewIds,
   type ImportAssemblyRequest,
+  type ImportFinalInspectionRequest,
   type ImportQualityCheckRequest,
   type ImportTemplateResponse,
   type MachineModel,
@@ -147,6 +150,8 @@ export const createTemplate = endpoint({ role: 'contributor' }, async (req, _con
  */
 export const importTemplate = endpoint({ role: 'contributor' }, async (req, _context, user) => {
   const body = await readJsonBody(req, ImportAnyTemplateRequestSchema);
+  // A final inspection's checklist is a draft a contributor writes: no machine template is made.
+  if ('templateId' in body) return importFinalInspection(body, user.email);
   checkMayCreate(body, user);
   if (body.kind === 'assembly') return importAssembly(body, user.email);
   if (body.kind === 'quality') return importQualityCheck(body, user.email);
@@ -182,6 +187,57 @@ export const importTemplate = endpoint({ role: 'contributor' }, async (req, _con
   };
   return json(201, imported, etagHeader(etag));
 });
+
+/**
+ * A template file's checklist as the draft of a machine template's final inspection, in place of
+ * the draft's own. Only the checklist is taken: the name, the model and the picture stay the
+ * machine template's. Its ids are kept when no other template uses any of them, so a file
+ * exported from this final inspection keeps its checkpoints' history in Insights; otherwise every
+ * section and row gets a new one. A final inspection that is there already (published, or a
+ * checklist begun) is replaced only when the request says so, and what is published stays in use
+ * until the new draft is.
+ */
+async function importFinalInspection(body: ImportFinalInspectionRequest, by: string) {
+  const { templateId, replace, file } = body;
+  const { sections } = file.template;
+  checkIds(sections);
+  const current = await loadTemplate(templateId);
+  if (!current) throw templateNotFound();
+  if (current.draft.kind !== 'final') {
+    throw new BadRequestError('A final inspection is imported on a machine template.');
+  }
+  if (!replace && (current.revisions.length > 0 || current.draft.sections.length > 0)) {
+    throw new ConflictError(
+      'This machine template already has a final inspection. Reload the page to see it.',
+    );
+  }
+
+  const [used, stored] = await Promise.all([
+    usedChecklistIds(templateId),
+    storedImages(templateImageIds({ sections })),
+  ]);
+  const idsFree = checklistIds(sections).every((id) => !used.has(id));
+  const { template: checklist, dropped } = withAvailableImages(
+    { sections: idsFree ? sections : withNewIds(sections) },
+    stored,
+  );
+  const draft = TemplateSchema.parse({
+    ...current.draft,
+    sections: checklist.sections,
+    status: 'draft',
+    revision: nextRevision(current.revisions),
+    updatedAt: new Date().toISOString(),
+    updatedBy: by,
+  });
+  // Over the draft that was read: a save in between is a 412, not a checklist lost unseen.
+  await writeJson(CONTAINERS.templates, blobNames.templateDraft(templateId), draft, {
+    ifMatch: current.etag,
+  });
+  const found = await loadDetail(templateId);
+  if (!found) throw templateNotFound();
+  const imported: ImportTemplateResponse = { ...found.detail, droppedImages: dropped };
+  return json(200, imported, etagHeader(found.etag));
+}
 
 /**
  * A new quality check draft from a quality check file, under the machine it is imported on, with
