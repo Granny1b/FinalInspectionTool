@@ -231,7 +231,7 @@ export const createMachine = endpoint({ role: 'inspector' }, async (req, context
   // out, and can be added on the machine's page.
   const bound = await Promise.allSettled(
     instructions.map((revision) =>
-      writeMachineAssembly(newMachineAssembly(machine.id, revision, user.email), {
+      writeMachineAssembly(newMachineAssembly(machine, revision, user.email), {
         ifNoneMatch: '*',
       }),
     ),

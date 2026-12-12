@@ -13,7 +13,8 @@ import {
 type Props = {
   /** The machine template. */
   templateId: string;
-  modelCode: string;
+  /** None for a general card, which has no final inspections. */
+  modelCode: string | undefined;
 };
 
 /**
@@ -30,7 +31,7 @@ export function MachineTemplateTiles({ templateId, modelCode }: Props) {
     entries.length === 0
       ? `No ${many} yet`
       : `${entries.length} ${entries.length === 1 ? one : many} · ${published(entries)} published`;
-  const instructions = assemblyInstructionsOf(list, modelCode);
+  const instructions = assemblyInstructionsOf(list, { id: templateId, modelCode });
   const checks = qualityChecksOf(list, templateId);
   const finals = finalInspectionsOf(list, templateId);
   const tiles: { to: string; icon: LucideIcon; label: string; text: string }[] = [
@@ -46,12 +47,16 @@ export function MachineTemplateTiles({ templateId, modelCode }: Props) {
       label: 'Quality checks',
       text: count(checks, 'quality check', 'quality checks'),
     },
-    {
-      to: finalInspectionsHref(templateId),
-      icon: ClipboardCheck,
-      label: 'Final inspections',
-      text: count(finals, 'final inspection', 'final inspections'),
-    },
+    ...(modelCode === undefined
+      ? []
+      : [
+          {
+            to: finalInspectionsHref(templateId),
+            icon: ClipboardCheck,
+            label: 'Final inspections',
+            text: count(finals, 'final inspection', 'final inspections'),
+          },
+        ]),
   ];
   return (
     <nav aria-label="What this machine template holds">

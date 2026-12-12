@@ -22,6 +22,8 @@ type Props = {
   /** Each template's assembly instructions, by its id. */
   instructions: ReadonlyMap<string, TemplateSummary[]>;
   models: MachineModel[] | undefined;
+  /** General cards: they have no final inspections. */
+  general?: boolean;
 };
 
 /**
@@ -34,6 +36,7 @@ export function TemplateCards({
   qualityChecks,
   instructions,
   models,
+  general = false,
 }: Props) {
   // The name, as in the list; the email stays in the tooltip.
   const personName = usePersonName();
@@ -56,13 +59,15 @@ export function TemplateCards({
               <>
                 <InstructionsBadge count={written.length} />
                 <QualityChecksBadge count={checks.length} />
-                <FinalInspectionsBadge count={finals.length} />
+                {!general && <FinalInspectionsBadge count={finals.length} />}
               </>
             }
             facts={[
               { label: 'Assembly', value: instructionNames(written) },
               { label: 'Quality checks', value: qualityCheckNames(checks) },
-              { label: 'Final inspections', value: finalInspectionNames(finals) },
+              ...(general
+                ? []
+                : [{ label: 'Final inspections', value: finalInspectionNames(finals) }]),
               {
                 label: 'Last edited',
                 value: `${formatDate(edited.updatedAt)} · ${personName(edited.updatedBy)}`,

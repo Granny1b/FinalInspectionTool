@@ -39,13 +39,14 @@ import {
   publishDraft,
   templateKeys,
   useTemplateRevision,
+  documentModelLabel,
   useTemplates,
 } from '../features/templates/queries';
 import { errorMessage, isMissing } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useAccess } from '../lib/useMe';
 import { usePersonName } from '../lib/usePeople';
-import { modelName, useSettings } from '../lib/useSettings';
+import { useSettings } from '../lib/useSettings';
 
 /**
  * /compare and /compare/:id?from=n&to=n|draft (contributors and admins): two versions of a
@@ -79,7 +80,7 @@ export function ComparePage() {
       >
         <option value="">Choose a document…</option>
         {groups.map((group) => (
-          <optgroup key={group.modelCode} label={group.label}>
+          <optgroup key={group.key} label={group.label}>
             {group.documents.map((document) => (
               <option key={document.id} value={document.id}>
                 {document.label}
@@ -208,7 +209,7 @@ function Comparison({ id, picker }: { id: string; picker: React.ReactNode }) {
 
   const { draft } = detail;
   const title = documentTitle(draft);
-  const model = modelName(settings.data?.machineModels, draft.modelCode);
+  const model = documentModelLabel(templates.data ?? [], settings.data?.machineModels, draft);
   const edit = editorHref(templates.data ?? [], draft);
   const request = to === 'draft' ? detail.publishRequest : undefined;
   const issues = validateForPublish(draft);

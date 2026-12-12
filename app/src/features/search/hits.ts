@@ -6,6 +6,7 @@
 import {
   documentName,
   finalInspectionTitle,
+  GENERAL_LABEL,
   isWebLink,
   stepRef,
   type InspectionKind,
@@ -193,7 +194,15 @@ export function buildHits(data: SearchData): Hit[] {
     const published = template.publishedRevision !== null;
     // A machine template is found whether or not anything under it is published: it is a holder.
     if (!published && !data.canWrite && template.kind !== 'machine') continue;
-    const model = modelName(template.modelCode);
+    // A general card's documents are known by the card ("CMM"); the card itself as General.
+    const card =
+      template.modelCode === undefined && template.kind !== 'machine'
+        ? data.templates.find((other) => other.id === template.parentId)
+        : undefined;
+    const model =
+      template.modelCode === undefined
+        ? card?.name.trim() || GENERAL_LABEL
+        : modelName(template.modelCode);
     const revision = published ? `Rev ${template.publishedRevision}` : 'Not published';
     if (template.kind === 'assembly') {
       hits.push({

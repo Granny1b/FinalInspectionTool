@@ -17,7 +17,7 @@ import { MachineIdField } from '../inspections/FrontPageFields';
 import { FRONT_FIELD_IDS } from '../inspections/issues';
 import { useTemplates } from '../templates/queries';
 import { modelName, useSettings } from '../../lib/useSettings';
-import { checkChoices } from './model';
+import { checkChoices, generalChoices } from './model';
 import { useAddCheck, useLinkInspection, useMachines, useUpdateMachine } from './queries';
 
 type EditProps = {
@@ -129,16 +129,18 @@ type AddProps = {
 
 /**
  * Another check: one of the model's published checks the machine doesn't have (not ticked when it
- * was made, or published since), copied as it is published now.
+ * was made, or published since), or a general card's, copied as it is published now.
  */
 export function AddCheckDialog({ machine, checks, kind, onAdded, onClose }: AddProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const templates = useTemplates();
   const add = useAddCheck(machine.id);
   const has = new Set(checks.map((check) => check.templateId));
-  const choices = checkChoices(templates.data ?? [], machine.modelCode).filter(
-    (choice) => !has.has(choice.templateId) && (!kind || choice.kind === kind),
-  );
+  // The model's, then the general cards' (any machine may have those).
+  const choices = [
+    ...checkChoices(templates.data ?? [], machine.modelCode),
+    ...generalChoices(templates.data ?? []).flatMap((card) => card.checks),
+  ].filter((choice) => !has.has(choice.templateId) && (!kind || choice.kind === kind));
   const what =
     kind === 'quality' ? 'quality check' : kind === 'final' ? 'final inspection' : 'check';
   const [picked, setPicked] = useState<string | null>(null);
@@ -195,7 +197,7 @@ export function AddCheckDialog({ machine, checks, kind, onAdded, onClose }: AddP
                     {choice.kind === 'final' ? choice.title : `Quality check – ${choice.title}`}
                   </span>
                   <span className="shrink-0 text-xs text-ink-500 tabular-nums">
-                    Rev {choice.revision}
+                    {choice.card && `${choice.card} · `}Rev {choice.revision}
                   </span>
                 </label>
               ))}

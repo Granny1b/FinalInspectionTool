@@ -21,6 +21,8 @@ import {
   ImportTemplateRequestSchema,
   TemplateDraftInputSchema,
   hasUnpublishedChanges,
+  isGeneral,
+  isInstructionOf,
   newModelConflict,
   sameTemplateContent,
   validateForPublish,
@@ -537,5 +539,36 @@ describe('quality checks', () => {
     // A template file imports as before.
     const old = { name: 'Copy', modelCode: 'IM', file: templateFile };
     expect(ImportAnyTemplateRequestSchema.parse(old)).toEqual(old);
+  });
+});
+
+const ID = 'Card000000000001';
+
+describe('general cards', () => {
+  it('are created with `general` and a name, and no model', () => {
+    expect(CreateAnyTemplateRequestSchema.parse({ general: true, name: 'CMM' })).toEqual({
+      general: true,
+      name: 'CMM',
+    });
+    expect(
+      CreateAnyTemplateRequestSchema.parse({ kind: 'assembly', parentId: ID, name: 'Probe' }),
+    ).toEqual({ kind: 'assembly', parentId: ID, name: 'Probe' });
+    expect(CreateAnyTemplateRequestSchema.safeParse({ general: true, name: ' ' }).success).toBe(
+      false,
+    );
+  });
+
+  it('tell a card’s documents from a model’s', () => {
+    const card = { id: ID, modelCode: undefined };
+    const holder = { id: 'Other000000000001', modelCode: 'RMMG' };
+    const own = { kind: 'assembly' as const, parentId: ID };
+    const model = { kind: 'assembly' as const, modelCode: 'RMMG' };
+    expect(isGeneral(card)).toBe(true);
+    expect(isGeneral(holder)).toBe(false);
+    expect(isInstructionOf(card, own)).toBe(true);
+    expect(isInstructionOf(card, model)).toBe(false);
+    expect(isInstructionOf(holder, model)).toBe(true);
+    expect(isInstructionOf(holder, own)).toBe(false);
+    expect(isInstructionOf(card, { ...own, kind: 'quality' })).toBe(false);
   });
 });

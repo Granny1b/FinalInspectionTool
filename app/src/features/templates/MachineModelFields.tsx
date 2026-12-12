@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { Field, INPUT } from '../../components/Field';
 import {
+  GENERAL,
   modelProblems,
   NEW_MODEL,
   withModelName,
@@ -14,13 +15,22 @@ type Props = {
   onChange: (choice: ModelChoice) => void;
   /** Under the select when a model of the settings is chosen; "one template per model" if left out. */
   existingHint?: string;
+  /** Offers "General": a general card, bound to no model (New template). */
+  allowGeneral?: boolean;
 };
 
 /**
  * The machine model of a new template: a model without a template, or "New machine model…" with
- * its name and code (suggested from the name), added to the settings with the template.
+ * its name and code (suggested from the name), added to the settings with the template; or
+ * "General", a general card bound to no model.
  */
-export function MachineModelFields({ choice, context, onChange, existingHint }: Props) {
+export function MachineModelFields({
+  choice,
+  context,
+  onChange,
+  existingHint,
+  allowGeneral = false,
+}: Props) {
   const isNew = choice.selected === NEW_MODEL;
   // Taken or malformed values show at once; empty fields just keep Create disabled.
   const problems = modelProblems(choice, context, { required: false });
@@ -31,7 +41,9 @@ export function MachineModelFields({ choice, context, onChange, existingHint }: 
         hint={
           isNew
             ? 'A model launched since: it is added to the machine models in Settings.'
-            : (existingHint ?? 'Each machine model has one template.')
+            : choice.selected === GENERAL
+              ? 'Not bound to a machine model: for CMM, pre-assembly and the like.'
+              : (existingHint ?? 'Each machine model has one template.')
         }
       >
         {(control) => (
@@ -46,6 +58,7 @@ export function MachineModelFields({ choice, context, onChange, existingHint }: 
                 {model.name} ({model.code})
               </option>
             ))}
+            {allowGeneral && <option value={GENERAL}>General</option>}
             <option value={NEW_MODEL}>New machine model…</option>
           </select>
         )}

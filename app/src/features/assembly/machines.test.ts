@@ -1,12 +1,13 @@
 import type { MachineModel, TemplateSummary } from '@modig/shared';
 import { describe, expect, it } from 'vitest';
-import { assemblyModelHref } from '../templates/queries';
+import { assemblyGeneralHref, assemblyModelHref } from '../templates/queries';
 import {
+  instructionCard,
   instructionCountText,
+  instructionGroupLink,
   instructionMachine,
   instructionMachines,
   machineInstructionNames,
-  machineName,
   stepCountText,
 } from './machines';
 
@@ -117,14 +118,58 @@ describe('instructionMachines', () => {
   });
 });
 
-describe('machineName', () => {
-  it('is the machine template’s name, else the model’s', () => {
-    expect(machineName(TEMPLATES, MODELS, 'RMMG')).toBe('RigiMill MG');
-    expect(machineName(TEMPLATES, MODELS, 'MILLEX')).toBe('Mill-Ex2');
-    expect(machineName(TEMPLATES, MODELS, 'HHV3')).toBe('HHV 3');
-    expect(
-      machineName([summary({ kind: 'final', name: 'Final inspection' })], MODELS, 'RMMG'),
-    ).toBe('RigiMill MG');
+describe('general cards', () => {
+  // CMM: a general card, no model's; its instructions are under it.
+  const card = summary({ id: 'cardCmm', kind: 'machine', name: 'CMM', modelCode: undefined });
+  const general = (patch: Partial<TemplateSummary>) =>
+    summary({ parentId: 'cardCmm', modelCode: undefined, publishedModelCode: null, ...patch });
+  const list = [
+    ...TEMPLATES,
+    card,
+    summary({ id: 'i1' }),
+    general({ id: 'g1', name: 'Probe calibration', publishedName: 'Probe calibration' }),
+    general({ id: 'g2', name: 'Draft', publishedRevision: null, publishedName: null }),
+    // An instruction whose card is gone is not listed.
+    general({ id: 'g3', parentId: 'cardGone' }),
+  ];
+  const machines = instructionMachines(list, MODELS);
+
+  it('lists a card with published instructions after the machines, as General', () => {
+    expect(machines.map((machine) => machine.name)).toEqual(['RigiMill MG', 'CMM']);
+    const cmm = instructionCard(machines, 'cardCmm');
+    expect(cmm).toMatchObject({
+      key: 'general:cardCmm',
+      modelCode: undefined,
+      modelName: 'General',
+      templateId: 'cardCmm',
+      href: '/assembly/general/cardCmm',
+    });
+    expect(cmm?.instructions.map((instruction) => instruction.id)).toEqual(['g1']);
+    // Its instructions are no model's.
+    expect(instructionMachine(machines, 'RMMG')?.instructions.map(({ id }) => id)).toEqual(['i1']);
+  });
+
+  it('leads back to the card from one of its instructions', () => {
+    expect(instructionGroupLink(list, MODELS, { parentId: 'cardCmm' })).toEqual({
+      to: assemblyGeneralHref('cardCmm'),
+      label: 'CMM',
+    });
+  });
+});
+
+describe('instructionGroupLink', () => {
+  it('names the machine template’s name, else the model’s', () => {
+    const label = (list: TemplateSummary[], modelCode: string) =>
+      instructionGroupLink(list, MODELS, { modelCode }).label;
+    expect(label(TEMPLATES, 'RMMG')).toBe('RigiMill MG');
+    expect(label(TEMPLATES, 'MILLEX')).toBe('Mill-Ex2');
+    expect(label(TEMPLATES, 'HHV3')).toBe('HHV 3');
+    expect(label([summary({ kind: 'final', name: 'Final inspection' })], 'RMMG')).toBe(
+      'RigiMill MG',
+    );
+    expect(instructionGroupLink(TEMPLATES, MODELS, { modelCode: 'RMMG' }).to).toBe(
+      assemblyModelHref('RMMG'),
+    );
   });
 });
 

@@ -29,6 +29,7 @@ import {
   assemblyEditHref,
   assemblyHref,
   templateHref,
+  documentModelLabel,
   useTemplates,
 } from '../features/templates/queries';
 import { errorMessage } from '../lib/api';
@@ -274,8 +275,12 @@ function RequestCard({
               <span className="font-medium text-ink-700">{name}</span>
             )}
             <span>
-              {modelName(settings.data?.machineModels, request.modelCode)} · Rev{' '}
-              {request.templateRevision}
+              {documentModelLabel(
+                templates.data ?? [],
+                settings.data?.machineModels,
+                templates.data?.find((template) => template.id === request.templateId) ?? request,
+              )}{' '}
+              · Rev {request.templateRevision}
             </span>
             {request.machineRef ? (
               <span>

@@ -24,7 +24,7 @@ import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { TemplateFileError } from '../features/templates/transfer';
 import { errorMessage, isConflict } from '../lib/api';
 import { useAccess } from '../lib/useMe';
-import { modelName, useSettings } from '../lib/useSettings';
+import { holderName, useSettings } from '../lib/useSettings';
 
 /**
  * /templates/:id/quality-checks — a machine template's Quality checks tab: its quality checks as
@@ -89,7 +89,7 @@ export function QualityChecksPage() {
     );
   }
   if (machine.kind !== 'machine') return <Navigate to={templateHref(machine)} replace />;
-  const machineName = modelName(settings.data?.machineModels, machine.modelCode);
+  const machineName = holderName(settings.data?.machineModels, machine);
 
   async function pickFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -119,6 +119,7 @@ export function QualityChecksPage() {
       <MachineHeader
         templateId={id}
         modelCode={machine.modelCode}
+        name={machine.name}
         coverImageId={machine.coverImageId}
         tab="quality"
       />

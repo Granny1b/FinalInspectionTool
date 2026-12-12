@@ -249,8 +249,9 @@ export const router = createBrowserRouter([
           return { element: <TemplateRevisionPage /> };
         },
       },
-      // Assembly instructions to read: the machines that have them, one machine's instructions,
-      // one instruction (its latest revision) and a published revision of one. An instruction is
+      // Assembly instructions to read: the machines (and general cards) that have them, one
+      // machine's or card's instructions, one instruction (its latest revision) and a published
+      // revision of one. An instruction is
       // read across the whole window: its steps get the width a desktop has.
       {
         path: 'assembly',
@@ -263,7 +264,14 @@ export const router = createBrowserRouter([
         path: 'assembly/models/:modelCode',
         lazy: async () => {
           const { AssemblyModelPage } = await import('./pages/AssemblyModelPage');
-          return { element: <AssemblyModelPage /> };
+          return { element: <AssemblyModelPage key="model" /> };
+        },
+      },
+      {
+        path: 'assembly/general/:cardId',
+        lazy: async () => {
+          const { AssemblyModelPage } = await import('./pages/AssemblyModelPage');
+          return { element: <AssemblyModelPage key="general" /> };
         },
       },
       {

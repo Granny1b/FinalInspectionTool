@@ -1,4 +1,5 @@
-import type { TemplateExport, TemplateSummary } from '@modig/shared';
+import { GENERAL_LABEL, type TemplateExport, type TemplateSummary } from '@modig/shared';
+import clsx from 'clsx';
 import { FileUp, LayoutTemplate, Plus } from 'lucide-react';
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -18,8 +19,10 @@ import {
 import { defaultTemplateName, type ModelContext } from '../features/templates/modelChoice';
 import {
   assemblyInstructions,
+  generalCards,
   machineTemplates,
   machineTemplateOf,
+  modelTemplates,
   templateOverviewHref,
   useCreateTemplate,
   useTemplates,
@@ -54,12 +57,15 @@ export function TemplatesPage() {
   const deleted = pageState?.deleted;
   const deletedChecks = pageState?.qualityChecks ?? 0;
   const deletedFinals = pageState?.finalInspections ?? 0;
+  const deletedInstructions = pageState?.instructions ?? 0;
 
-  // The machine templates; what is kept under each is listed with it.
+  // The machine templates and general cards; what is kept under each is listed with it.
   const finals = useMemo(
     () => (templates.data ? machineTemplates(templates.data) : undefined),
     [templates.data],
   );
+  const machinesOnly = useMemo(() => modelTemplates(templates.data ?? []), [templates.data]);
+  const cards = useMemo(() => generalCards(templates.data ?? []), [templates.data]);
   const finalInspections = useMemo(
     () => finalInspectionsByMachine(templates.data ?? []),
     [templates.data],
@@ -75,7 +81,9 @@ export function TemplatesPage() {
   const orphans = useMemo(
     () =>
       assemblyInstructions(templates.data ?? []).filter(
-        (instruction) => !machineTemplateOf(templates.data ?? [], instruction.modelCode),
+        (instruction) =>
+          instruction.modelCode !== undefined &&
+          !machineTemplateOf(templates.data ?? [], instruction.modelCode),
       ),
     [templates.data],
   );
@@ -88,6 +96,7 @@ export function TemplatesPage() {
             free: models.filter(
               (model) => !finals.some((template) => template.modelCode === model.code),
             ),
+            // General cards take no model.
             templates: finals,
           }
         : null,
@@ -140,7 +149,7 @@ export function TemplatesPage() {
     <>
       <PageHeader
         title="Templates"
-        description="One machine template per model: its name and picture, and under it its assembly instructions, quality checks and final inspections."
+        description="One machine template per model: its name and picture, and under it its assembly instructions, quality checks and final inspections. General cards hold what is no model’s own."
         actions={
           finals?.length ? (
             <>
@@ -177,6 +186,10 @@ export function TemplatesPage() {
                 (deletedChecks === 1
                   ? ' Its quality check was deleted too.'
                   : ` Its ${deletedChecks} quality checks were deleted too.`)}
+              {deletedInstructions > 0 &&
+                (deletedInstructions === 1
+                  ? ' Its assembly instruction was deleted too.'
+                  : ` Its ${deletedInstructions} assembly instructions were deleted too.`)}
             </Callout>
           )}
           {fileError && (
@@ -206,22 +219,44 @@ export function TemplatesPage() {
           }
           action={adminActions || undefined}
         />
-      ) : view === 'cards' ? (
-        <TemplateCards
-          templates={finals}
-          finalInspections={finalInspections}
-          qualityChecks={qualityChecks}
-          instructions={instructions}
-          models={models}
-        />
       ) : (
-        <TemplateList
-          templates={finals}
-          finalInspections={finalInspections}
-          qualityChecks={qualityChecks}
-          instructions={instructions}
-          models={models}
-        />
+        [
+          { key: 'machines', title: null, list: machinesOnly, general: false },
+          { key: 'general', title: GENERAL_LABEL, list: cards, general: true },
+        ]
+          .filter(({ list }) => list.length > 0)
+          .map(({ key, title, list, general }) => (
+            <section
+              key={key}
+              aria-labelledby={title ? `templates-${key}` : undefined}
+              className={clsx(title && machinesOnly.length > 0 && 'mt-10')}
+            >
+              {title && (
+                <h2 id={`templates-${key}`} className="mb-3 text-base font-semibold text-ink-900">
+                  {title}
+                </h2>
+              )}
+              {view === 'cards' ? (
+                <TemplateCards
+                  templates={list}
+                  finalInspections={finalInspections}
+                  qualityChecks={qualityChecks}
+                  instructions={instructions}
+                  models={models}
+                  general={general}
+                />
+              ) : (
+                <TemplateList
+                  templates={list}
+                  finalInspections={finalInspections}
+                  qualityChecks={qualityChecks}
+                  instructions={instructions}
+                  models={models}
+                  general={general}
+                />
+              )}
+            </section>
+          ))
       )}
       {isAdmin && modelContext && <ModelsToSetUp instructions={orphans} models={modelContext} />}
       {creating && modelContext && (
@@ -253,7 +288,11 @@ function ModelsToSetUp({
 }) {
   const navigate = useNavigate();
   const create = useCreateTemplate();
-  const codes = [...new Set(instructions.map((instruction) => instruction.modelCode))];
+  const codes = [
+    ...new Set(
+      instructions.flatMap(({ modelCode }) => (modelCode === undefined ? [] : [modelCode])),
+    ),
+  ];
   if (codes.length === 0) return null;
   return (
     <section aria-labelledby="models-to-set-up" className="mt-10">

@@ -8,6 +8,8 @@ export type PickerItem = { templateId: string; title: string; revision: number }
 
 /** What a new machine can get of one kind, in the order of the build. */
 export type PickerGroup = {
+  /** Its key among the groups, when the label may not be unique (a general card's name). */
+  key?: string;
   label: string;
   icon: LucideIcon;
   items: PickerItem[];
@@ -25,8 +27,8 @@ type Props = {
 
 /**
  * What a new machine gets, in the order of its build: its assembly instructions, its quality
- * checks and its final inspections, a checkbox each, all ticked to start with. "Select none" /
- * "Select all" flips them at once.
+ * checks and its final inspections, a checkbox each, all ticked to start with; then the general
+ * cards' ("CMM"), which are not. "Select none" / "Select all" flips them at once.
  */
 export function CheckPicker({ step, groups, value, onChange }: Props) {
   const titleId = useId();
@@ -67,8 +69,8 @@ export function CheckPicker({ step, groups, value, onChange }: Props) {
         )}
       </div>
       <div className="divide-y divide-ink-200">
-        {groups.map(({ label, icon: Icon, items, empty }) => (
-          <fieldset key={label} className="min-w-0">
+        {groups.map(({ key, label, icon: Icon, items, empty }) => (
+          <fieldset key={key ?? label} className="min-w-0">
             <legend className="float-left flex w-full items-center gap-2 px-5 pt-3 pb-1 text-xs font-medium tracking-wide text-ink-500 uppercase">
               <Icon size={14} strokeWidth={1.75} aria-hidden="true" className="text-ink-400" />
               {label}

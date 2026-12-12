@@ -5237,3 +5237,44 @@ sign-offs), the API (the action route, reopen after a machine's edit, full-lengt
 (the converter's warnings) and the app (the delete message, the log's pages and its follow-up,
 Compare's lists). End to end: a contributor on the sign-in page, a check reopened after Start, and
 a check's page after its checklist was edited.
+
+## General cards: templates bound to no machine model (2026-12-12)
+
+The user: "Currently, creating a template always binds it to a machine. I figured that we have
+instructions for example "Pre-assembly" and "CMM" etc that isnt bound to a machine model." And:
+"when i create a template, i want to be enable to choose "general" from the machine list instead.
+This does not make it machine bound but i can have a separate card for CMM, a card for Pre
+assembly etc". Asked, they confirmed that a general card has Assembly and Quality checks but no
+final inspections, and that its documents "can be added to machines if we want to".
+
+- **A machine template without a model.** A general card is stored as kind `machine` with no
+  `modelCode` (`isGeneral`): the same holder, with a name and a picture, so its pages, tabs,
+  delete and the quality check order work as they do. `modelCode` became optional on a template;
+  every other document still has one. A card never gets a model, and a machine template never
+  loses its own (a save is 400).
+- **Its documents are its own.** Its quality checks are under it by `parentId`, as any machine
+  template's. Its assembly instructions are too (`parentId`), where a model's are found by
+  `modelCode`: an instruction is a model's or a card's, never both. Neither has a `modelCode`.
+  Deleting a card deletes both kinds with it; a model's instructions still stay when its machine
+  template is deleted, as they are the model's.
+- **Not a model.** A card adds nothing to the machine models in Settings and takes no code, so it
+  is never offered as a model to make a machine of, in Insights or in the one-template-per-model
+  check. There may be any number of cards, even two of one name.
+- **Any machine, never by default.** The API lets a machine of any model have a card's published
+  instruction or quality check, where a model's must be the machine's (the checks in
+  `assemblyRevision` and `checkTemplate` skip a document without a model). The machine's copy
+  takes the machine's model, so a check's front page, its deviations (kept by model) and Insights
+  are the machine's as before. New machine lists the cards' documents under each card's name,
+  unticked; the machine page's Add lists have them after the model's.
+- **Done on a machine only.** A general quality check is not started on its own
+  (`POST /api/inspections` is 400): it has no model for its front page and its deviation rows. No
+  page starts one on its own any more; the refusal is for a request made by hand.
+- **The order of a machine's checks** used to be its model's order (the first check's parent's).
+  With checks from a card too, the orders of every parent follow one another, as the first check
+  of each comes.
+- **Named by the card.** Where a model's name stands (the Assembly page, breadcrumbs, printouts,
+  Compare's groups, search, publish and change requests), a card's document shows the card's
+  name; a card itself shows "General".
+
+Not done: turning an existing machine template into a general card or back, and moving an
+instruction from a model to a card. Neither was asked for; a new card and Import JSON do it.

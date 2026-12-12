@@ -17,12 +17,12 @@ import {
   withdrawPublishRequest,
 } from '../features/publishRequests/queries';
 import { Badge } from '../features/templates/Badge';
-import { templateKeys, useTemplates } from '../features/templates/queries';
+import { documentModelLabel, templateKeys, useTemplates } from '../features/templates/queries';
 import { errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useAccess, useCurrentUser } from '../lib/useMe';
 import { usePersonName } from '../lib/usePeople';
-import { modelName, useSettings } from '../lib/useSettings';
+import { useSettings } from '../lib/useSettings';
 
 /**
  * /publish-requests (contributors and admins): the drafts a contributor asked to have published.
@@ -187,7 +187,7 @@ function RequestCard({
             {pending ? <Badge tone="brand">Waiting</Badge> : <Badge tone="nok">Sent back</Badge>}
             <span>
               {KIND_LABELS[request.kind]} ·{' '}
-              {modelName(settings.data?.machineModels, request.modelCode)}
+              {documentModelLabel(templates.data ?? [], settings.data?.machineModels, request)}
             </span>
             <span>
               ·{' '}

@@ -76,8 +76,8 @@ export const listMachineAssemblies = endpoint({ role: 'inspector' }, async (req)
 
 /**
  * Binds an assembly instruction to the machine: a copy of its latest published revision, the
- * machine's own from now on. The instruction must be of the machine's model and published, and a
- * machine has an instruction once.
+ * machine's own from now on. The instruction must be of the machine's model (or a general card's)
+ * and published, and a machine has an instruction once.
  */
 export const addMachineAssembly = endpoint({ role: 'inspector' }, async (req, _context, user) => {
   const machineId = idParam(req);
@@ -89,7 +89,7 @@ export const addMachineAssembly = endpoint({ role: 'inspector' }, async (req, _c
     (assembly) => assembly.templateId === templateId,
   );
   if (existing) throw new ConflictError(`This machine already has “${existing.name}”.`);
-  const assembly = newMachineAssembly(machineId, revision, user.email);
+  const assembly = newMachineAssembly(machine.data, revision, user.email);
   await writeMachineAssembly(assembly, { ifNoneMatch: '*' });
   const detail: MachineAssemblyDetail = {
     assembly,

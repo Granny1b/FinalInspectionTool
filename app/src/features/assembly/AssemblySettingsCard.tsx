@@ -1,5 +1,6 @@
 import {
   formatMinutes,
+  GENERAL_LABEL,
   stepDepartments,
   totalMinutes,
   type Section,
@@ -14,7 +15,8 @@ type Props = {
   name: string;
   /** The machine model it was written for, which it keeps. */
   modelName: string;
-  modelCode: string;
+  /** None for a general card's instruction (`modelName` is then the card's). */
+  modelCode: string | undefined;
   /** The revision the draft will be published as. */
   revision: number;
   sections: Section[];
@@ -54,9 +56,11 @@ export const AssemblySettingsCard = memo(function AssemblySettingsCard({
         )}
       </Field>
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
-        <Fact label="Machine model">
+        <Fact label={modelCode === undefined ? GENERAL_LABEL : 'Machine model'}>
           {modelName}
-          {modelName !== modelCode && <span className="ml-1.5 text-ink-500">{modelCode}</span>}
+          {modelCode !== undefined && modelName !== modelCode && (
+            <span className="ml-1.5 text-ink-500">{modelCode}</span>
+          )}
         </Fact>
         <Fact label="Revision">Draft – Rev {revision}</Fact>
         <Fact label="Size">

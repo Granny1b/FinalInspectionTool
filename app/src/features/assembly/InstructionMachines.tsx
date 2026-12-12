@@ -11,7 +11,6 @@ import {
   MachineRow,
   MachineTable,
 } from '../templates/MachineTable';
-import { assemblyModelHref } from '../templates/queries';
 import {
   instructionCountText,
   machineInstructionNames,
@@ -46,8 +45,8 @@ export function InstructionMachineList({ machines }: Props) {
     >
       {machines.map((machine) => (
         <MachineRow
-          key={machine.modelCode}
-          href={assemblyModelHref(machine.modelCode)}
+          key={machine.key}
+          href={machine.href}
           name={machine.name}
           model={machine.modelName}
         >
@@ -79,8 +78,8 @@ export function InstructionMachineCards({ machines }: Props) {
     <MachineCards>
       {machines.map((machine) => (
         <MachineCard
-          key={machine.modelCode}
-          href={assemblyModelHref(machine.modelCode)}
+          key={machine.key}
+          href={machine.href}
           name={machine.name}
           model={machine.modelName}
           coverImageId={machine.coverImageId}

@@ -1,3 +1,4 @@
+import { GENERAL_LABEL } from '@modig/shared';
 import { BackLink } from '../../components/BackLink';
 import { TabCount, TabLink, TabLinks } from '../../components/TabLinks';
 import { modelName, useSettings } from '../../lib/useSettings';
@@ -16,7 +17,10 @@ import {
 type Props = {
   /** The machine template. */
   templateId: string;
-  modelCode: string;
+  /** None for a general card. */
+  modelCode: string | undefined;
+  /** Its own name: a general card's heading (a machine template's is its model's). */
+  name: string;
   coverImageId: string | undefined;
   /** The tab shown under the header. */
   tab: 'overview' | 'assembly' | 'quality' | 'final';
@@ -27,16 +31,21 @@ type Props = {
  * its tabs: Overview (the model, name and picture everything under it shares), then what is kept
  * under it in the order of a build: Assembly (n), Quality checks (n) and Final inspections (n).
  * The tabs are links to their own addresses, so Back and a shared link land on the same tab.
+ *
+ * A general card ("CMM") is headed by its own name, and has no Final inspections tab.
  */
-export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Props) {
+export function MachineHeader({ templateId, modelCode, name: ownName, coverImageId, tab }: Props) {
   const templates = useTemplates();
   const settings = useSettings();
+  const general = modelCode === undefined;
   const checks = templates.data ? qualityChecksOf(templates.data, templateId).length : null;
   const instructions = templates.data
-    ? assemblyInstructionsOf(templates.data, modelCode).length
+    ? assemblyInstructionsOf(templates.data, { id: templateId, modelCode }).length
     : null;
   const finals = templates.data ? finalInspectionsOf(templates.data, templateId).length : null;
-  const name = modelName(settings.data?.machineModels, modelCode);
+  const name = general
+    ? ownName.trim() || 'Untitled'
+    : modelName(settings.data?.machineModels, modelCode);
   return (
     <div>
       <BackLink to="/templates" label="Templates" />
@@ -47,8 +56,9 @@ export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Prop
             {name}
           </h1>
           <p className="mt-0.5 text-sm text-ink-500">
-            {name === modelCode ? '' : `${modelCode} · `}Machine template: assembly, quality checks
-            and final inspections
+            {general
+              ? `${GENERAL_LABEL} · assembly and quality checks`
+              : `${name === modelCode ? '' : `${modelCode} · `}Machine template: assembly, quality checks and final inspections`}
           </p>
         </div>
       </div>
@@ -64,10 +74,12 @@ export function MachineHeader({ templateId, modelCode, coverImageId, tab }: Prop
           Quality checks
           <TabCount count={checks} />
         </TabLink>
-        <TabLink to={finalInspectionsHref(templateId)} current={tab === 'final'}>
-          Final inspections
-          <TabCount count={finals} />
-        </TabLink>
+        {!general && (
+          <TabLink to={finalInspectionsHref(templateId)} current={tab === 'final'}>
+            Final inspections
+            <TabCount count={finals} />
+          </TabLink>
+        )}
       </TabLinks>
     </div>
   );

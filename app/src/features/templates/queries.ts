@@ -9,14 +9,21 @@ import {
   TemplateDetailSchema,
   TemplateListSchema,
   TemplateSchema,
+  GENERAL_LABEL,
+  isGeneral,
+  isInstructionOf,
   type CreateAssemblyRequest,
   type CreateFinalInspectionRequest,
+  type CreateGeneralAssemblyRequest,
+  type CreateGeneralTemplateRequest,
   type CreateQualityCheckRequest,
   type CreateTemplateRequest,
   type ImportAssemblyRequest,
+  type ImportGeneralAssemblyRequest,
   type ImportFinalInspectionRequest,
   type ImportQualityCheckRequest,
   type ImportTemplateRequest,
+  type MachineModel,
   type PublishIssue,
   type TemplateDetail,
   type TemplateDraftInput,
@@ -31,6 +38,7 @@ import {
 } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch, ApiRequestError, type ApiResponse } from '../../lib/api';
+import { modelName } from '../../lib/useSettings';
 
 export const templateKeys = {
   list: ['templates', 'list'] as const,
@@ -77,9 +85,22 @@ export function useTemplates() {
   });
 }
 
-/** The machine templates of a list: one per machine model, each the holder of its documents. */
+/**
+ * The machine templates of a list: one per machine model, each the holder of its documents, and
+ * the general cards ("CMM", "Pre-assembly"), each the holder of its own.
+ */
 export function machineTemplates(list: readonly TemplateSummary[]): TemplateSummary[] {
   return list.filter((template) => template.kind === 'machine');
+}
+
+/** The machine templates of machine models, without the general cards. */
+export function modelTemplates(list: readonly TemplateSummary[]): TemplateSummary[] {
+  return machineTemplates(list).filter((template) => !isGeneral(template));
+}
+
+/** The general cards of a list. */
+export function generalCards(list: readonly TemplateSummary[]): TemplateSummary[] {
+  return machineTemplates(list).filter(isGeneral);
 }
 
 /** The final inspections kept under machine template `parentId`, by name. */
@@ -119,6 +140,11 @@ export function assemblyHref(id: string): string {
 /** A machine's assembly instructions to read: where the Instructions page's machines lead. */
 export function assemblyModelHref(modelCode: string): string {
   return `/assembly/models/${encodeURIComponent(modelCode)}`;
+}
+
+/** A general card's assembly instructions to read. */
+export function assemblyGeneralHref(cardId: string): string {
+  return `/assembly/general/${cardId}`;
 }
 
 /** A machine template's landing page: its model, name and picture, and what it holds. */
@@ -169,23 +195,40 @@ export function machineTemplateOf(
   return list.find((template) => template.kind === 'machine' && template.modelCode === modelCode);
 }
 
-/** The assembly instructions of a model. */
+/**
+ * The assembly instructions kept under a machine template (its model's) or a general card (its
+ * own).
+ */
 export function assemblyInstructionsOf(
   list: readonly TemplateSummary[],
-  modelCode: string,
+  holder: Pick<TemplateSummary, 'id' | 'modelCode'>,
 ): TemplateSummary[] {
-  return assemblyInstructions(list).filter((template) => template.modelCode === modelCode);
+  return list.filter((template) => isInstructionOf(holder, template));
 }
 
 /**
- * Where an assembly instruction is edited: under its model's machine template, or null when the
- * model has none yet (it is set up on the Templates page first).
+ * The machine template or general card an assembly instruction is kept under: its model's, or
+ * its card. None when its model has no machine template yet.
+ */
+export function instructionHolder(
+  list: readonly TemplateSummary[],
+  instruction: Pick<TemplateSummary, 'modelCode' | 'parentId'>,
+): TemplateSummary | undefined {
+  if (instruction.modelCode !== undefined) return machineTemplateOf(list, instruction.modelCode);
+  return list.find(
+    (template) => template.kind === 'machine' && template.id === instruction.parentId,
+  );
+}
+
+/**
+ * Where an assembly instruction is edited: under its model's machine template (or its general
+ * card), or null when the model has none yet (it is set up on the Templates page first).
  */
 export function assemblyEditHref(
   list: readonly TemplateSummary[],
-  instruction: Pick<TemplateSummary, 'id' | 'modelCode'>,
+  instruction: Pick<TemplateSummary, 'id' | 'modelCode' | 'parentId'>,
 ): string | null {
-  const parent = machineTemplateOf(list, instruction.modelCode);
+  const parent = instructionHolder(list, instruction);
   return parent ? assemblyEditorHref(parent.id, instruction.id) : null;
 }
 
@@ -287,9 +330,11 @@ export function useCreateTemplate() {
     mutationFn: async (
       request:
         | CreateTemplateRequest
+        | CreateGeneralTemplateRequest
         | CreateFinalInspectionRequest
         | CreateQualityCheckRequest
-        | CreateAssemblyRequest,
+        | CreateAssemblyRequest
+        | CreateGeneralAssemblyRequest,
     ): Promise<LoadedTemplate> => {
       const { data, etag } = withEtag(
         await apiFetch('/api/templates', {
@@ -335,7 +380,8 @@ export function useImportTemplate() {
         | ImportTemplateRequest
         | ImportFinalInspectionRequest
         | ImportQualityCheckRequest
-        | ImportAssemblyRequest,
+        | ImportAssemblyRequest
+        | ImportGeneralAssemblyRequest,
     ): Promise<{
       loaded: LoadedTemplate;
       droppedImages: number;
@@ -413,4 +459,20 @@ export function publishIssuesOf(error: unknown): PublishIssue[] | null {
   if (!(error instanceof ApiRequestError) || error.status !== 400) return null;
   const parsed = PublishIssuesSchema.safeParse(error.details);
   return parsed.success && parsed.data.length > 0 ? parsed.data : null;
+}
+
+/**
+ * What a document's machine is called on its pages and printouts: its model's name; for a general
+ * card's document, the card's name ("CMM").
+ */
+export function documentModelLabel(
+  list: readonly TemplateSummary[],
+  models: readonly MachineModel[] | undefined,
+  document: { modelCode?: string | undefined; parentId?: string | undefined },
+): string {
+  if (document.modelCode !== undefined) return modelName(models, document.modelCode);
+  const card = document.parentId
+    ? list.find((template) => template.id === document.parentId)
+    : undefined;
+  return card?.name.trim() || GENERAL_LABEL;
 }

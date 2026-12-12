@@ -53,6 +53,35 @@ export function isMachineTemplate(template: { kind?: TemplateKind | undefined })
 }
 
 /**
+ * A general card ("CMM", "Pre-assembly"), or one of its quality checks or assembly instructions:
+ * no machine model's (see TEMPLATE_KINDS). Every other document has a model.
+ */
+export function isGeneral(template: { modelCode?: string | undefined }): boolean {
+  return template.modelCode === undefined;
+}
+
+/** What a general card is shown as where a machine template shows its model. */
+export const GENERAL_LABEL = 'General';
+
+/**
+ * Whether `entry` is one of the assembly instructions kept under `holder`: a machine template's
+ * are its model's, a general card's are its own.
+ */
+export function isInstructionOf(
+  holder: { id: string; modelCode?: string | undefined },
+  entry: {
+    kind?: TemplateKind | undefined;
+    modelCode?: string | undefined;
+    parentId?: string | undefined;
+  },
+): boolean {
+  if (entry.kind !== 'assembly') return false;
+  return holder.modelCode === undefined
+    ? entry.parentId === holder.id
+    : entry.modelCode === holder.modelCode;
+}
+
+/**
  * A document stored when a machine template and its final inspection were one: kind `final` (or
  * none) and no parent. The API splits it into the two before anything reads it.
  */
@@ -85,6 +114,17 @@ export const CreateTemplateRequestSchema = z
   })
   .refine(newModelMatches.check, { ...newModelMatches.params, path: ['newModel', 'code'] });
 export type CreateTemplateRequest = z.infer<typeof CreateTemplateRequestSchema>;
+
+/**
+ * POST /api/templates with `general: true`: a new general card ("CMM", "Pre-assembly"), a
+ * machine template without a model. There may be any number; none is added to the settings.
+ */
+export const CreateGeneralTemplateRequestSchema = z.object({
+  kind: z.literal('machine').optional(),
+  general: z.literal(true),
+  name: TemplateNameSchema,
+});
+export type CreateGeneralTemplateRequest = z.infer<typeof CreateGeneralTemplateRequestSchema>;
 
 /**
  * POST /api/templates with `kind: 'quality'`: a new, empty quality check under the machine whose
@@ -125,13 +165,26 @@ export const CreateAssemblyRequestSchema = z
 export type CreateAssemblyRequest = z.infer<typeof CreateAssemblyRequestSchema>;
 
 /**
- * Everything POST /api/templates accepts: a machine template, or a final inspection, a quality
- * check or an assembly instruction.
+ * POST /api/templates with `kind: 'assembly'` and a `parentId`: a new, empty assembly instruction
+ * of the general card `parentId`, not of a model.
+ */
+export const CreateGeneralAssemblyRequestSchema = z.object({
+  kind: z.literal('assembly'),
+  parentId: IdSchema,
+  name: TemplateNameSchema,
+});
+export type CreateGeneralAssemblyRequest = z.infer<typeof CreateGeneralAssemblyRequestSchema>;
+
+/**
+ * Everything POST /api/templates accepts: a machine template or a general card, or a final
+ * inspection, a quality check or an assembly instruction.
  */
 export const CreateAnyTemplateRequestSchema = z.union([
   CreateAssemblyRequestSchema,
+  CreateGeneralAssemblyRequestSchema,
   CreateQualityCheckRequestSchema,
   CreateFinalInspectionRequestSchema,
+  CreateGeneralTemplateRequestSchema,
   CreateTemplateRequestSchema,
 ]);
 
@@ -192,9 +245,22 @@ export const ImportAssemblyRequestSchema = z
   .refine(newModelMatches.check, { ...newModelMatches.params, path: ['newModel', 'code'] });
 export type ImportAssemblyRequest = z.infer<typeof ImportAssemblyRequestSchema>;
 
+/**
+ * POST /api/templates/import with `kind: 'assembly'` and a `parentId`: a new assembly instruction
+ * draft from a file, of the general card `parentId`.
+ */
+export const ImportGeneralAssemblyRequestSchema = z.object({
+  kind: z.literal('assembly'),
+  parentId: IdSchema,
+  name: TemplateNameSchema,
+  file: AssemblyExportSchema,
+});
+export type ImportGeneralAssemblyRequest = z.infer<typeof ImportGeneralAssemblyRequestSchema>;
+
 /** Everything POST /api/templates/import accepts. */
 export const ImportAnyTemplateRequestSchema = z.union([
   ImportAssemblyRequestSchema,
+  ImportGeneralAssemblyRequestSchema,
   ImportQualityCheckRequestSchema,
   ImportFinalInspectionRequestSchema,
   ImportTemplateRequestSchema,
@@ -224,10 +290,14 @@ export type TemplateRevisionInfo = z.infer<typeof TemplateRevisionInfoSchema>;
 export const TemplateSummarySchema = z.object({
   id: IdSchema,
   kind: TemplateKindSchema.default('final'),
-  /** A final inspection's or a quality check's machine template. */
+  /**
+   * A final inspection's or a quality check's machine template; a general card's assembly
+   * instruction's card.
+   */
   parentId: IdSchema.optional(),
   name: z.string(),
-  modelCode: ModelCodeSchema,
+  /** Left out for a general card and its documents (`isGeneral`). */
+  modelCode: ModelCodeSchema.optional(),
   /** Latest published revision, or null if the template has never been published. */
   publishedRevision: z.number().int().min(1).nullable(),
   /**
@@ -442,7 +512,7 @@ export function validateForPublish(template: {
 /** What a published revision freezes: everything but metadata (dates, who, status, revision). */
 type TemplateContent = {
   name: string;
-  modelCode: string;
+  modelCode?: string | undefined;
   coverImageId?: string | undefined;
   quality?: QualityFront | undefined;
   sections: Section[];
@@ -456,7 +526,7 @@ function publishedContent(t: TemplateContent): string {
   const front = t.quality;
   return JSON.stringify([
     t.name,
-    t.modelCode,
+    t.modelCode ?? null,
     t.coverImageId ?? null,
     front ? [front.name, front.department] : null,
     t.sections.map((s) => [

@@ -17,6 +17,7 @@ import {
   finalInspectionsOf,
   machineTemplateFor,
   templateHref,
+  templateOverviewHref,
   useTemplates,
 } from '../features/templates/queries';
 import { TabIntro } from '../features/templates/TabIntro';
@@ -82,7 +83,10 @@ export function TemplateFinalPage() {
   // A final inspection's id, from when it and its machine template were one.
   if (found.redirected) return <Navigate to={finalInspectionsHref(found.template.id)} replace />;
   const template = found.template;
-  const machineName = modelName(settings.data?.machineModels, template.modelCode);
+  // A general card has no final inspections.
+  const { modelCode } = template;
+  if (modelCode === undefined) return <Navigate to={templateOverviewHref(template.id)} replace />;
+  const machineName = modelName(settings.data?.machineModels, modelCode);
 
   async function pickFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -111,7 +115,8 @@ export function TemplateFinalPage() {
       <title>{`Final inspections – ${machineName} · ${APP_NAME}`}</title>
       <MachineHeader
         templateId={id}
-        modelCode={template.modelCode}
+        modelCode={modelCode}
+        name={template.name}
         coverImageId={template.coverImageId}
         tab="final"
       />
@@ -224,7 +229,7 @@ export function TemplateFinalPage() {
           file={importing.file}
           fileName={importing.fileName}
           parentId={id}
-          modelCode={template.modelCode}
+          modelCode={modelCode}
           machineName={machineName}
           taken={taken}
           onClose={() => setImporting(null)}

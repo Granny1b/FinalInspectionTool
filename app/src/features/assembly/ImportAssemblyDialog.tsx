@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog';
 import { INPUT } from '../../components/Field';
 import { errorMessage } from '../../lib/api';
 import { assemblyEditorHref, useImportTemplate } from '../templates/queries';
-import type { AssemblyMachine } from './models';
+import { instructionOwner, type AssemblyMachine } from './models';
 import type { PickedFile } from './transfer';
 import { stepCountText, taskCountText } from './wording';
 
@@ -58,7 +58,7 @@ export function ImportAssemblyDialog({ picked, machine, onClose }: Props) {
         const { loaded, droppedImages } = await importing.mutateAsync({
           kind: 'assembly',
           name: (names[index] ?? '').trim(),
-          modelCode: machine.modelCode,
+          ...instructionOwner(machine),
           file,
         });
         setOutcomes((current) => ({

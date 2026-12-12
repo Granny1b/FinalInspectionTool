@@ -15,6 +15,7 @@ import {
   searchWords,
 } from '../features/assembly/instructionSearch';
 import {
+  instructionCard,
   instructionCountText,
   instructionMachine,
   instructionMachines,
@@ -41,9 +42,12 @@ const QUERY = 'q';
  * and searched by name and by task; the search is kept in the address (`?q=`), so coming back
  * from an instruction finds the list as it was left. Those who write them go on to where they are written, on
  * the Assembly tab of the model's machine template.
+ *
+ * /assembly/general/:cardId — the same for a general card ("CMM", "Pre-assembly"): its own
+ * instructions, written on its Assembly tab.
  */
 export function AssemblyModelPage() {
-  const { modelCode = '' } = useParams();
+  const { modelCode = '', cardId } = useParams();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const query = params.get(QUERY) ?? '';
@@ -54,10 +58,10 @@ export function AssemblyModelPage() {
   const templates = useTemplates();
   const settings = useSettings();
   const models = settings.data?.machineModels;
-  const machine = useMemo(
-    () => instructionMachine(instructionMachines(templates.data ?? [], models), modelCode),
-    [templates.data, models, modelCode],
-  );
+  const machine = useMemo(() => {
+    const machines = instructionMachines(templates.data ?? [], models);
+    return cardId ? instructionCard(machines, cardId) : instructionMachine(machines, modelCode);
+  }, [templates.data, models, modelCode, cardId]);
 
   if (templates.isPending) return <PageLoading label="Loading the assembly instructions…" />;
   if (templates.isError) {
@@ -71,8 +75,12 @@ export function AssemblyModelPage() {
     );
   }
   const back = <BackLink to="/assembly" label="Assembly instructions" />;
-  // They are written under the model's machine template, if it has one.
-  const template = machine?.templateId ?? machineTemplateOf(templates.data, modelCode)?.id;
+  // They are written under the model's machine template, if it has one, or under the card.
+  const card = cardId
+    ? templates.data.find((template) => template.kind === 'machine' && template.id === cardId)
+    : undefined;
+  const template =
+    machine?.templateId ?? (cardId ? card?.id : machineTemplateOf(templates.data, modelCode)?.id);
   const edit = canWrite && (
     <ButtonLink to={template ? templateAssemblyHref(template) : '/templates'} variant="secondary">
       <Pencil size={16} aria-hidden="true" />
@@ -80,7 +88,7 @@ export function AssemblyModelPage() {
     </ButtonLink>
   );
   if (!machine) {
-    const name = modelName(models, modelCode);
+    const name = cardId ? card?.name.trim() || 'this card' : modelName(models, modelCode);
     return (
       <>
         <title>{`Assembly – ${name} · ${APP_NAME}`}</title>
@@ -91,8 +99,8 @@ export function AssemblyModelPage() {
             title={`No assembly instructions for ${name}`}
             hint={
               canWrite && template
-                ? 'None is published for this machine yet. They are written, and published, on its template’s Assembly tab.'
-                : 'None is published for this machine yet, or the link is wrong.'
+                ? `None is published for this ${cardId ? 'card' : 'machine'} yet. They are written, and published, on its template’s Assembly tab.`
+                : `None is published for this ${cardId ? 'card' : 'machine'} yet, or the link is wrong.`
             }
             action={
               (canWrite && template && edit) || (

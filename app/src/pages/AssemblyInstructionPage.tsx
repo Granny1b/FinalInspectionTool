@@ -6,21 +6,21 @@ import { ButtonLink } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { LoadError, PageLoading } from '../components/PageStates';
-import { machineName } from '../features/assembly/machines';
+import { instructionGroupLink } from '../features/assembly/machines';
 import { templatePrintHref } from '../features/print/links';
 import { Badge } from '../features/templates/Badge';
 import { PublishedTemplateView } from '../features/templates/PublishedTemplateView';
 import {
   assemblyEditHref,
-  assemblyModelHref,
   templateHref,
   useTemplateRevision,
   useTemplates,
+  documentModelLabel,
 } from '../features/templates/queries';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { errorMessage } from '../lib/api';
 import { useCurrentUser } from '../lib/useMe';
-import { modelName, useSettings } from '../lib/useSettings';
+import { useSettings } from '../lib/useSettings';
 import { DraftEditor } from './TemplateEditorPage';
 
 /**
@@ -51,16 +51,13 @@ export function AssemblyInstructionPage() {
   if (!summary) return <TemplateNotFound what="assembly instruction" />;
   // A machine template's or a quality check's id: its own page.
   if (summary.kind !== 'assembly') return <Navigate to={templateHref(summary)} replace />;
-  const model = modelName(settings.data?.machineModels, summary.modelCode);
+  const model = documentModelLabel(templates.data ?? [], settings.data?.machineModels, summary);
   // The way back, a step at a time: the machines, then this machine's instructions.
   const back = (
     <Breadcrumbs
       items={[
         { to: '/assembly', label: 'Assembly instructions' },
-        {
-          to: assemblyModelHref(summary.modelCode),
-          label: machineName(templates.data ?? [], settings.data?.machineModels, summary.modelCode),
-        },
+        instructionGroupLink(templates.data ?? [], settings.data?.machineModels, summary),
       ]}
     />
   );

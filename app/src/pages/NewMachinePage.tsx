@@ -1,10 +1,11 @@
 import {
   CreateMachineRequestSchema,
+  GENERAL_LABEL,
   type CreateMachineRequest,
   type TemplateSummary,
 } from '@modig/shared';
 import clsx from 'clsx';
-import { ClipboardCheck, Factory, LoaderCircle, ShieldCheck, Wrench } from 'lucide-react';
+import { ClipboardCheck, Factory, Layers, LoaderCircle, ShieldCheck, Wrench } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { BackLink } from '../components/BackLink';
@@ -22,6 +23,7 @@ import {
   assemblyChoices,
   checkChoices,
   contentsText,
+  generalChoices,
   machineHref,
   machineModels,
 } from '../features/machines/model';
@@ -33,7 +35,8 @@ import { useSettings } from '../lib/useSettings';
 /**
  * `/machines/new` (inspectors and admins): the machine's model, its Machine ID and serial number,
  * and which of the model's published checks it gets, all ticked to start with. `?model=` picks
- * the model.
+ * the model. The general cards' ("CMM") are listed after them, not ticked: a machine gets one
+ * only when someone picks it.
  */
 export function NewMachinePage() {
   const templates = useTemplates();
@@ -95,10 +98,20 @@ function NewMachineForm({ templates }: { templates: TemplateSummary[] }) {
     if (asked && models.some((model) => model.code === asked)) return asked;
     return models.length === 1 ? (models[0]?.code ?? null) : null;
   });
-  const choices = modelCode ? checkChoices(templates, modelCode) : [];
   // Where the settings hide Assembly, a new machine is not given instructions either.
   const showAssembly = settings.data?.showAssembly === true;
-  const instructions = modelCode && showAssembly ? assemblyChoices(templates, modelCode) : [];
+  const cards = generalChoices(templates)
+    .map((card) => ({ ...card, instructions: showAssembly ? card.instructions : [] }))
+    .filter((card) => card.instructions.length > 0 || card.checks.length > 0);
+  const choices = modelCode
+    ? [...checkChoices(templates, modelCode), ...cards.flatMap((card) => card.checks)]
+    : [];
+  const instructions = modelCode
+    ? [
+        ...(showAssembly ? assemblyChoices(templates, modelCode) : []),
+        ...cards.flatMap((card) => card.instructions),
+      ]
+    : [];
   const [ticked, setTicked] = useState<Set<string>>(
     () => new Set(modelCode ? offered(templates, modelCode) : []),
   );
@@ -227,7 +240,7 @@ function NewMachineForm({ templates }: { templates: TemplateSummary[] }) {
                   {
                     label: 'Assembly',
                     icon: Wrench,
-                    items: instructions,
+                    items: instructions.filter((choice) => !choice.card),
                     empty: 'No assembly instruction is published for this model yet.',
                   },
                 ]
@@ -235,7 +248,7 @@ function NewMachineForm({ templates }: { templates: TemplateSummary[] }) {
             {
               label: 'Quality checks',
               icon: ShieldCheck,
-              items: choices.filter((choice) => choice.kind === 'quality'),
+              items: choices.filter((choice) => choice.kind === 'quality' && !choice.card),
               empty: 'No quality check is published for this model yet.',
             },
             {
@@ -244,6 +257,20 @@ function NewMachineForm({ templates }: { templates: TemplateSummary[] }) {
               items: choices.filter((choice) => choice.kind === 'final'),
               empty: 'No final inspection is published for this model yet.',
             },
+            // Each general card's, for any machine.
+            ...cards.map((card) => ({
+              key: card.cardId,
+              label: `${GENERAL_LABEL} · ${card.name}`,
+              icon: Layers,
+              items: [
+                ...card.instructions.map((item) => ({
+                  ...item,
+                  title: `Assembly – ${item.title}`,
+                })),
+                ...card.checks.map((item) => ({ ...item, title: `Quality check – ${item.title}` })),
+              ],
+              empty: '',
+            })),
           ]}
         />
       ) : (

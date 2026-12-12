@@ -125,7 +125,10 @@ export async function deleteMachineBlob(id: string, ifMatch: string): Promise<vo
 // Its checks
 // ---------------------------------------------------------------------------------------------
 
-/** The published template a check is copied from, checked against the machine's model. */
+/**
+ * The published template a check is copied from, checked against the machine's model: a general
+ * card's quality check may be any machine's.
+ */
 export async function checkTemplate(
   machine: Pick<Machine, 'modelCode'>,
   templateId: string,
@@ -146,7 +149,7 @@ export async function checkTemplate(
       ? template.draft.name || 'the quality check'
       : finalInspectionTitle(template.draft.name);
   if (!revision) throw new ConflictError(`Publish “${name}” first.`);
-  if (revision.modelCode !== machine.modelCode) {
+  if (revision.modelCode !== undefined && revision.modelCode !== machine.modelCode) {
     throw new BadRequestError(`“${name}” is not a check of this machine's model.`);
   }
   return revision;
@@ -351,17 +354,19 @@ async function changesOf(
 }
 
 /**
- * The order of the machine model's quality checks: kept under its machine template,
- * which every quality check names as its parent (the first of its checks whose template still
- * exists says which). Empty when none was set, or none can be found.
+ * The order of a machine's quality checks: each one's place among those of its machine template
+ * or general card, kept there, which every quality check names as its parent. With checks of
+ * several (its model's and a general card's), the orders follow one another, as the first check
+ * of each comes. Empty when none was set, or none can be found.
  */
 export async function qualityOrderOf(checks: readonly InspectionSummary[]): Promise<string[]> {
-  const templateIds = new Set(
-    checks.filter((check) => check.kind === 'quality').map((check) => check.templateId),
+  const templateIds = [
+    ...new Set(checks.filter((check) => check.kind === 'quality').map((check) => check.templateId)),
+  ];
+  const parents = await Promise.all(templateIds.map((templateId) => parentIdOf(templateId)));
+  const parentIds = [...new Set(parents.filter((parentId) => parentId !== undefined))];
+  const orders = await Promise.all(
+    parentIds.map(async (parentId) => (await loadQualityCheckOrder(parentId))?.data.order ?? []),
   );
-  for (const templateId of templateIds) {
-    const parentId = await parentIdOf(templateId);
-    if (parentId) return (await loadQualityCheckOrder(parentId))?.data.order ?? [];
-  }
-  return [];
+  return orders.flat();
 }

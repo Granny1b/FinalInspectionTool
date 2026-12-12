@@ -229,11 +229,11 @@ export async function loadLatestPublished(template: StoredTemplate): Promise<Tem
  */
 export function underHolder(holder: Template | null, document: Template): Template {
   if (!holder || (document.kind !== 'final' && document.kind !== 'quality')) return document;
-  const { coverImageId: _recorded, ...rest } = document;
+  const { coverImageId: _recorded, modelCode: _model, ...rest } = document;
   return {
     ...rest,
     parentId: holder.id,
-    modelCode: holder.modelCode,
+    ...(holder.modelCode && { modelCode: holder.modelCode }),
     ...(document.kind === 'final' && holder.coverImageId && { coverImageId: holder.coverImageId }),
   };
 }

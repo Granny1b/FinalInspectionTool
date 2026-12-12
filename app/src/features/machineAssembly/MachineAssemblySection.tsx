@@ -12,6 +12,7 @@ import { INPUT } from '../../components/Field';
 import { errorMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { Badge } from '../templates/Badge';
+import { generalChoices } from '../machines/model';
 import { assemblyInstructions, useTemplates } from '../templates/queries';
 import { percentText } from './percent';
 import { ProgressBar } from './Progress';
@@ -42,13 +43,22 @@ export function MachineAssemblySection({ machine, isAdmin, id }: Props) {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<MachineAssemblySummary | null>(null);
   const list = assemblies.data ?? [];
-  // The model's published instructions the machine doesn't have yet.
-  const available = assemblyInstructions(templates.data ?? []).filter(
-    (instruction) =>
-      instruction.publishedRevision !== null &&
-      instruction.publishedModelCode === machine.modelCode &&
-      !list.some((assembly) => assembly.templateId === instruction.id),
-  );
+  // The model's published instructions the machine doesn't have yet, then the general cards'.
+  const available = [
+    ...assemblyInstructions(templates.data ?? [])
+      .filter(
+        (instruction) =>
+          instruction.publishedRevision !== null &&
+          instruction.publishedModelCode === machine.modelCode,
+      )
+      .map(({ id, name }) => ({ id, name })),
+    ...generalChoices(templates.data ?? []).flatMap((card) =>
+      card.instructions.map(({ templateId, title }) => ({
+        id: templateId,
+        name: `${title} (${card.name})`,
+      })),
+    ),
+  ].filter((instruction) => !list.some((assembly) => assembly.templateId === instruction.id));
 
   return (
     <section id={id} aria-labelledby={titleId} className="scroll-mt-24">
@@ -101,11 +111,7 @@ export function MachineAssemblySection({ machine, isAdmin, id }: Props) {
       )}
 
       {adding && (
-        <AddDialog
-          machine={machine}
-          instructions={available.map(({ id, name }) => ({ id, name }))}
-          onClose={() => setAdding(false)}
-        />
+        <AddDialog machine={machine} instructions={available} onClose={() => setAdding(false)} />
       )}
       {removing && (
         <ConfirmDialog

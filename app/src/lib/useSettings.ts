@@ -1,4 +1,5 @@
 import {
+  GENERAL_LABEL,
   SettingsSchema,
   type MachineModel,
   type Settings,
@@ -26,8 +27,15 @@ export function useSettings() {
   });
 }
 
-/** "RigiMill MG" for "RMMG"; the code itself for a model no longer in the settings. */
-export function modelName(models: readonly MachineModel[] | undefined, code: string): string {
+/**
+ * "RigiMill MG" for "RMMG"; the code itself for a model no longer in the settings; "General" for
+ * a general card's documents, which have none.
+ */
+export function modelName(
+  models: readonly MachineModel[] | undefined,
+  code: string | undefined,
+): string {
+  if (code === undefined) return GENERAL_LABEL;
   return models?.find((model) => model.code === code)?.name ?? code;
 }
 
@@ -75,4 +83,17 @@ export async function saveSettings(input: SettingsInput, ifMatch: string): Promi
       signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
     }),
   );
+}
+
+/**
+ * What a machine template is called on its pages: its model's name; a general card's own name
+ * ("CMM"), as it has no model.
+ */
+export function holderName(
+  models: readonly MachineModel[] | undefined,
+  holder: { name: string; modelCode?: string | undefined },
+): string {
+  return holder.modelCode === undefined
+    ? holder.name.trim() || 'Untitled'
+    : modelName(models, holder.modelCode);
 }

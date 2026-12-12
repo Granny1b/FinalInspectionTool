@@ -1,4 +1,9 @@
-import { compareQualityChecks, machineTemplateName, type TemplateSummary } from '@modig/shared';
+import {
+  compareQualityChecks,
+  isInstructionOf,
+  machineTemplateName,
+  type TemplateSummary,
+} from '@modig/shared';
 
 /**
  * A machine's quality checks by name, for its card and list row: "Pre start up, Frame (draft)",
@@ -67,7 +72,7 @@ export function lastEdited(
 
 /**
  * The assembly instructions of every machine template, by its id (they are kept under the
- * template of their model), by name.
+ * template of their model; a general card's under the card), by name.
  */
 export function instructionsByMachine(
   list: readonly TemplateSummary[],
@@ -77,7 +82,7 @@ export function instructionsByMachine(
     if (template.kind !== 'machine') continue;
     byMachine.set(
       template.id,
-      list.filter((entry) => entry.kind === 'assembly' && entry.modelCode === template.modelCode),
+      list.filter((entry) => isInstructionOf(template, entry)),
     );
   }
   return byMachine;

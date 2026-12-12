@@ -18,7 +18,7 @@ import {
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { errorMessage } from '../lib/api';
 import { useCurrentUser } from '../lib/useMe';
-import { modelName, useSettings } from '../lib/useSettings';
+import { holderName, modelName, useSettings } from '../lib/useSettings';
 import { DraftEditor } from './TemplateEditorPage';
 
 /**
@@ -66,7 +66,9 @@ function LatestQualityCheck({ parentId, id }: { parentId: string; id: string }) 
         { to: '/templates', label: 'Templates' },
         {
           to: templateOverviewHref(parentId),
-          label: modelName(settings.data?.machineModels, machine?.modelCode ?? summary.modelCode),
+          label: machine
+            ? holderName(settings.data?.machineModels, machine)
+            : modelName(settings.data?.machineModels, summary.modelCode),
         },
         { to: qualityChecksHref(parentId), label: 'Quality checks' },
       ]}

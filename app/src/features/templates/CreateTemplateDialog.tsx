@@ -9,6 +9,7 @@ import { errorMessage } from '../../lib/api';
 import { MachineModelFields } from './MachineModelFields';
 import {
   defaultTemplateName,
+  GENERAL,
   initialChoice,
   modelLabel,
   resolvedModel,
@@ -25,7 +26,8 @@ type Props = {
 
 /**
  * Picks a model (or names a new one) and a name, creates the machine template (empty: nothing
- * needs to be under it) and opens its landing page.
+ * needs to be under it) and opens its landing page. "General" makes a general card instead
+ * ("CMM", "Pre-assembly"): no model, and named as typed.
  */
 export function CreateTemplateDialog({ models, onClose }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -36,7 +38,8 @@ export function CreateTemplateDialog({ models, onClose }: Props) {
   // The name follows the model until the user types their own.
   const [nameEdited, setNameEdited] = useState(false);
   const close = () => dialogRef.current?.close();
-  const model = resolvedModel(choice, models);
+  const general = choice.selected === GENERAL;
+  const model = general ? null : resolvedModel(choice, models);
 
   function changeModel(next: ModelChoice) {
     setChoice(next);
@@ -45,24 +48,27 @@ export function CreateTemplateDialog({ models, onClose }: Props) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    const onSuccess = (created: { detail: { draft: { id: string } } }) =>
+      navigate(templateOverviewHref(created.detail.draft.id));
+    if (general) {
+      create.mutate({ general: true, name: name.trim() }, { onSuccess });
+      return;
+    }
     if (!model) return;
     const { modelName: _name, ...fields } = model;
-    create.mutate(
-      { name: name.trim(), ...fields },
-      { onSuccess: (created) => navigate(templateOverviewHref(created.detail.draft.id)) },
-    );
+    create.mutate({ name: name.trim(), ...fields }, { onSuccess });
   }
 
   return (
     <Dialog
       dialogRef={dialogRef}
       title="New template"
-      description="A machine template holds a model’s assembly instructions, quality checks and final inspections. It starts empty: add them in any order, when they are written."
+      description="A machine template holds a model’s assembly instructions, quality checks and final inspections. A general card holds assembly instructions and quality checks that are no model’s own. It starts empty: add them in any order, when they are written."
       onClose={onClose}
       busy={create.isPending}
     >
       <form onSubmit={submit} className="mt-6 space-y-5">
-        <MachineModelFields choice={choice} context={models} onChange={changeModel} />
+        <MachineModelFields choice={choice} context={models} onChange={changeModel} allowGeneral />
         <TemplateNameField
           value={name}
           onChange={(value) => {
@@ -81,7 +87,7 @@ export function CreateTemplateDialog({ models, onClose }: Props) {
           <Button variant="secondary" onClick={close} disabled={create.isPending}>
             Cancel
           </Button>
-          <Button type="submit" disabled={create.isPending || !name.trim() || !model}>
+          <Button type="submit" disabled={create.isPending || !name.trim() || (!general && !model)}>
             {create.isPending && (
               <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
             )}
