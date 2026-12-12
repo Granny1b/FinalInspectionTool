@@ -1,8 +1,11 @@
 # Modig Final Inspection
 
-A small web app for Modig Machine Tool's Quality department that replaces the Excel workbook used
-for the final inspection of CNC machines before delivery. Admins maintain one machine template
-per machine model, holding its checklists; inspectors create an inspection from one, print a blank checklist for the
+The repository of **Modig Production**, the name the app shows: it began as the final inspection
+tool and the repository kept that name. A small web app for Modig Machine Tool that holds what a
+machine is built and checked against: the assembly instructions of each machine model, signed off
+step by step on each machine, the quality checks along the build, and the final inspection before
+delivery, which replaces the Excel workbook. Admins keep one machine template per machine model,
+holding its documents; inspectors do the checks on each machine, print a blank checklist for the
 walk-round, transcribe the results, and finalise a printable report. Every deviation goes into a
 central table for KPIs. It runs on Azure Static Web Apps (Free) with managed Functions, Blob
 Storage and Table Storage: no database, about 1 SEK a month.
@@ -36,7 +39,8 @@ Working now:
   autosave with conflict detection; Finalise, which locks it, and Reopen for admins. Every
   deviation is mirrored into the `deviations` table for the KPIs. See
   [Inspections](#inspections).
-- **Deviation photos (phase 4).** Up to two photos per deviation, added from a file, the camera,
+- **Deviation photos (phase 4).** Up to two photos per deviation (four on an extra finding), added
+  from a file, the camera,
   the clipboard or by drag and drop, and marked up in the app with arrows, boxes, ellipses, text
   and freehand lines. See [Deviation photos](#deviation-photos).
 - **Printing (phase 4).** The blank checklist for the walk-round, the report with a card per
@@ -45,8 +49,8 @@ Working now:
   [Printing](#printing).
 - **Guides (phase 5).** A checklist row can have a guide: what the checkpoint should and
   shouldn't look like, as a short description and up to six reference images marked Good, Bad
-  or Info, drawn on in the same editor as deviation photos. Admins write them in the template
-  editor; inspectors open them from the row, as they were when the inspection was created. See
+  or Info, drawn on in the same editor as deviation photos. Contributors and admins write them in
+  the template editor; inspectors open them from the row, as they were when the inspection was created. See
   [Guides](#guides).
 - **Reference images and Word (phase 5).** Printouts can add an appendix with every guide's
   images, two to a row, and every printout can be exported as an editable Word file. See
@@ -79,8 +83,8 @@ Added after the six phases:
   edits included. See [Printing](#printing).
 - **Quality checks (set-up).** In-process checks along a machine's build, such as "Quality
   check – Pre start up", several per machine, kept in the machine's template under a tab of their own.
-  Admins write them as rows with pictures of how it should and should not look; they are
-  published in revisions and exported and imported as JSON. See [Quality checks](#quality-checks).
+  Contributors and admins write them as rows with pictures of how it should and should not look;
+  an admin publishes them in revisions, and they are exported and imported as JSON. See [Quality checks](#quality-checks).
 - **Quality checks (doing them).** Inspectors and admins start a quality check on a machine from
   _Quality checks_ in the sidebar, numbered QC-2026-0001, and fill it in on a tablet or a PC: each
   row a card with its pictures and large OK / NOK / N/A buttons, then finalise it. Insights counts
@@ -116,8 +120,8 @@ Added after the six phases:
   built, as tasks of steps, each step with its pictures, instructions, department, estimated time,
   part numbers, bolt list and documents (links, or paths on the file server to copy). The page
   lists the machines as the Templates page does, as a list or as cards with their pictures, and a
-  machine opens its instructions: a list, a row each, searched by name and by task. Admins write
-  them in the template editor and publish them in revisions; everyone reads the latest one, with a
+  machine opens its instructions: a list, a row each, searched by name and by task. Contributors and admins write
+  them in the template editor and admins publish them in revisions; everyone reads the latest one, with a
   search and a department filter. Exported and imported as JSON, several files at once, and made
   from the Excel assembly sheet with a script. See [Assembly instructions](#assembly-instructions).
 
@@ -159,8 +163,8 @@ Added after the six phases:
   The three tabs look and work alike, and so do the documents under them: a template holds as
   many of each as its model needs, and each has its own editor, its own Publish, its own
   revisions and its own Delete. _Assembly → Instructions_ in the sidebar is
-  where the published instructions are read, by everyone; **Edit** there takes an admin to the
-  template.
+  where the published instructions are read, by everyone; **Edit** there takes a contributor or an admin to
+  the template.
 
 Deployed to Azure Static Web Apps (see [Deploy to Azure](#deploy-to-azure)); a push to `main` deploys.
 
@@ -183,10 +187,11 @@ CLI shows its own mock sign-in form instead of Microsoft's:
 
 - **Username**: any email address, e.g. `anna.andersson@modig.se`. Unless that email is on the
   people list in Settings, the app derives the display name from it.
-- **User's roles**: add `admin` or `inspector` on a line of its own, below the existing roles.
+- **User's roles**: add `admin`, `contributor` or `inspector` on a line of its own, below the
+  existing roles.
 - Leave the other fields as they are and choose **Login**.
 
-Sign in without either role to see the no-access page. An admin can then add that email in
+Sign in without any of them to see the no-access page. An admin can then add that email in
 Settings → Users & access, and "Check again" lets them in, no role needed in the emulator. Stop
 everything with Ctrl+C.
 
@@ -272,18 +277,20 @@ where the app opens.
   Each ticked check is copied from its template's **latest published revision**; a draft's
   unpublished changes are not. **Create machine** opens its page.
 - **The machine's page** (`/machines/{id}`): its status, model, serial number and who made it;
-  **Edit** (its Machine ID and serial number; admins), **Add check** (a check of its model it doesn't
+  **Edit** (its Machine ID and serial number; admins), **New spot check**, in each section its own
+  add button, **Add quality check** and **Add final inspection** (a check of its model it doesn't
   have: not ticked when it was made, or published since, copied as published now) and, for
   admins, ⋯ **Link an inspection…** and **Delete machine** (only while none of its checks is
-  started). Then its **Quality checks** in the order they are done ("2 / 5 finalised") and its
+  started; its assembly instructions go with it, and the question says how many steps are signed
+  on them). Then its **Quality checks** in the order they are done ("2 / 5 finalised") and its
   **Final inspection** (or **Final inspections**, on a machine of a model with several, each
   called by its name: "Final inspection – Start-up"), a card each: its state (_Not started_, _In progress_ with the rows filled,
   _Finalised_), number, deviations open and closed (a link to them), where its copy came from
   ("Based on Pre start up rev 3 · 2 rows added, 1 removed") and **Start** or **Open**. The next
   check to do has the blue Start. Admins also get each check's ⋯ (**Edit checklist**; **Remove
   from machine** for one not started; **Delete quality check** or **Delete final inspection** for
-  one started or finalised, after asking: what was recorded on it goes too, and **Add check**
-  can add it again as a new copy) and, when its template has a newer published revision,
+  one started or finalised, after asking: what was recorded on it goes too, and the section's
+  add button can add it again as a new copy) and, when its template has a newer published revision,
   "Rev 4 available · this machine has rev 3" with **Update…**.
 - **Start** gives the check its number (`QC-2026-0004`, `FI-2026-0042`) and fills in its front
   page from the machine: Machine ID, model and serial number, today's date, and you as Checked by
@@ -428,7 +435,7 @@ and records it, without a checklist. Anyone who can do checks can start one, as 
 - **Print** (and Save PDF) gives the findings as cards with their photos, under the machine, the
   date, who did it, what was looked at and "Findings 3 · 1 open": two or four cards to a page,
   each with lines for the action taken, the date and a signature, or what was done when it is
-  closed already.
+  closed already. Address: `/spot-checks/{id}/print[?deviationsPerPage=2|4]`.
 - **On the machine's page**, the section **Spot checks** under the final inspection lists them,
   the newest first: number, state, what was looked at, the date and who, the first photos, the
   number of findings and how many are still open. The heading sums them up ("3 · 2 open
@@ -633,17 +640,17 @@ done on a machine from _Quality checks_ in the sidebar (see
 importing one from Excel, approvals, and protective equipment and tools per section come later.
 
 - **The machine's page.** A template opens as its machine: "← Templates", the model's name and
-  its tabs, Overview, Assembly, **Quality checks (n)** and Final inspection (see
+  its tabs, Overview, **Assembly (n)**, **Quality checks (n)** and **Final inspections (n)** (see
   [Editing templates](#editing-templates)). The Templates page lists the machine templates; each
   card says "1 quality check" (or "No quality checks"), and the list's Quality checks column
   names them, "Frame (draft), Pre start up".
 - **The Quality checks tab** shows the machine's quality checks as a list, numbered in the order
   they are done on a machine: the title, the department, the revision, the sections, and the rows,
-  time and last edit. A row opens the quality check: the editor for admins, the latest published
-  revision for inspectors. Admins change the order by dragging a row by its handle (or `Space`
+  time and last edit. A row opens the quality check: the editor for contributors and admins, the
+  latest published revision for inspectors. Admins change the order by dragging a row by its handle (or `Space`
   and the arrow keys on it); it is saved at once, and new machines offer their checks in it.
   Quality checks not ordered yet come after, by title.
-- **New quality check** (admins): its Name (required), the in-process check, e.g. "Pre start
+- **New quality check** (contributors and admins): its Name (required), the in-process check, e.g. "Pre start
   up", which makes its title "Quality check – Pre start up" (shown as it is typed; a name that
   already starts with "Quality check" is not prefixed twice). A name another quality check of the
   machine has is pointed out, not refused. It starts as an empty draft with the department
@@ -684,18 +691,22 @@ importing one from Excel, approvals, and protective equipment and tools per sect
   quality check is started from _Quality checks_ (see below). Deleting a quality check (or its machine's template) never deletes the
   checks already done with it: each keeps its own copy.
 - **Addresses:** `/templates/{id}/overview`, `/templates/{id}/assembly`,
-  `/templates/{id}/quality-checks`, `/templates/{id}/final-inspection` (the tabs), `/templates/{id}`
-  (the final inspection itself),
-  `/templates/{id}/quality-checks/{qcId}` and `…/{qcId}/revisions/{n}`. Older addresses of a
-  quality check (`/templates/{qcId}`) lead to these.
+  `/templates/{id}/quality-checks` and `/templates/{id}/final-inspections` (the tabs);
+  `/templates/{id}/assembly/{instructionId}`, `/templates/{id}/quality-checks/{qcId}` and
+  `/templates/{id}/final-inspections/{fiId}` (a document: its editor, or its latest revision for
+  inspectors), the last two with `…/revisions/{n}`. Older addresses still lead there:
+  `/templates/{anyId}` looks the id up and goes to what it is now, and
+  `/templates/{id}/final-inspection` goes to the tab.
 
 **How they are stored.** A quality check is a template (`templates/{id}/draft.json` and
 `rev-{n}.json`) with `kind: "quality"`, `parentId` (its machine template), its
-machine's `modelCode` (copied when it is made), `name` ("Quality check – Pre start up") and the
-front page in `quality` (`name`, `department`, `documentNumber`, `madeBy`, `date`). A row adds
+machine's `modelCode` (copied when it is made; the machine template's is what is used), `name`
+("Quality check – Pre start up") and the front page in `quality` (`name`, `department`; a document
+number, made by and date typed before those were dropped are ignored when read). A row adds
 `how`, `references` and `timeHours`, each left out when empty; its pictures and more information
-are its `guide`. Templates stored before quality checks existed have no `kind` and are machine
-templates (kind `final`: the template, and in its `sections` its final inspection's checklist).
+are its `guide`. Templates stored before quality checks existed have no `kind` and read as kind
+`final`; one without a `parentId` is from when a template and its final inspection were one
+document, and is split the first time it is read (see [API](#api)).
 
 ### Doing a quality check
 
@@ -906,8 +917,10 @@ to OK, a removed extra deviation) are deleted, unchanged rows are left alone.
 
 ## Deviation photos
 
-Every deviation, from a NOK row or an extra one, can have up to two photos, marked up so that
-whoever fixes it sees exactly where. They print on the report's deviation pages.
+Every deviation can have photos, marked up so that whoever fixes it sees exactly where: up to two
+on a NOK row's deviation (an overview and a close-up, which fit its printed card in both layouts)
+and up to four on an extra finding, which has no checkpoint to say what is meant. They print on
+the report's deviation pages.
 
 - **Adding.** **Add photo** on the deviation's card opens the file picker (a tablet offers its
   camera too). An image on the clipboard is pasted with `Ctrl+V` while the card's photo buttons
@@ -916,7 +929,8 @@ whoever fixes it sees exactly where. They print on the report's deviation pages.
   can't open as a picture (HEIC in Chrome, SVG) is refused with a message; transparent parts of a
   PNG become white.
 - **Editing.** A click on a thumbnail opens the photo in the editor again; its **×** removes it
-  (after asking). With two photos the Add button goes away.
+  (after asking). When it has as many as it may (two, or four on an extra finding) the Add button
+  goes away.
 - **Saving.** **Save** uploads the photo and, when it has marks, a flattened copy of the photo
   with them; then the card shows the copy and the inspection saves itself as usual. An upload
   that hangs gives up after a minute (Save tries again), and **Cancel** or `Esc` while saving
@@ -968,7 +982,7 @@ and up to six reference images, each marked **✓ Good**, **✗ Bad** or **ⓘ I
 and drawn on with arrows, boxes and labels in the same editor as deviation photos (see
 [Deviation photos](#deviation-photos)).
 
-- **Writing one (admins).** In the template editor every row ends with its guide: the first
+- **Writing one (contributors and admins).** In the template editor every row ends with its guide: the first
   three images small, each with a ✓ or ✗ for Good or Bad, and "+2" when there are more; an ⓘ
   for a guide of words only; and a faint add-picture icon for a row without one, so the rows
   that still lack pictures show at a glance. A click on any of them opens the guide editor
@@ -1030,8 +1044,8 @@ machine name longer than 60 characters is shortened in the footer.
 - **From an inspection**: **Print / Save PDF** → _Blank checklist_, _Report_ or _Board sheet_. It
   saves pending changes, opens the preview in a new tab and the print dialog once everything
   (photos, fonts) has loaded. The preview's toolbar switches between the three.
-- **From a template**: **Print preview**. From the editor: admins see the draft, marked "Draft –
-  Rev N"; inspectors the latest published revision. From a revision page: that revision. It
+- **From a template**: **Print preview**. From the editor: contributors and admins see the draft, marked
+  "Draft – Rev N"; inspectors the latest published revision. From a revision page: that revision. It
   prints as a new inspection's blank checklist would, with an empty front page.
 - **A quality check's instructions**: **Print instructions** on a quality check's template (its
   editor, its page for inspectors, a revision page), the same address. A manual for the operator
@@ -1051,7 +1065,7 @@ machine name longer than 60 characters is shortened in the footer.
 **The document** (brief §6):
 
 - **Front page.** The logo top right, as on every printout and in the Word export; "Final
-  Inspection", company name, the machine photo, Machine name, Model,
+  Inspection", company name, the machine photo, Machine ID, Model,
   Serial number, Participants, Location and Date, signature lines (Inspected by, Date, Signature)
   and the checklist's revision bottom right ("Rev: 2", or "Draft – Rev 3" for a template's draft).
   A report also has its number, who finalised it and when, and "90 checkpoints: 82 OK · 6 NOK ·
@@ -1070,8 +1084,9 @@ machine name longer than 60 characters is shortened in the footer.
   title but never holds the next section on its page. Word does the same.
 - **Deviations**, starting on a new page. _Blank_: the Deviation Summary to fill in by hand, lines
   D-01 to D-24, filling the page (No. | Ref | Description | Severity | Category | Resp | Closed).
-  _Report_: a card per deviation: "D-03 · 4.c · MAJOR" (an extra deviation says "Not on the
-  checklist"), the section, the checkpoint or description, comment, Category and Responsible ("—"
+  _Report_: a card per deviation: "D-03 · 4.c · MAJOR" (an extra finding has no ref and says
+  "Extra finding", or "Extra finding · Electrical cabinet" when it was added under a section), the
+  section, the checkpoint or description, comment, Category and Responsible ("—"
   when none), its photos
   as marked up (with captions), and a "Closed · Sign · Date" line to sign off. A deviation without
   photos gets an empty frame to sketch in. "No deviations recorded." when there are none.
@@ -1167,8 +1182,8 @@ the instructions.
   and the references (smaller, grey). The result as a mark and a word, ✓ OK, ✗ NOK (boxed) and –
   N/A, or "Not filled"; a NOK row's comment starts with its card, "D-02 · Major". Headings repeat
   on every page a section runs onto and rows never split, as on a final report.
-- **Deviations:** the final report's cards ("D-03 · 4.c · MAJOR", the section, the checkpoint or
-  "Not on the checklist", comment, Category, Responsible, photos), 2 or 4 to a page, each with
+- **Deviations:** the final report's cards ("D-03 · 4.c · MAJOR", the section or "Extra finding",
+  the checkpoint or description, comment, Category, Responsible, photos), 2 or 4 to a page, each with
   lines to fill in at the machine: _Action taken_ (two lines), _Closed on_ and _Signature_. With
   4 to a page the lines run across the whole card. "No deviations recorded." when there are none.
 - **Instructions:** last, as _Instructions_ below prints them but without their cover (the front
@@ -1306,6 +1321,9 @@ tabs keeps the filters, so "closed, HHV 3" in one is "closed, HHV 3" in the othe
   done stays, the date and name are cleared. If saving fails, it goes back as it was and the page
   says why. A deviation closed while only open ones are listed leaves the list, and the page says
   where it went.
+- **200 at a time.** The page draws whole machines until 200 deviations are shown, then **Show
+  more**; the summary and the count above the list are of everything the filters leave. A search
+  or another filter starts from the top again.
 - **On the inspection.** An inspection's or quality check's Deviations tab shows each deviation's
   status, when and by whom it was closed and what was done, with the same Close… / Edit /
   Reopen…, also once it is finalised: closing a deviation doesn't change what the inspection
@@ -1328,7 +1346,8 @@ tabs keeps the filters, so "closed, HHV 3" in one is "closed, HHV 3" in the othe
     Both end with _All deviations above closed_ · Name · Signature · Date while some are open. The
     preview opens on the checklist; Print / Save PDF → _Checklist_ or _With pictures_ opens the
     print page in a new tab, which prints once everything has loaded; its toolbar switches the
-    layout. Address: `/deviations/final/print` and `/deviations/quality/print`, with the page's
+    layout. Address: `/deviations/final/print`, `/deviations/quality/print` and
+    `/deviations/spot/print`, with the page's
     filters and `layout=list|cards[&deviationsPerPage=2|4]`. Footer: "Quality check deviations ·
     Magellan#1 · Open · Printed 2026-11-07" and "Page X of Y".
 - A NOK row set back to OK leaves the log, as it leaves the deviation table; marked NOK again, it
@@ -1514,15 +1533,17 @@ its id and becomes the final inspection, and a machine template is made for it. 
 A quality check done on a machine goes through the inspection routes. `POST /api/inspections`
 with a published quality check's id and `{ front: { machineName, serialNumber, participants, date
 } }` starts one: `kind: "quality"`, the next `QC-` number (409 when the quality check was never
-published, 400 without a Machine ID or serial number); a machine template's id still makes a final
-inspection, with its own front page, named after the template ("Final inspection – RigiMill MG")
-and with the template's name, model and picture as they are saved, published or not. `GET /api/inspections` lists both, each with its `kind` and `templateName`;
+published, 400 without a Machine ID or serial number); a final inspection's id (a document under a
+machine template) makes a final inspection the same way, with its own front page (409 when it was
+never published): it is named "Final inspection – {its name}" and takes its machine template's
+model and picture as they are saved. A machine template's or an assembly instruction's id is a 400. `GET /api/inspections` lists both, each with its `kind` and `templateName`;
 read, save, finalise, reopen and delete work the same for both. Insights takes `kind=quality` (and
 `check`) on all three of its routes; without it, it counts final inspections only.
 
 Machines (see [Machines](#machines)). `POST /api/machines` with `{ machineName, modelCode,
-serialNumber, templateIds }` makes a machine and a not-started copy of each template (each must be
-published and of the model: 404, 409 or 400 otherwise; a Machine ID in use is a 409). A machine's
+serialNumber, templateIds, assemblyTemplateIds? }` makes a machine, a not-started copy of each
+template (each must be published and of the model: 404, 409 or 400 otherwise; a Machine ID in use
+is a 409) and its own copy of each assembly instruction named (published, of the model). A machine's
 check is an inspection with `machineRef`: `POST …/start` (no If-Match; `{ date?, participants? }`)
 numbers it and fills in its front page, or answers with it when it is started already;
 `PUT …/checklist` (`{ sections }`) saves its own checklist and drops the results of rows no longer
@@ -1550,6 +1571,13 @@ Sweden, the signed-in person's name; an edit keeps an earlier close's date and n
 `{ status: "open", action? }`, on an inspection in progress or finalised; `key` is a NOK row's
 item id or an extra deviation's id, and anything else is a 404. A `503` after a follow-up means
 it was stored but the log's table could not be updated: sending the same request again is safe.
+
+What one request may carry is bounded, on the request only (a stored document is read whatever
+it holds): a front page's date is in 2000–2099 (on create, save and start, as the filters' dates
+are), a name at most 200 characters (a title with its "Final inspection – " or "Quality check – "
+prefix is stored with room for it), a checklist at most 500 sections of 2000 rows each, an
+inspection at most 500 extra deviations and 50 participants. More is a 400. The assembly action
+route answers 404 for any action but `sign`, `unsign` and `update`.
 
 | Method and route                              | Role        | What                                                                                                                                                |
 | --------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1580,8 +1608,15 @@ it was stored but the log's table could not be updated: sending the same request
 | `POST /api/machines/from-inspections`         | admin       | Machines for the inspections without one, and links them                                                                                            |
 | `GET /api/machines/{id}`                      | inspector   | One machine, its checks in order (update available, changes) and `ETag`                                                                             |
 | `PUT /api/machines/{id}`                      | admin       | Its Machine ID and serial number (`If-Match`), onto its open checks                                                                                 |
-| `DELETE /api/machines/{id}`                   | admin       | Delete it and its checks while none is started (`If-Match`; 409 after)                                                                              |
+| `DELETE /api/machines/{id}`                   | admin       | Delete it, its checks and its assembly instructions with their sign-offs, while no check is started (`If-Match`; 409 after)                         |
 | `POST /api/machines/{id}/checks`              | inspector   | Another check, copied from its template's latest published revision                                                                                 |
+| `GET /api/machines/{id}/assemblies`           | inspector   | The assembly instructions bound to the machine, each with what is signed                                                                            |
+| `POST /api/machines/{id}/assemblies`          | inspector   | Bind a published instruction of the machine's model: the machine's own copy of its latest revision (201)                                            |
+| `GET /api/machines/{id}/assemblies/{aid}`     | inspector   | The machine's copy, its sign-offs and the instruction's latest revision                                                                             |
+| `DELETE /api/machines/{id}/assemblies/{aid}`  | admin       | Remove it from the machine, with its sign-offs (204)                                                                                                |
+| `POST …/assemblies/{aid}/sign`                | inspector   | Sign steps as done (`{ itemIds, initials }`); a step already signed keeps its sign-off                                                              |
+| `POST …/assemblies/{aid}/unsign`              | inspector   | Take sign-offs back (`{ itemIds }`): one's own, an admin anyone's (403 otherwise)                                                                   |
+| `POST …/assemblies/{aid}/update`              | inspector   | Bring the machine's copy up to the instruction's latest published revision; what is signed stays signed                                             |
 | `GET /api/inspections`                        | inspector   | All inspections and quality checks done (`kind`), newest number first                                                                               |
 | `POST /api/inspections`                       | inspector   | New inspection, or quality check done, from a template's latest revision                                                                            |
 | `POST /api/inspections` (`kind: "spot"`)      | inspector   | New spot check on a machine (`machineId`, `about?`)                                                                                                 |
@@ -1605,6 +1640,11 @@ it was stored but the log's table could not be updated: sending the same request
 | `POST /api/images/upload-url`                 | inspector   | New image id and a 10-minute upload URL for it                                                                                                      |
 | `GET /api/images/{id}/url`                    | inspector   | A read URL for an image, valid 1 to 13 hours                                                                                                        |
 | `POST /api/images/urls`                       | inspector   | The read URLs of up to 500 images in one call                                                                                                       |
+| `POST /api/change-requests`                   | inspector   | Flag a step of an assembly instruction (`{ templateId, itemId, message, machineId? }`) or a row of a quality check being done (`inspectionId`)      |
+| `GET /api/change-requests`                    | contributor | Every change request, open ones first                                                                                                               |
+| `GET /api/change-requests/summary`            | contributor | `{ open }` for the sidebar                                                                                                                          |
+| `POST /api/change-requests/{id}`              | contributor | Mark it fixed (`{ status: "fixed", resolution? }`) or open it again (`{ status: "open" }`)                                                          |
+| `DELETE /api/change-requests/{id}`            | admin       | Delete it (204)                                                                                                                                     |
 
 ### The switch for Assembly
 
@@ -1644,17 +1684,18 @@ because it usually means the command that produced it failed.
 
 ## Scripts
 
-| Command             | What it does                                                                |
-| ------------------- | --------------------------------------------------------------------------- |
-| `npm run dev`       | The whole local stack (see above)                                           |
-| `npm run build`     | `app/dist` (static site) and `api/deploy` (bundled API), as CI deploys them |
-| `npm run typecheck` | `tsc` for the root configs and e2e tests, then every workspace              |
-| `npm run lint`      | ESLint                                                                      |
-| `npm run format`    | Prettier, writing changes (`format:check` only checks)                      |
-| `npm test`          | Vitest unit tests of all workspaces                                         |
-| `npm run test:e2e`  | Playwright end-to-end tests                                                 |
-| `npm run seed`      | Import the workbook (see above)                                             |
-| `npm run check`     | typecheck + lint + format:check + test: run it before pushing               |
+| Command                                               | What it does                                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                         | The whole local stack (see above)                                                                                   |
+| `npm run build`                                       | `app/dist` (static site) and `api/deploy` (bundled API), as CI deploys them                                         |
+| `npm run typecheck`                                   | `tsc` for the root configs and e2e tests, then every workspace                                                      |
+| `npm run lint`                                        | ESLint                                                                                                              |
+| `npm run format`                                      | Prettier, writing changes (`format:check` only checks)                                                              |
+| `npm test`                                            | Vitest unit tests of all workspaces                                                                                 |
+| `npm run test:e2e`                                    | Playwright end-to-end tests                                                                                         |
+| `npm run seed`                                        | Import the workbook (see above)                                                                                     |
+| `npm run assembly:convert -- <sheet.xlsx> [out.json]` | The Excel assembly sheet as an assembly instruction JSON file (see [Assembly instructions](#assembly-instructions)) |
+| `npm run check`                                       | typecheck + lint + format:check + test: run it before pushing                                                       |
 
 ## Tests
 
@@ -1854,6 +1895,24 @@ because it usually means the command that produced it failed.
   still 3.1); one task without the cover on a single page that still says what the copy is; the
   editor's Print preview showing the draft marked "DRAFT – NOT PUBLISHED"; a revision's page
   printing that revision; and an inspector getting the latest revision at the same address.
+- **Assembly instructions** (`e2e/assembly.spec.ts`; unit: `shared/src/assembly.test.ts`,
+  `app/src/features/assembly`): an admin writes an instruction and publishes it and an inspector
+  reads it; the Instructions page lists the machines as a list or as cards and a machine opens its
+  instructions; a machine's instructions searched by name and by task, the search kept in the
+  address; an instruction read across a desktop's window; several files imported at once.
+- **Assembly on a machine** (`e2e/machine-assembly.spec.ts`; unit:
+  `shared/src/machineAssembly.test.ts`, `api/src/functions/machine-assemblies.test.ts`): an
+  instruction bound to a machine and signed off until it is completed; a new machine given its
+  model's instruction when it is made.
+- **Change requests** (`e2e/change-requests.spec.ts`; unit:
+  `api/src/functions/change-requests.test.ts`, `app/src/features/changeRequests/search.test.ts`):
+  an inspector flags a step as wrong, and a row of a quality check while doing it; an admin opens
+  the step or row and marks it fixed.
+- **Take photo** (`e2e/camera.spec.ts`): a row's picture taken with the camera; a camera that is
+  not allowed says so.
+- **Search** (`e2e/search.spec.ts`; unit: `app/src/features/search/hits.test.ts`,
+  `recent.test.ts`): the search leads to an assy's steps, to a step and to a drawing, and offers
+  where one left off.
 - **Quality check printing** (`e2e/quality-check-print.spec.ts`, each test with a throwaway
   machine and quality check): Preview from a quality check showing the entire report (front page
   with Machine ID, Department and "Rev: 1" and no document number, the summary, the checklist rows
@@ -1947,7 +2006,9 @@ save based on an outdated copy gets HTTP 412 and "Someone else changed this – 
 latest version."
 
 ```text
-templates/{templateId}/draft.json        draft being edited (a quality check is one too)
+templates/{templateId}/draft.json        draft being edited: a machine template, a final
+                                         inspection, a quality check or an assembly instruction
+                                         (`kind`)
 templates/{templateId}/rev-{n}.json      published revisions, never changed
 templates/{templateId}/publish-request.json  a contributor's request to publish the draft:
                                          waiting or sent back (gone once answered or withdrawn)
@@ -1965,6 +2026,11 @@ follow-ups/{inspectionId}.json           its deviations' follow-up: open or clos
 machines/{machineId}.json                a machine being built: Machine ID, model, serial number
                                          (its checks are inspections naming it, `machineRef`)
 config/quality-check-orders/{templateId}.json  the order of a model's quality checks
+config/change-requests/{id}.json         a step of an assembly instruction, or a row of a quality
+                                         check, flagged as wrong: open or fixed
+machine-assemblies/{machineId}/{id}.json an assembly instruction bound to a machine: the machine's
+                                         own copy (its numbers in the blob's metadata)
+machine-assemblies/{machineId}/{id}.signoffs.json  who signed which of its steps, and when
 table deviations                         one row per deviation, the source for KPIs and the
                                          deviation log
 ```
@@ -1997,7 +2063,8 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
     that is wrong.
   - **`contributor`** also writes the documents: makes and edits the drafts of assembly
     instructions, quality checks and final inspection checklists (pictures included), imports a
-    quality check or instruction file, sees the change requests and marks them fixed, and
+    final inspection, quality check or instruction file under a machine template, sees the change
+    requests and marks them fixed, and
     compares versions. A contributor never publishes: **Request publish** asks an admin, see
     [Contributors, publish requests and Compare](#contributors-publish-requests-and-compare).
   - **`admin`** also publishes (directly, or by signing off a request) and sends requests back,
@@ -2015,7 +2082,8 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
 - `app/public/staticwebapp.config.json` only asks for a signed-in user (`authenticated`) for the
   app and `/api/*`: people on the list have no Static Web Apps role. Every function checks the
   role itself (`endpoint({ role })` in `api/src/lib/http.ts`), and a sign-in without any role gets
-  `403` with "You don't have access to Final Inspection yet…". The app bundle (no data) can be
+  `403` with "You don't have access to Modig Production yet. Ask an admin to add your email in
+  Settings.". The app bundle (no data) can be
   loaded by any signed-in Microsoft account. The only anonymous paths are `/login.html`,
   `/forbidden.html`, `/login-assets/auth.js`, `/login-assets/auth.css`, `/theme.js`, the two
   logos, the favicon, the home screen icons and `/manifest.json`, each with its own exact route: an anonymous wildcard such as
@@ -2039,8 +2107,8 @@ and 5173) on its first storage call; in Azure the rule comes from the Bicep file
 
 Everything Azure needs is in `infra/main.bicep`: a **Static Web App (Free)** that hosts the app and
 its managed Functions API, and one **storage account** (Standard_LRS) with the private blob
-containers `templates`, `inspections`, `images`, `config`, `follow-ups` and `machines`, the
-table `deviations`, 7-day soft
+containers `templates`, `inspections`, `images`, `config`, `follow-ups`, `machines` and
+`machine-assemblies`, the table `deviations`, 7-day soft
 delete and blob CORS for the browser's SAS uploads. The deployment also writes the
 `STORAGE_CONNECTION_STRING` app setting, so there is nothing to set by hand. GitHub Actions
 (`.github/workflows/azure-static-web-apps.yml`) builds and deploys every push to `main`.
@@ -2283,8 +2351,9 @@ monthly fee, so the cost only grows with stored data and traffic.
 
 An assembly instruction is the build of a machine model written as **tasks** of **steps**
 ("Task 1 → 1.3 Mount Base tend 80065 & 82053"). A model may have several ("HHV-3 24-Tools
-scheme"). It replaces the Excel assembly sheet's instruction columns; signing off the work on one
-machine (who, when, status, actual time) is not part of it yet.
+scheme"). It replaces the Excel assembly sheet's instruction columns. Signing the steps off on one
+machine (who and when) is under [Assembly on a machine](#assembly-on-a-machine); the sheet's status
+and actual time are not recorded.
 
 - **Reading** (`/assembly`, everyone): the machines that have published instructions, laid out as
   the Templates page: a **List** (the machine, its model, its instructions by name, their steps
@@ -2298,8 +2367,9 @@ machine (who, when, status, actual time) is not part of it yet.
   words are marked where they are found, a row found by a task names that task, and the ones
   found by name come first. With one row left, `Enter` opens it. The search is kept in the address
   (`?q=`), so coming back from an instruction finds the list as it was left. (A step, a part
-  number or a document is found inside an instruction, or with **Search** in the sidebar.) Admins
-  go on from there to where the instructions are written. An instruction's breadcrumbs lead back
+  number or a document is found inside an instruction, or with **Search** in the sidebar.) Contributors
+  and admins go on from there to where the instructions are written (**Write or edit in
+  Templates**, **Edit**). An instruction's breadcrumbs lead back
   the same way. One opens as
   its tasks with each step a card: its pictures (a click shows them large), what to do, the
   instructions, department and time, the bolts as a table, the part numbers and assy, and its
@@ -2311,7 +2381,10 @@ machine (who, when, status, actual time) is not part of it yet.
   print preview of that revision; **Print preview** in the editor shows the draft as it would
   print, marked "DRAFT – NOT PUBLISHED". See
   [Printing an assembly instruction](#printing-an-assembly-instruction).
-- **Writing** (admins): the same page is the editor. Tasks fold to their headers (an instruction
+- **Writing** (contributors and admins; an admin publishes): on the machine template's **Assembly**
+  tab (Templates → the model → Assembly, `/templates/{id}/assembly`), where **New instruction**
+  makes one and a row opens its editor (`/templates/{id}/assembly/{instructionId}`); **Edit** on the
+  reading page leads there. Tasks fold to their headers (an instruction
   of more than 40 steps opens folded). `Enter` in a task's title starts its steps and `Enter` in a
   step adds the next. A step's **Details** hold its department (picked from the Responsible list in Settings), time (minutes; "1,5 h" is read
   too), assy, part numbers, bolts and documents. Bolts and documents are typed or pasted a line
@@ -2319,9 +2392,9 @@ machine (who, when, status, actual time) is not part of it yet.
   marked up as in a quality check. Undo, drag and drop, autosave, Publish and the revision history
   are the template editor's.
 - **JSON** (`modig-final-inspection/assembly-instruction`, version 1): **Export JSON** in the
-  editor's ⋯ menu; **Import JSON** on the Assembly page takes one file or many, lists each with
-  its name to change, and makes a new draft of each for the machine model chosen (a new model can
-  be named there). Files can be written by hand or by a script: no ids, a bolt as text or as
+  editor's ⋯ menu; **Import JSON** on a machine template's Assembly tab takes one file or many, lists
+  each with its name to change, and makes a new draft of each for that template's machine model.
+  Files can be written by hand or by a script: no ids, a bolt as text or as
   `{ quantity, designation }`, a document as text or as `{ label, target }`. See
   [`seed/examples/assembly-instruction.json`](seed/examples/assembly-instruction.json). Pictures
   are referenced by id and come along only within the same installation.

@@ -9,7 +9,9 @@ import {
   ChecklistKindSchema,
   DeviationRowSchema,
   IdSchema,
+  isPlausibleDate,
   ModelCodeSchema,
+  RequestDateSchema,
   SEVERITIES,
   type ChecklistKind,
   type DeviationRow,
@@ -22,9 +24,7 @@ import {
 // ---------------------------------------------------------------------------------------------
 
 /** "YYYY-MM-DD" in 2000–2099: any date an inspection has, and a month axis that stays small. */
-const FilterDate = z.iso
-  .date()
-  .refine((date) => date >= '2000-01-01' && date <= '2099-12-31', 'Pick a date in 2000–2099');
+const FilterDate = RequestDateSchema;
 
 const InsightsParamsSchema = z
   .object({
@@ -343,7 +343,8 @@ export function aggregateInsights({
       .sort((a, b) => collator.compare(a.machineName, b.machineName) || a.id.localeCompare(b.id)),
     // Every inspection, in scope or not, like the model codes above.
     firstInspectionDate: inspections.reduce<string | null>(
-      (first, { date }) => (date && (first === null || date < first) ? date : first),
+      (first, { date }) =>
+        date && isPlausibleDate(date) && (first === null || date < first) ? date : first,
       null,
     ),
     inspections: {
@@ -374,18 +375,29 @@ export function aggregateInsights({
 /** "2026-10" for "2026-10-07". */
 const monthOf = (date: string) => date.slice(0, 7);
 
-/** "2026-11" → "2026-12" → "2027-01". */
-function nextMonth(month: string): string {
-  const year = Number(month.slice(0, 4));
-  const next = Number(month.slice(5, 7)) + 1;
-  return next > 12 ? `${year + 1}-01` : `${year}-${String(next).padStart(2, '0')}`;
+/** A month as a count of months, so that months compare and step as numbers: "2026-10" → 24321. */
+function monthNumber(date: string): number {
+  const match = /^(\d{4})-(\d{2})/.exec(date);
+  return match ? Number(match[1]) * 12 + Number(match[2]) - 1 : Number.NaN;
 }
 
-/** Every month from the one holding `start` to the one holding `end`, both included. */
+/** The longest month axis: the hundred years of dates a request may carry (`RequestDateSchema`). */
+export const MAX_MONTHS = 1200;
+
+/**
+ * Every month from the one holding `start` to the one holding `end`, both included, and never
+ * more than `MAX_MONTHS`. Months are counted as numbers: stepping "9999-12" as text gives
+ * "10000-01", which sorts before it, and such a loop never ends.
+ */
 export function monthsBetween(start: string, end: string): string[] {
+  const first = monthNumber(start);
+  const last = monthNumber(end);
+  if (!Number.isFinite(first) || !Number.isFinite(last)) return [];
   const months: string[] = [];
-  const last = monthOf(end);
-  for (let month = monthOf(start); month <= last; month = nextMonth(month)) months.push(month);
+  for (let month = first; month <= last && months.length < MAX_MONTHS; month += 1) {
+    const year = String(Math.floor(month / 12)).padStart(4, '0');
+    months.push(`${year}-${String((month % 12) + 1).padStart(2, '0')}`);
+  }
   return months;
 }
 
@@ -399,7 +411,12 @@ function perMonth(
   rows: readonly DeviationRow[],
   byId: ReadonlyMap<string, InsightsInspection>,
 ): Insights['perMonth'] {
-  const dates = scope.map((inspection) => inspection.date).sort();
+  // A date outside 2000–2099 (stored before requests were held to that range) sets no end of the
+  // axis: one such inspection would otherwise stretch it over centuries.
+  const dates = scope
+    .map((inspection) => inspection.date)
+    .filter(isPlausibleDate)
+    .sort();
   const start = query.from ?? dates[0];
   const end = query.to ?? dates.at(-1);
   if (!start || !end) return [];

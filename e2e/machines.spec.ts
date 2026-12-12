@@ -27,6 +27,15 @@ import {
   uniqueMachineId,
 } from './support/storage';
 
+/** A quality check's row card on its page, by its ref ("1.a"), and its status buttons. */
+const rowCard = (page: Page, ref: string) =>
+  page.getByRole('group', { name: new RegExp(`^Row ${ref.replace('.', '\\.')} `) });
+const rowStatus = (page: Page, ref: string, label: 'OK' | 'NOK' | 'N/A') =>
+  rowCard(page, ref)
+    .getByRole('group', { name: `Status, row ${ref}` })
+    .getByRole('button', { name: label, exact: true });
+const saveStatus = (page: Page) => page.locator('main header [role="status"]');
+
 const ADMIN = 'anna.andersson@modig.se';
 const INSPECTOR = 'sam.andersson@modig.se';
 
@@ -180,10 +189,21 @@ test('an inspector makes a machine with the checks ticked and starts one, filled
   await expect(front.getByLabel('Serial number')).toHaveCount(0);
   await expect(front).toContainText('From the machine; an admin can change it there.');
   await expect(front.getByText('Sam Andersson', { exact: true })).toBeVisible();
+  await rowStatus(page, '1.a', 'OK').click();
+  await expect(saveStatus(page)).toHaveText('Saved');
   // It leads back to its machine, where it is in progress.
   await page.getByRole('link', { name: machineId }).first().click();
   await expect(checkCard(page, 'Pre start up')).toContainText('In progress');
   await expect(checkCard(page, 'Pre start up')).toContainText(/QC-\d{4}-\d{4,}/);
+  // Opened again at once, it shows what was saved, and saves on from there. It once opened from
+  // the copy Start had answered with: the row empty again, and the next key refused as someone
+  // else's change.
+  await checkCard(page, 'Pre start up').getByRole('link', { name: 'Open Pre start up' }).click();
+  await page.waitForURL(/\/quality-checks\/[A-Za-z0-9]{16}$/);
+  await expect(rowStatus(page, '1.a', 'OK')).toHaveAttribute('aria-pressed', 'true');
+  await rowStatus(page, '1.b', 'OK').click();
+  await expect(saveStatus(page)).toHaveText('Saved');
+  await page.getByRole('link', { name: machineId }).first().click();
 
   // It is listed under Quality checks now; the final inspection, not started, nowhere yet.
   await page.goto('/quality-checks');
@@ -236,9 +256,13 @@ test('an admin edits a machine’s checklist and updates it to a newer revision,
   await expect(page.locator('main header [role="status"]')).toHaveText('Saved');
   await page.getByRole('button', { name: 'Done' }).click();
 
-  // The check has it; the template doesn't.
+  // The check has it; the template doesn't. The check's page shows its checklist as just saved
+  // and saves on from there: it once opened from the copy the checklist page had loaded, and
+  // its first key was refused as someone else's change.
   await page.waitForURL(new RegExp(`/quality-checks/${checkId}$`));
-  await expect(page.getByText('Check the extra coolant tank of this machine.')).toBeVisible();
+  await expect(rowCard(page, '1.b')).toContainText('Check the extra coolant tank of this machine.');
+  await rowStatus(page, '1.b', 'OK').click();
+  await expect(saveStatus(page)).toHaveText('Saved');
   const stored = InspectionSchema.parse(
     await (await page.request.get(`/api/inspections/${checkId}`)).json(),
   );

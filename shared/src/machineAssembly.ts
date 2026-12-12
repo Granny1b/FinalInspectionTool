@@ -47,6 +47,14 @@ export type AssemblySignOff = z.infer<typeof AssemblySignOffSchema>;
 export const AssemblySignOffsSchema = z.record(IdSchema, AssemblySignOffSchema);
 export type AssemblySignOffs = z.infer<typeof AssemblySignOffsSchema>;
 
+/**
+ * A step's sign-off, if it has one. Looked up as the object's own key: a plain property read
+ * finds `Object.prototype`'s members too, so a step whose id is "constructor" read as signed.
+ */
+export function signOffOf(signOffs: AssemblySignOffs, itemId: string): AssemblySignOff | undefined {
+  return Object.hasOwn(signOffs, itemId) ? signOffs[itemId] : undefined;
+}
+
 export const MachineAssemblySchema = z.object({
   id: IdSchema,
   machineRef: IdSchema,
@@ -156,9 +164,9 @@ export function assemblyProgress(
   let lastSignedInitials: string | undefined;
   let minutesSigned = 0;
   const tasks = sections.map((section): TaskProgress => {
-    const signedItems = section.items.filter((item) => signOffs[item.id]);
+    const signedItems = section.items.filter((item) => signOffOf(signOffs, item.id));
     for (const item of signedItems) {
-      const { at, initials } = signOffs[item.id]!;
+      const { at, initials } = signOffOf(signOffs, item.id)!;
       if (!lastSignedAt || at > lastSignedAt) {
         lastSignedAt = at;
         lastSignedInitials = initials;
@@ -226,7 +234,7 @@ export function withSignOffs(
   itemIds: readonly string[],
   signOff: AssemblySignOff,
 ): AssemblySignOffs {
-  const fresh = itemIds.filter((id) => !signOffs[id]);
+  const fresh = itemIds.filter((id) => !signOffOf(signOffs, id));
   if (fresh.length === 0) return signOffs;
   return { ...signOffs, ...Object.fromEntries(fresh.map((id) => [id, signOff])) };
 }
@@ -240,8 +248,12 @@ export function withoutSignOffs(
   itemIds: readonly string[],
   mayRemove: (signOff: AssemblySignOff) => boolean,
 ): { signOffs: AssemblySignOffs; refused: string[] } {
-  const refused = itemIds.filter((id) => signOffs[id] && !mayRemove(signOffs[id]));
-  const removing = new Set(itemIds.filter((id) => signOffs[id] && mayRemove(signOffs[id])));
+  const signed = itemIds.flatMap((id) => {
+    const signOff = signOffOf(signOffs, id);
+    return signOff ? [{ id, signOff }] : [];
+  });
+  const refused = signed.filter(({ signOff }) => !mayRemove(signOff)).map(({ id }) => id);
+  const removing = new Set(signed.filter(({ signOff }) => mayRemove(signOff)).map(({ id }) => id));
   if (removing.size === 0) return { signOffs, refused };
   return {
     signOffs: Object.fromEntries(Object.entries(signOffs).filter(([id]) => !removing.has(id))),

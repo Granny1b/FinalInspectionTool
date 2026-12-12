@@ -39,6 +39,7 @@ import { LeaveDialog } from '../lib/autosave/LeaveDialog';
 import { SaveStatus } from '../lib/autosave/SaveStatus';
 import { useAutosave } from '../lib/autosave/useAutosave';
 import { useLeaveGuard } from '../lib/autosave/useLeaveGuard';
+import { useLoadedAfresh } from '../lib/useLoadedAfresh';
 import { useReload } from '../lib/autosave/useReload';
 import { useCurrentUser } from '../lib/useMe';
 import { useScrollPaddingBelow } from '../lib/useScrollPaddingBelow';
@@ -47,12 +48,14 @@ import { useScrollPaddingBelow } from '../lib/useScrollPaddingBelow';
  * `/quality-checks/:id/checklist` and `/inspections/:id/checklist` (admins): a machine's check's
  * own checklist, edited as a template is (the same rows, sections, keys, drag and drop and
  * pictures) and autosaved to the check, for this machine only. The check's page saves before
- * leaving for here and loads afresh after, so the two never save over each other.
+ * leaving for here, and each of the two opens only on a copy loaded after it was opened
+ * (useLoadedAfresh), so they never save over each other.
  */
 export function ChecklistEditPage({ kind }: { kind: ChecklistKind }) {
   const { id = '' } = useParams();
   const isAdmin = hasRole(useCurrentUser().roles, 'admin');
   const query = useInspection(id);
+  const afresh = useLoadedAfresh(id, query);
   // Bumped by Reload, so the editor starts over from the freshly loaded check.
   const [opened, setOpened] = useState(0);
 
@@ -70,7 +73,7 @@ export function ChecklistEditPage({ kind }: { kind: ChecklistKind }) {
       />
     );
   }
-  if (query.data) {
+  if (query.data && afresh) {
     const { inspection } = query.data;
     // A spot check has no checklist to edit: its own page.
     if (inspection.kind === 'spot') return <Navigate to={inspectionHref('spot', id)} replace />;
@@ -116,7 +119,9 @@ export function ChecklistEditPage({ kind }: { kind: ChecklistKind }) {
       />
     );
   }
-  if (query.isPending) return <PageLoading label="Loading the checklist…" />;
+  if (query.isPending || (query.data && !query.isError)) {
+    return <PageLoading label="Loading the checklist…" />;
+  }
   if (isMissing(query.error)) return <InspectionNotFound kind={kind} />;
   return (
     <LoadError

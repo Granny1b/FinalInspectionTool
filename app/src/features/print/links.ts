@@ -62,7 +62,10 @@ export function printPath(kind: InspectionKind, id: string): string {
   return `${LIST_PATHS[kind]}/${encodeURIComponent(id)}/print`;
 }
 
-/** `/templates/:id/print`: the draft for admins, the latest revision for inspectors; or revision n. */
+/**
+ * `/templates/:id/print`: the draft for contributors and admins, the latest revision for
+ * inspectors; or revision n.
+ */
 export function templatePrintHref(id: string, revision?: number): string {
   const path = `/templates/${encodeURIComponent(id)}/print`;
   return revision === undefined ? path : `${path}?revision=${revision}`;

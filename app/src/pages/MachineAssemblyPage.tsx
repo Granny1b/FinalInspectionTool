@@ -9,7 +9,7 @@ import {
 } from '@modig/shared';
 import clsx from 'clsx';
 import { ArrowUpCircle, CircleCheck, LoaderCircle, Wrench } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { BackLink } from '../components/BackLink';
 import { Button, ButtonLink } from '../components/Button';
@@ -42,7 +42,11 @@ const INITIALS_KEY = 'assembly.initials';
 export function MachineAssemblyPage() {
   const { id = '', assemblyId = '' } = useParams();
   const query = useMachineAssembly(id, assemblyId);
-  if (query.data) return <Assembly machineId={id} detail={query.data} />;
+  // Keyed by the instruction: another machine's, opened from here, starts with its own state
+  // (what is being signed, a failure shown) rather than this one's.
+  if (query.data) {
+    return <Assembly key={`${id}:${assemblyId}`} machineId={id} detail={query.data} />;
+  }
   if (query.isPending) return <PageLoading label="Loading the assembly instruction…" />;
   if (isMissing(query.error)) {
     return (
@@ -72,6 +76,8 @@ export function MachineAssemblyPage() {
     />
   );
 }
+
+type Request = Parameters<ReturnType<typeof useMachineAssemblyAction>['mutate']>[0];
 
 function Assembly({ machineId, detail }: { machineId: string; detail: MachineAssemblyDetail }) {
   const { assembly, signOffs, latestRevision } = detail;
@@ -114,14 +120,31 @@ function Assembly({ machineId, detail }: { machineId: string; detail: MachineAss
   }, [pathname, assembly.templateId, machineKnown]);
   const email = me.email.toLowerCase();
 
-  const signing = useMemo<Signing>(() => {
-    const run = (itemIds: string[], request: Parameters<typeof action.mutate>[0]) => {
+  // The last action that failed, whichever it was. Each request is followed to its own end:
+  // `mutate`'s callbacks and the mutation's `isError` are the latest call's only, so a step
+  // signed while another was still being saved stayed busy for good, and its failure unseen.
+  const [failure, setFailure] = useState<{ action: Request['action']; error: unknown } | null>(
+    null,
+  );
+  const [updating, setUpdating] = useState(false);
+  const { mutateAsync } = action;
+  const run = useCallback(
+    (itemIds: string[], request: Request) => {
       setPending((current) => new Set([...current, ...itemIds]));
-      action.mutate(request, {
-        onSettled: () =>
+      setFailure(null);
+      return mutateAsync(request)
+        .then(
+          () => undefined,
+          (error: unknown) => setFailure({ action: request.action, error }),
+        )
+        .finally(() =>
           setPending((current) => new Set([...current].filter((id) => !itemIds.includes(id)))),
-      });
-    };
+        );
+    },
+    [mutateAsync],
+  );
+
+  const signing = useMemo<Signing>(() => {
     return {
       signOffs,
       initials: valid.success ? valid.data : '',
@@ -130,16 +153,16 @@ function Assembly({ machineId, detail }: { machineId: string; detail: MachineAss
         const chosen = typed === undefined ? valid : InitialsSchema.safeParse(typed);
         if (!chosen.success) return;
         if (typed !== undefined) setInitials(chosen.data);
-        run(itemIds, { action: 'sign', itemIds, initials: chosen.data });
+        void run(itemIds, { action: 'sign', itemIds, initials: chosen.data });
       },
-      onUnsign: (itemId) => run([itemId], { action: 'unsign', itemIds: [itemId] }),
+      onUnsign: (itemId) => void run([itemId], { action: 'unsign', itemIds: [itemId] }),
       canUnsign: (signOff) => isAdmin || signOff.by.toLowerCase() === email,
       pending,
       personName,
     };
-    // `action.mutate` is stable; the rest is what a sign-off depends on.
+    // `valid` is a new object each render: its two fields are what a sign-off depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signOffs, valid.success, valid.data, isAdmin, email, pending, personName]);
+  }, [signOffs, valid.success, valid.data, isAdmin, email, pending, personName, run]);
 
   const newer = latestRevision !== null && latestRevision > assembly.templateRevision;
   return (
@@ -229,10 +252,13 @@ function Assembly({ machineId, detail }: { machineId: string; detail: MachineAss
             actions={
               <Button
                 variant="secondary"
-                disabled={action.isPending}
-                onClick={() => action.mutate({ action: 'update' })}
+                disabled={updating || pending.size > 0}
+                onClick={() => {
+                  setUpdating(true);
+                  void run([], { action: 'update' }).finally(() => setUpdating(false));
+                }}
               >
-                {action.isPending && action.variables?.action === 'update' ? (
+                {updating ? (
                   <LoaderCircle size={16} aria-hidden="true" className="animate-spin" />
                 ) : (
                   <ArrowUpCircle size={16} aria-hidden="true" />
@@ -245,14 +271,14 @@ function Assembly({ machineId, detail }: { machineId: string; detail: MachineAss
             to this machine; what is signed stays signed.
           </Callout>
         )}
-        {action.isError && (
-          <Callout tone="error" role="alert" onDismiss={() => action.reset()}>
-            {action.variables?.action === 'update'
+        {failure && (
+          <Callout tone="error" role="alert" onDismiss={() => setFailure(null)}>
+            {failure.action === 'update'
               ? 'It could not be updated. '
-              : action.variables?.action === 'unsign'
+              : failure.action === 'unsign'
                 ? 'The sign-off was not taken back. '
                 : 'It was not signed. '}
-            {errorMessage(action.error)}
+            {errorMessage(failure.error)}
           </Callout>
         )}
       </div>

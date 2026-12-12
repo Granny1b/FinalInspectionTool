@@ -17,7 +17,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 import { useImageUrl } from '../../lib/images';
 import { shownImageId } from '../annotate/photos';
 import { Badge } from '../templates/Badge';
-import { count, NOUNS } from './summary';
+import { count, NOUNS, unmatchedEntries } from './summary';
 
 type Side = 'before' | 'after';
 
@@ -385,11 +385,19 @@ function FieldValue({ field, side }: { field: FieldDiff; side: Side }) {
   );
   if (!field.changed) return <>{field.list ? <Entries values={own} /> : own[0]}</>;
   if (field.list) {
+    const unmatched = unmatchedEntries(own, other);
+    // Changed, and every entry has its match on the other side: only the order differs.
+    const reordered = own.length === other.length && !unmatched.includes(true) && own.length > 0;
     return (
-      <Entries
-        values={own}
-        mark={(value) => (other.includes(value) ? value : <Marked side={side}>{value}</Marked>)}
-      />
+      <>
+        <Entries
+          values={own}
+          mark={(value, index) => (unmatched[index] ? <Marked side={side}>{value}</Marked> : value)}
+        />
+        {reordered && side === 'after' && (
+          <p className="mt-0.5 text-xs text-ink-500">The same entries, in a new order.</p>
+        )}
+      </>
     );
   }
   if (!words) return <Marked side={side}>{own[0]}</Marked>;
@@ -414,12 +422,12 @@ function Entries({
   mark = (value) => value,
 }: {
   values: string[];
-  mark?: (value: string) => ReactNode;
+  mark?: (value: string, index: number) => ReactNode;
 }) {
   return (
     <ul className="space-y-0.5">
       {values.map((value, index) => (
-        <li key={index}>{mark(value)}</li>
+        <li key={index}>{mark(value, index)}</li>
       ))}
     </ul>
   );

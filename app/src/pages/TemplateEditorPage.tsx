@@ -17,6 +17,7 @@ import { TabIntro } from '../features/templates/TabIntro';
 import { TemplateEditor } from '../features/templates/TemplateEditor';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { errorMessage, isMissing } from '../lib/api';
+import { useLoadedAfresh } from '../lib/useLoadedAfresh';
 import { useAccess } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
@@ -71,11 +72,12 @@ export function DraftEditor({
   parentId?: string;
 }) {
   const query = useTemplateDetail(id);
+  const afresh = useLoadedAfresh(id, query);
   // Bumped by Reload, so the editor starts over from the freshly loaded draft.
   const [opened, setOpened] = useState(0);
 
   // Once open, the editor stays even if a background refetch fails: it may hold unsaved work.
-  if (query.data) {
+  if (query.data && afresh) {
     const { draft } = query.data.detail;
     const under = kind === 'final' || kind === 'quality';
     if (kind === 'machine' && draft.kind === 'final' && draft.parentId) {
@@ -99,7 +101,9 @@ export function DraftEditor({
     );
   }
   const noun = NOUNS[kind];
-  if (query.isPending) return <PageLoading label={`Loading the ${noun}…`} />;
+  if (query.isPending || (query.data && !query.isError)) {
+    return <PageLoading label={`Loading the ${noun}…`} />;
+  }
   if (isMissing(query.error)) return <TemplateNotFound what={noun} />;
   return (
     <LoadError

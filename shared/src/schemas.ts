@@ -21,6 +21,17 @@ const IsoDateTime = z.iso.datetime({ offset: true });
 /** Calendar date, "YYYY-MM-DD". */
 const IsoDate = z.iso.date();
 
+/** The first and the last date a request may carry: a typo like year 0026 or 9999 is refused. */
+export const EARLIEST_DATE = '2000-01-01';
+export const LATEST_DATE = '2099-12-31';
+/** Whether a "YYYY-MM-DD" date is in 2000–2099. */
+export const isPlausibleDate = (date: string) => date >= EARLIEST_DATE && date <= LATEST_DATE;
+/**
+ * "YYYY-MM-DD" in 2000–2099: every date a request carries (a front page's date, a filter's ends).
+ * Stored documents are read with the plain date, so one written before this bound stays readable.
+ */
+export const RequestDateSchema = IsoDate.refine(isPlausibleDate, 'Pick a date in 2000–2099');
+
 // ---------------------------------------------------------------------------------------------
 // Machine models & settings
 // ---------------------------------------------------------------------------------------------
@@ -272,6 +283,22 @@ export const SectionSchema = z.object({
 });
 export type Section = z.infer<typeof SectionSchema>;
 
+/**
+ * How much one request may carry. The stored schemas have no such bounds, so a document is
+ * always readable; a request is held to them, so that one save cannot write tens of thousands of
+ * deviation rows or a checklist too large to compare. All are far above what a real document has
+ * (the largest assembly instruction is some 360 steps in 14 tasks).
+ */
+export const MAX_SECTIONS = 500;
+export const MAX_ITEMS_PER_SECTION = 2000;
+export const MAX_EXTRA_DEVIATIONS = 500;
+export const MAX_PARTICIPANTS = 50;
+
+/** A checklist's sections as a request carries them: `SectionSchema`, held to the bounds above. */
+export const SectionsInputSchema = z
+  .array(SectionSchema.extend({ items: SectionSchema.shape.items.max(MAX_ITEMS_PER_SECTION) }))
+  .max(MAX_SECTIONS);
+
 export const TemplateStatusSchema = z.enum(['draft', 'published']);
 export type TemplateStatus = z.infer<typeof TemplateStatusSchema>;
 
@@ -297,9 +324,18 @@ export type TemplateKind = z.infer<typeof TemplateKindSchema>;
  * written before that also had a typed document number, made by and date: they are dropped when
  * read (and when such a file is imported).
  */
+/** The longest name a document may be given: a final inspection's, a quality check's front page's. */
+export const MAX_NAME = 200;
+/**
+ * The longest title a document is stored with. A title is its name behind a prefix ("Final
+ * inspection – ", "Quality check – "), so it needs more room than the name: with the same bound
+ * a name of the full length made a document that was written and could never be read again.
+ */
+export const MAX_TITLE = MAX_NAME + 40;
+
 export const QualityFrontSchema = z.object({
   /** The in-process check, "Pre start up": the quality check is called after it. Required to publish. */
-  name: z.string().max(200),
+  name: z.string().max(MAX_NAME),
   /** The department that owns the check, e.g. "Quality" (from the Responsible list). */
   department: z.string().max(200),
 });
@@ -325,9 +361,10 @@ export const TemplateSchema = z.object({
   /**
    * A machine template's own name ("RigiMill MG"). A final inspection's own name ("Start-up"):
    * it is called "Final inspection – {name}" (`finalInspectionTitle`). A quality check's is
-   * "Quality check – {its front page's name}", kept in step with the front page.
+   * "Quality check – {its front page's name}", kept in step with the front page. The room past
+   * the 200 characters a name may be typed with is for that prefix (`MAX_TITLE`).
    */
-  name: z.string().max(200),
+  name: z.string().max(MAX_TITLE),
   /**
    * A final inspection and a quality check have their machine template's code, copied when they
    * are created; where it matters (a machine's checks) the machine template's own is read.
@@ -519,9 +556,10 @@ export const InspectionSchema = z.object({
    * machine only), and update it to a newer revision of its template.
    */
   templateSnapshot: z.object({
-    name: z.string().max(200),
+    /** The document's title: "Final inspection – {name}", so longer than a name (`MAX_TITLE`). */
+    name: z.string().max(MAX_TITLE),
     sections: z.array(SectionSchema),
-    /** Quality checks only: the quality check's front page (name, department, document no.). */
+    /** Quality checks only: the quality check's front page (name, department). */
     quality: QualityFrontSchema.optional(),
   }),
   front: InspectionFrontSchema,

@@ -5,6 +5,7 @@ import {
   deviationsPerInspection,
   firstPassRate,
   insightsQueryParams,
+  MAX_MONTHS,
   monthsBetween,
   parseInsightsQuery,
   TOP_CHECKPOINTS,
@@ -168,6 +169,16 @@ describe('monthsBetween', () => {
     ]);
     expect(monthsBetween('2026-10-01', '2026-10-31')).toEqual(['2026-10']);
     expect(monthsBetween('2026-10-01', '2026-09-30')).toEqual([]);
+  });
+
+  it('ends for any pair of dates, and is never longer than a hundred years', () => {
+    // Stepped as text, the month after "9999-12" was "10000-01", which sorts before it.
+    const toTheEnd = monthsBetween('2026-01-10', '9999-12-15');
+    expect(toTheEnd).toHaveLength(MAX_MONTHS);
+    expect(toTheEnd[0]).toBe('2026-01');
+    expect(toTheEnd.at(-1)).toBe('2125-12');
+    expect(monthsBetween('0026-11-05', '0027-01-01')).toEqual(['0026-11', '0026-12', '0027-01']);
+    expect(monthsBetween('', '2026-01-01')).toEqual([]);
   });
 });
 
@@ -370,6 +381,23 @@ describe('aggregateInsights', () => {
       ),
     ).toEqual(['2025-12', '2026-01', '2026-02', '2026-03']);
     expect(aggregate(FINALISED, []).perMonth).toEqual([]);
+  });
+
+  it('keeps a date outside 2000–2099 from setting the months or the first date', () => {
+    const inspections = [
+      inspection('1', { date: '0026-11-05' }),
+      inspection('2', { date: '2026-01-20' }),
+      inspection('3', { date: '2026-02-03' }),
+      inspection('4', { date: '9999-12-31' }),
+    ];
+    const result = aggregate(FINALISED, inspections, [row('1'), row('3')]);
+    expect(result.perMonth).toEqual([
+      { month: '2026-01', inspections: 1, deviations: 0 },
+      { month: '2026-02', inspections: 1, deviations: 1 },
+    ]);
+    expect(result.firstInspectionDate).toBe('2026-01-20');
+    // Only such dates: no axis at all, rather than one that runs for centuries.
+    expect(aggregate(FINALISED, [inspection('4', { date: '9999-12-31' })]).perMonth).toEqual([]);
   });
 
   it('groups sections and resps ignoring case and spaces, extra deviations apart', () => {

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { TemplateSchema, type Guide, type Item, type Template } from './schemas';
+import { qualityCheckTitle } from './qualityChecks';
+import {
+  MAX_ITEMS_PER_SECTION,
+  MAX_NAME,
+  MAX_SECTIONS,
+  TemplateSchema,
+  type Guide,
+  type Item,
+  type Template,
+} from './schemas';
 import { qualityCheckExport, templateExport } from './templateTransfer';
 import {
   CreateAnyTemplateRequestSchema,
@@ -235,6 +244,20 @@ describe('hasUnpublishedChanges', () => {
 });
 
 describe('request schemas', () => {
+  it('holds a saved checklist to a number of sections and of rows in one', () => {
+    const draft = { name: 'Start-up', modelCode: 'RMMG', sections: [] };
+    const items = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `i${index}`, text: 'Row' }));
+    const sections = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ id: `s${index}`, title: 'S', items: [] }));
+    const parse = (value: unknown) => TemplateDraftInputSchema.safeParse(value).success;
+    expect(parse({ ...draft, sections: sections(MAX_SECTIONS) })).toBe(true);
+    expect(parse({ ...draft, sections: sections(MAX_SECTIONS + 1) })).toBe(false);
+    const section = (count: number) => [{ id: 's1', title: 'S', items: items(count) }];
+    expect(parse({ ...draft, sections: section(MAX_ITEMS_PER_SECTION) })).toBe(true);
+    expect(parse({ ...draft, sections: section(MAX_ITEMS_PER_SECTION + 1) })).toBe(false);
+  });
+
   it('draft input keeps only editor-owned fields', () => {
     const parsed = TemplateDraftInputSchema.parse({
       ...base,
@@ -425,6 +448,28 @@ describe('quality checks', () => {
     expect(
       validateForPublish({ ...base, kind: 'assembly', name: ' ' }).map((i) => i.message),
     ).toEqual(['The assembly instruction needs a name.']);
+  });
+
+  it('fits the title of a front page name of the full length', () => {
+    const quality = { ...check.quality!, name: 'n'.repeat(MAX_NAME) };
+    const named = { ...check, quality, name: qualityCheckTitle(quality) };
+    expect(named.name.length).toBeGreaterThan(MAX_NAME);
+    expect(TemplateDraftInputSchema.safeParse(named).success).toBe(true);
+    // Stored with the same bound as the name, such a draft was written and never read again.
+    expect(TemplateSchema.safeParse(named).success).toBe(true);
+    expect(
+      TemplateDraftInputSchema.safeParse({
+        ...named,
+        quality: { ...quality, name: `${quality.name}n` },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('takes a how of only spaces for none, as the comparison and the merge do', () => {
+    const none = withItem({ how: undefined });
+    const publishedNone: Template = { ...none, status: 'published', revision: 1 };
+    expect(hasUnpublishedChanges(withItem({ how: '  ' }), publishedNone)).toBe(false);
+    expect(hasUnpublishedChanges(withItem({ how: ' x ' }), publishedNone)).toBe(true);
   });
 
   it('counts changes to the front page and to how, references and time', () => {

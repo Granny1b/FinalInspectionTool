@@ -623,6 +623,21 @@ describe('PUT /api/machines/{id}', () => {
       expect.objectContaining({ machineName: 'Magellan#1B', serialNumber: 'RM-2026-099' }),
     ]);
 
+    // Reopened, the finalised one follows its machine again: left with the old ones, no later
+    // save could change them, since a save never does on a machine's check.
+    const finalised = await loaded(done.inspection.id);
+    const reopened = await call(reopenInspection, {
+      who: admin,
+      method: 'POST',
+      id: done.inspection.id,
+      ifMatch: finalised.etag,
+    });
+    expect(reopened.status).toBe(200);
+    expect((await loaded(done.inspection.id)).inspection).toMatchObject({
+      state: 'in_progress',
+      front: { machineName: 'Magellan#1B', serialNumber: 'RM-2026-099' },
+    });
+
     // An outdated page gets the conflict; a Machine ID in use is refused.
     const stale = await call(updateMachine, {
       who: admin,

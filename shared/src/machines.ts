@@ -20,8 +20,10 @@ import {
 import {
   IdSchema,
   InspectionFrontSchema,
+  MAX_PARTICIPANTS,
   ModelCodeSchema,
-  SectionSchema,
+  RequestDateSchema,
+  SectionsInputSchema,
   type InspectionKind,
   type RowResult,
 } from './schemas';
@@ -113,10 +115,8 @@ export type AddMachineCheckRequest = z.infer<typeof AddMachineCheckRequestSchema
  * date is today and Checked by (participants) the person starting it unless given.
  */
 export const StartCheckRequestSchema = z.object({
-  date: InspectionFrontSchema.shape.date
-    .refine((date) => date >= '2000-01-01' && date <= '2099-12-31', 'Pick a date in 2000–2099')
-    .optional(),
-  participants: InspectionFrontSchema.shape.participants.max(50).optional(),
+  date: RequestDateSchema.optional(),
+  participants: InspectionFrontSchema.shape.participants.max(MAX_PARTICIPANTS).optional(),
 });
 export type StartCheckRequest = z.infer<typeof StartCheckRequestSchema>;
 
@@ -125,7 +125,7 @@ export type StartCheckRequest = z.infer<typeof StartCheckRequestSchema>;
  * from the template keep their ids; new rows have new ones. A row removed takes its result with
  * it.
  */
-export const ChecklistInputSchema = z.object({ sections: z.array(SectionSchema) });
+export const ChecklistInputSchema = z.object({ sections: SectionsInputSchema });
 export type ChecklistInput = z.infer<typeof ChecklistInputSchema>;
 
 /**

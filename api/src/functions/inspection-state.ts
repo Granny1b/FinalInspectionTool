@@ -33,6 +33,7 @@ import {
   writeInspection,
   type StoredInspection,
 } from '../lib/inspections';
+import { loadMachine, withMachineFront } from '../lib/machines';
 
 export const finaliseInspection = endpoint({ role: 'inspector' }, async (req, context, user) => {
   const { stored, ifMatch } = await loadCurrent(req);
@@ -68,8 +69,20 @@ export const reopenInspection = endpoint({ role: 'admin' }, async (req, context,
     updatedAt: new Date().toISOString(),
     updatedBy: user.email,
   };
-  return commit(reopened, ifMatch, context);
+  return commit(await withCurrentMachine(reopened, user.email), ifMatch, context);
 });
+
+/**
+ * A machine's check, reopened, with the Machine ID and serial number the machine has now. While
+ * it was finalised it kept the ones it was finalised with, also through an edit of the machine;
+ * in progress again it follows its machine, as its other checks do. Without this a save would
+ * keep the old ones for good, since a save never changes them on a machine's check.
+ */
+async function withCurrentMachine(reopened: Inspection, by: string): Promise<Inspection> {
+  if (!reopened.machineRef) return reopened;
+  const machine = await loadMachine(reopened.machineRef);
+  return (machine && withMachineFront(reopened, machine.data, by)) ?? reopened;
+}
 
 /** The inspection, once its If-Match has been checked: an outdated page always gets the 412. */
 async function loadCurrent(

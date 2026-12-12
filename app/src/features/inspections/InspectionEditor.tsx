@@ -108,7 +108,7 @@ import {
   changeState,
   fetchInspection,
   finaliseIssuesOf,
-  inspectionKeys,
+  markInspectionShownStale,
   isUnavailable,
   saveInspection,
   useDeleteInspection,
@@ -206,9 +206,9 @@ export function InspectionEditor({
   const [server, setServer] = useState<ServerState>(() => serverState(inspection));
   const finalised = server.state === 'finalised';
 
-  // The list (progress, #NOK) is refetched when it is next shown, not after every autosave.
-  const markListStale = () =>
-    void queryClient.invalidateQueries({ queryKey: inspectionKeys.list, refetchType: 'none' });
+  // The lists, the machine's page and the deviation log (progress, state, deviations) are
+  // fetched again when they are next shown, not after every autosave.
+  const markListStale = () => markInspectionShownStale(queryClient);
 
   const [saver, saveState] = useAutosave<InspectionDraftInput>({
     etag: loaded.etag,

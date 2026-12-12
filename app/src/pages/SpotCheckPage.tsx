@@ -6,6 +6,7 @@ import { inspectionHref } from '../features/inspections/listFilter';
 import { useInspection } from '../features/inspections/queries';
 import { SpotCheckEditor } from '../features/spotChecks/SpotCheckEditor';
 import { errorMessage, isMissing } from '../lib/api';
+import { useLoadedAfresh } from '../lib/useLoadedAfresh';
 
 /**
  * /spot-checks/:id — one spot check: what was looked at and what was found, with photos; finalise
@@ -15,13 +16,14 @@ import { errorMessage, isMissing } from '../lib/api';
 export function SpotCheckPage() {
   const { id = '' } = useParams();
   const query = useInspection(id);
+  const afresh = useLoadedAfresh(id, query);
   const [params] = useSearchParams();
   const initialFinding = params.get('deviation') ?? undefined;
   // Bumped by Reload, so the page starts over from the freshly loaded spot check.
   const [opened, setOpened] = useState(0);
 
   // Once open, the page stays even if a background refetch fails: it may hold unsaved work.
-  if (query.data) {
+  if (query.data && afresh) {
     const { kind } = query.data.inspection;
     if (kind !== 'spot') {
       const search = params.toString();
@@ -42,7 +44,9 @@ export function SpotCheckPage() {
       />
     );
   }
-  if (query.isPending) return <PageLoading label="Loading the spot check…" />;
+  if (query.isPending || (query.data && !query.isError)) {
+    return <PageLoading label="Loading the spot check…" />;
+  }
   if (isMissing(query.error)) return <InspectionNotFound kind="spot" />;
   return (
     <LoadError

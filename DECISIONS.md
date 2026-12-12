@@ -4293,7 +4293,7 @@ require any data here."
   is its checklist.** The name, model and cover in a `rev-n.json` are what they were that day and
   are no longer read; everywhere a revision is used (a new inspection, a machine's check, Update
   to latest, the list, the read-only pages and prints) the template's current ones are put over
-  it (`withMachineTemplate` in the API, `underItsTemplate` in the app).
+  it (`withMachineTemplate` in the API, since renamed `underHolder`; `underItsTemplate` in the app).
   - So `hasUnpublishedChanges` compares a final inspection's checklist only: renaming a template
     or changing its picture no longer says "Unpublished changes", which would have brought Publish
     back to a page that has none.
@@ -5095,3 +5095,145 @@ that way". The logo's swoosh rises to the right and its artwork is right-aligned
   it is now on the left of the same line.
 - **In the Word export too**: the number first, then the logo at the line's right tab stop.
 - **The app itself is unchanged**: the sidebar and the sign-in page keep the logo where it was.
+
+## Audit: bugs, security and speed (2026-12-12)
+
+The user asked for "a full check of this software. Look for bugs, unoptimized code, vulnerable
+code", with at most ten agents, and for the documentation to be brought up to date. Six read the
+code, each a different part (the API's security, the API's correctness, the shared logic and the
+seed, the pages for filling in, the pages for writing and printing, and speed with front-end
+security), one compared the documentation with the code, and three tried to refute what the six
+found. 53 findings became 51 after duplicates; 44 were confirmed, 6 refuted and 1 left uncertain.
+What follows is what was changed, what was left and why.
+
+### Fixed: the API and the shared logic
+
+- **A date a request carries is in 2000–2099** (`RequestDateSchema`): a front page's date on
+  create, save and start, as the filters' dates already were. A stored date is read as it is, so
+  nothing written before becomes unreadable; saving such an inspection asks for a date in range.
+  Found as: any inspector could save `9999-12-31`, and Insights' "All time" then never answered.
+  Its months were stepped as text, and the month after `9999-12` is `10000-01`, which sorts before
+  it, so the loop ran until the worker was out of memory.
+- **The month axis cannot run away whatever is stored.** `monthsBetween` counts months as numbers
+  and stops at 1200 (a hundred years); a date outside 2000–2099 sets neither end of the axis nor
+  the first inspection date. One typo of a year (`0026`) had left the chart with a single month.
+- **A title has more room than a name** (`MAX_NAME` 200, `MAX_TITLE` 240). A final inspection is
+  stored on its inspections as "Final inspection – {name}" and a quality check as "Quality check –
+  {name}", both held to the same 200 characters as the name. A name near that length made a
+  document that was written and then failed every read: the quality check's draft, with it the
+  list of all templates, and every inspection started from such a final inspection. The stored
+  bounds are the ones raised, so a document already in that state reads again.
+- **A saved draft is parsed before it is stored**, as a new one always was, so what the schema
+  would refuse to read is never written. A typed name longer than 200 characters is a 400.
+- **One request carries a bounded amount**: 500 sections, 2000 rows in a section, 500 extra
+  findings, 50 participants. On the request schemas only; the stored ones have no such bounds.
+  One save could otherwise write tens of thousands of deviation rows into the log everyone reads.
+  Annotations and the points of a drawn line are left unbounded: they make one document large and
+  nobody else's page slow, and a real photo with many strokes must not be refused.
+- **The assembly action route answers 404 for anything but sign, unsign and update.** The handler
+  was looked up on a plain object, so `…/constructor` found `Object` and ran it outside the role
+  check: it answered 200 with the request itself, to a sign-in with no role. An own-key lookup now.
+- **A sign-off is looked up as an own key too** (`signOffOf`): a step whose id is `constructor`
+  read as signed by nobody and could not be signed. Only a hand-made save could give a step such
+  an id, so `IdSchema` is left as it is: tightening a stored schema risks old documents.
+- **Reopening a machine's check puts the machine's current Machine ID and serial number on it.**
+  A finalised check keeps the ones it was finalised with, also through an edit of the machine,
+  and a save never changes them on a machine's check: reopened, it kept the old ones for good.
+- **A machine's page no longer leaves a promise unwatched.** The order of its quality checks was
+  started before the checks were read and awaited after; when it failed first, nothing caught it,
+  and an unhandled rejection ends the Functions worker for everyone. Awaited together now.
+- **The sign-in pages know all three roles.** `auth.js` listed inspector and admin, so a
+  contributor who opened `/login.html` signed in was sent to the forbidden page and shown
+  "GET /api/me HTTP 200" as a refused request.
+- **A blank How is no How** when a draft is compared with what is published (`publishedContent`
+  trims, as the merge and Compare already did): a space typed into an empty field made a document
+  "unpublished" with nothing for Compare to show.
+- **The workbook converter says which times it left out**, text ("15 min") as much as a fraction.
+
+### Fixed: the app
+
+- **An editor opens only on a copy loaded after its page was opened** (`useLoadedAfresh`, with
+  `refetchOnMount: 'always'` on the two queries). This replaces "Every visit loads the draft
+  afresh (no cache)" and "Every visit loads the inspection afresh (`gcTime` 0)" as the way that
+  is guaranteed: `gcTime` 0 on the query did not do it. A copy put in the cache by Create, Import
+  or Start is kept for five minutes whatever the query asks for later (the library only ever
+  raises that time), and a check's page and its Edit checklist page read the same query, which is
+  therefore never dropped between them. So "No false conflicts between the two editors" did not
+  hold either. In both cases an editor opened from the old copy: the work looked lost, and the
+  first key was refused as if someone else had changed the document. The cost is one more request
+  and a moment of "Loading…" after Create and Start.
+- **Compare loads the draft afresh on every visit** and keeps none, for the same reason: it showed
+  the draft from before a fix made a moment ago, and Publish from it was refused.
+- **A change to an inspection marks stale everything that shows it**
+  (`markInspectionShownStale`): the lists, its machine's page, the machines list, the dashboard
+  and the deviation log, after a save, finalise, reopen and delete. "One's own changes still show
+  at once" was only true of the inspections list; a check finalised a moment ago was "In progress"
+  on its machine for up to 30 seconds.
+- **Closing a deviation no longer fetches the whole log again.** The answer holds what the server
+  stored and is put into the log; the log is fetched when it is next opened. Each close had read
+  and sent every deviation of the kind again.
+- **The deviation log draws 200 deviations at a time**, whole machines, with Show more. It still
+  loads every deviation once and filters in the browser, and its summary and count are of the
+  whole view. Closed deviations never leave the log; at 9,000 of them Closed or All built some
+  600,000 elements and froze the page.
+- **Each sign-off is followed to its own end** on a machine's assembly page. Signing a second step
+  while the first was still being saved left the first busy for good, and its failure unseen:
+  callbacks given to `mutate` run for the latest call only.
+- **Two orders of quality checks made in quick succession are saved one after the other**, each
+  over the version the one before left. Side by side they carried the same ETag and the second
+  was refused as someone else's change.
+- **Removing a check that is already gone counts as removed**, as the other deletes do.
+- **Deleting a machine says what goes with it**: its assembly instructions and how many steps are
+  signed on them. The API still deletes them with the machine, as recorded; refusing while steps
+  are signed is the stricter rule and is the owner's to ask for.
+- **The machine's page and a machine's assembly page are keyed by what they show**, so one
+  machine's open dialog or notice is not carried to the next one opened.
+- **An assembly instruction opened from another search hit starts from that hit's address**: the
+  box kept the search before, and the step linked to was filtered away.
+- **Ctrl+Z reaches the bolt, part number, document and time fields**: they showed what was typed
+  until left, so an undo changed the draft and not the field, and the next key wrote it all back.
+- **Compare marks a list's entries one for one** and says "The same entries, in a new order" when
+  that is all that changed; an entry written twice, or a list reordered, read as changed with
+  nothing marked.
+- **A quality check's preview offers "per page" only where there are deviation cards**: not with
+  Only checklist.
+
+### Left as it is
+
+- **Deleting an inspection deletes the images it names**, also one that belongs to another
+  document if a hand-made save named it. Checking ownership needs a record of who uploaded what,
+  which the app does not keep; it takes a signed-in user and a direct call to the API.
+- **Add check, add assembly, start a check and a machine template's import are not atomic.** Two
+  requests in the same instant can leave two copies, or a start can carry a Machine ID from just
+  before an edit. The same class as the races already accepted here "with a handful of users".
+- **Speed at a size the installation does not have**: the machines list and the dashboard read
+  the whole deviations table; a machine's page lists every inspection; an autosave is answered
+  with the whole inspection; an open assembly page fetches its copy every 20 seconds; Insights'
+  top checkpoints is quadratic (0.3 s at 1,500 quality checks); the revision cache holds 60. All
+  were measured or read, none is slow at about 50 machines a year, and each fix changes a contract
+  or a cache that has tests of its own. The first to matter will be the machines list.
+- **The lists of inspections draw every row.** Not measured as slow; left uncertain.
+- **A reader's instruction list shows the draft's task titles and time** under the published name.
+- **"100.0%" first-pass rate with one failed row in 2,400.** Rounding; the line under it has the
+  exact numbers.
+- **Unlink closes its dialog before the request has run**, so a key typed in that second can be
+  lost.
+- **A bolt line that looks like a quantity** ("6 x 30 dowel pin" as a designation) is read as one
+  when the list is edited. The JSON file's object form states it without doubt.
+
+### Refuted
+
+- The deploy action pinned to a major tag, the deviation log's pictures read eight inspections at
+  a time, and an import reading every draft are recorded decisions.
+- A save that fails after its write is already handled by the editor (it reconciles on the 412).
+- "Nothing found" for a spot check while the list loads cannot happen: the three lists are one
+  query.
+- The README's missing routes had been added the same day, before the verifier read it.
+
+### Tests
+
+Unit tests for each fix in `shared` (dates, the month axis, titles, bounds, a blank How,
+sign-offs), the API (the action route, reopen after a machine's edit, full-length names), the seed
+(the converter's warnings) and the app (the delete message, the log's pages and its follow-up,
+Compare's lists). End to end: a contributor on the sign-in page, a check reopened after Start, and
+a check's page after its checklist was edited.

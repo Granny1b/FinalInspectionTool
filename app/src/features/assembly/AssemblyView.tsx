@@ -2,6 +2,7 @@ import {
   assemblyProgress,
   formatMinutes,
   InitialsSchema,
+  signOffOf,
   stepRef,
   stepsMinutes,
   totalMinutes,
@@ -104,6 +105,17 @@ export function AssemblyView({ sections, issues, signing, flagFor }: Props) {
     element?.scrollIntoView({ block: id.startsWith('row-') ? 'center' : 'start' });
   }, [location.hash, location.key]);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  // Another search hit opened on the same page (the next instruction, another number, another
+  // step) starts from what its address asks for. The page stays mounted from hit to hit, so
+  // without this the box kept the search before, and the step linked to was filtered away. A
+  // link to a task ("#section-") is the task list's own and keeps what is typed.
+  const asked = `${location.pathname}|${params.get('q') ?? ''}|${linkedRow ?? ''}`;
+  const [askedFor, setAskedFor] = useState(asked);
+  if (asked !== askedFor) {
+    setAskedFor(asked);
+    setFilter({ ...NO_FILTER, query: params.get('q') ?? '' });
+    setFolded(new Set());
+  }
   const [picturesOf, setPicturesOf] = useState<string | null>(null);
   const departments = useMemo(() => departmentCounts(sections), [sections]);
   // On a machine: only the steps still to sign.
@@ -137,7 +149,10 @@ export function AssemblyView({ sections, issues, signing, flagFor }: Props) {
     const shown = shownTasks(sections, shownFilter);
     if (!hideSigned || !signOffs) return shown;
     return shown
-      .map((task) => ({ ...task, steps: task.steps.filter(({ item }) => !signOffs[item.id]) }))
+      .map((task) => ({
+        ...task,
+        steps: task.steps.filter(({ item }) => !signOffOf(signOffs, item.id)),
+      }))
       .filter((task) => task.steps.length > 0);
   }, [sections, shownFilter, hideSigned, signOffs]);
   const filtering = isFiltering(shownFilter) || (hideSigned && signing !== undefined);
@@ -349,7 +364,7 @@ function SignTaskDialog({
 }) {
   const index = sections.findIndex((section) => section.id === sectionId);
   const section = sections[index];
-  const remaining = (section?.items ?? []).filter((item) => !signing.signOffs[item.id]);
+  const remaining = (section?.items ?? []).filter((item) => !signOffOf(signing.signOffs, item.id));
   if (!section || remaining.length === 0) return null;
   return (
     <ConfirmDialog
@@ -621,12 +636,12 @@ function TaskSection({
                 issues={issues.items.get(item.id)}
                 onOpenPictures={onOpenPictures}
                 sign={signing && signActions}
-                signOff={signing?.signOffs[item.id]}
+                signOff={signing && signOffOf(signing.signOffs, item.id)}
                 signedBy={signedBy(signing, item.id)}
                 canUnsign={canUnsign(signing, item.id)}
                 busy={signing?.pending.has(item.id) ?? false}
                 // Only an unsigned step shows them: a signed one is left alone while they are typed.
-                initials={signing && !signing.signOffs[item.id] ? signing.initials : ''}
+                initials={signing && !signOffOf(signing.signOffs, item.id) ? signing.initials : ''}
                 linked={linkedRow === item.id}
                 onFlag={onFlag}
               />
@@ -652,12 +667,12 @@ function TaskSection({
 
 /** Who signed the step, by name, for its tooltip. */
 function signedBy(signing: Signing | undefined, itemId: string): string | undefined {
-  const signOff = signing?.signOffs[itemId];
+  const signOff = signing && signOffOf(signing.signOffs, itemId);
   return signing && signOff ? signing.personName(signOff.by) : undefined;
 }
 
 function canUnsign(signing: Signing | undefined, itemId: string): boolean {
-  const signOff = signing?.signOffs[itemId];
+  const signOff = signing && signOffOf(signing.signOffs, itemId);
   return signing !== undefined && signOff !== undefined && signing.canUnsign(signOff);
 }
 

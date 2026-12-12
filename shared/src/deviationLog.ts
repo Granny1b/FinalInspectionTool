@@ -17,14 +17,13 @@ import {
   IdSchema,
   InspectionKindSchema,
   ModelCodeSchema,
+  RequestDateSchema,
   type InspectionKind,
 } from './schemas';
 
 const IsoDateTime = z.iso.datetime({ offset: true });
 /** "YYYY-MM-DD" in 2000–2099, as the front page's dates and Insights' filters. */
-const LogDate = z.iso
-  .date()
-  .refine((date) => date >= '2000-01-01' && date <= '2099-12-31', 'Pick a date in 2000–2099');
+const LogDate = RequestDateSchema;
 
 // ---------------------------------------------------------------------------------------------
 // Follow-up: PUT /api/inspections/{id}/follow-ups/{key}, stored in follow-ups/{inspectionId}.json

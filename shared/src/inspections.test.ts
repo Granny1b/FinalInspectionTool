@@ -18,7 +18,13 @@ import {
   StartSpotCheckRequestSchema,
   validateForFinalise,
 } from './inspections';
-import { INSPECTION_NUMBER_PATTERN, InspectionSchema } from './schemas';
+import {
+  INSPECTION_NUMBER_PATTERN,
+  InspectionSchema,
+  MAX_EXTRA_DEVIATIONS,
+  MAX_NAME,
+  MAX_PARTICIPANTS,
+} from './schemas';
 import type { Inspection, Template } from './schemas';
 
 const template: Template = {
@@ -249,6 +255,16 @@ describe('snapshotTemplate', () => {
       'Final inspection – Mill-Ex2',
     );
     expect(snapshotTemplate({ ...template, name: '' }).name).toBe('Final inspection');
+  });
+
+  it('fits the title of a name of the full length', () => {
+    // The title is longer than the name; held to the same length, the copy could not be read.
+    const named = { ...template, name: 'n'.repeat(MAX_NAME) };
+    const snapshot = snapshotTemplate(named);
+    expect(snapshot.name.length).toBeGreaterThan(MAX_NAME);
+    expect(InspectionSchema.safeParse(inspection({ templateSnapshot: snapshot })).success).toBe(
+      true,
+    );
   });
 
   it('keeps a quality check’s front page and its rows’ how, references, time and pictures', () => {
@@ -492,6 +508,60 @@ describe('request schemas', () => {
       StartQualityCheckRequestSchema.safeParse({
         templateId: 'qc1',
         front: { ...front, date: '6 Nov' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('holds a sent date to 2000–2099, and what one save may carry to a bound', () => {
+    const draft = InspectionDraftInputSchema.parse(inspection());
+    const withDate = (date: string) =>
+      InspectionDraftInputSchema.safeParse({ ...draft, front: { ...draft.front, date } });
+    expect(withDate('2099-12-31').success).toBe(true);
+    for (const date of ['9999-12-31', '0026-11-05', '1999-12-31']) {
+      expect(withDate(date).error?.issues[0], date).toMatchObject({
+        path: ['front', 'date'],
+        message: 'Pick a date in 2000–2099',
+      });
+    }
+    const front = { machineName: 'M', serialNumber: 'S', participants: [], date: '9999-12-31' };
+    expect(StartQualityCheckRequestSchema.safeParse({ templateId: 'qc1', front }).success).toBe(
+      false,
+    );
+    expect(
+      CreateInspectionRequestSchema.safeParse({
+        templateId: 'tpl1',
+        front: { ...front, location: '' },
+      }).success,
+    ).toBe(false);
+    // A stored date is read as it is: a document written before the bound stays readable.
+    expect(
+      InspectionSchema.safeParse(
+        inspection({ front: { ...draft.front, modelCode: 'RMMG', date: '9999-12-31' } }),
+      ).success,
+    ).toBe(true);
+
+    const extra = { id: 'x', description: 'Loose cable', severity: 'minor' };
+    const extras = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ ...extra, id: `x${index}` }));
+    expect(
+      InspectionDraftInputSchema.safeParse({
+        ...draft,
+        extraDeviations: extras(MAX_EXTRA_DEVIATIONS),
+      }).success,
+    ).toBe(true);
+    expect(
+      InspectionDraftInputSchema.safeParse({
+        ...draft,
+        extraDeviations: extras(MAX_EXTRA_DEVIATIONS + 1),
+      }).success,
+    ).toBe(false);
+    expect(
+      InspectionDraftInputSchema.safeParse({
+        ...draft,
+        front: {
+          ...draft.front,
+          participants: Array.from({ length: MAX_PARTICIPANTS + 1 }, () => 'A'),
+        },
       }).success,
     ).toBe(false);
   });

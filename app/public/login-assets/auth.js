@@ -14,7 +14,7 @@
  *   | { kind: 'failed', status: number }} Access
  */
 
-const APP_ROLES = ['inspector', 'admin'];
+const APP_ROLES = ['inspector', 'contributor', 'admin'];
 /** Where the app records a refused request before coming here (REFUSAL_KEY in app/src/lib/api.ts). */
 const REFUSAL_KEY = 'auth.refused';
 const page = document.body.dataset.page;

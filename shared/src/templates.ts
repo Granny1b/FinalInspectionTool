@@ -10,8 +10,10 @@ import { PublishRequestSchema } from './publishRequests';
 import {
   IdSchema,
   MachineModelSchema,
+  MAX_NAME,
   ModelCodeSchema,
   QualityFrontSchema,
+  SectionsInputSchema,
   TemplateKindSchema,
   TemplateSchema,
   type MachineModel,
@@ -37,13 +39,13 @@ export const TemplateDraftInputSchema = TemplateSchema.pick({
   coverImageId: true,
   quality: true,
   sections: true,
-});
+}).extend({ sections: SectionsInputSchema });
 export type TemplateDraftInput = z.infer<typeof TemplateDraftInputSchema>;
 
-const TemplateNameSchema = z.string().trim().min(1, 'Name is required').max(200);
+const TemplateNameSchema = z.string().trim().min(1, 'Name is required').max(MAX_NAME);
 
 /** A quality check's name ("Pre start up"), required when it is created and to publish it. */
-const QualityNameSchema = z.string().trim().min(1, 'Name is required').max(200);
+const QualityNameSchema = z.string().trim().min(1, 'Name is required').max(MAX_NAME);
 
 /** A machine template: the holder of a model's documents (see TEMPLATE_KINDS). */
 export function isMachineTemplate(template: { kind?: TemplateKind | undefined }): boolean {
@@ -465,7 +467,7 @@ function publishedContent(t: TemplateContent): string {
         i.id,
         i.text,
         i.guide ?? null,
-        i.how || null,
+        i.how?.trim() ? i.how : null,
         i.references?.length ? i.references : null,
         i.timeHours ?? null,
         // An assembly step's fields, in one key order, with the empty ones left out.

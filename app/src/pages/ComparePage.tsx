@@ -126,11 +126,18 @@ export function ComparePage() {
 const versionLabel = (version: CompareVersion) =>
   version === 'draft' ? 'Draft' : `Rev ${version}`;
 
-/** A document's draft with its ETag and revisions, read for comparing (not the editor's copy). */
+/**
+ * A document's draft with its ETag and revisions, read for comparing (not the editor's copy).
+ * Loaded afresh on every visit and never kept, as the editor's is: the editor's saves do not
+ * reach this copy, so a kept one showed the draft from before a fix made a moment ago, and
+ * Publish from here was refused over its outdated ETag.
+ */
 function useCompared(id: string) {
   return useQuery({
     queryKey: [...templateKeys.detail(id), 'compare'],
     queryFn: ({ signal }) => fetchTemplate(id, signal),
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 

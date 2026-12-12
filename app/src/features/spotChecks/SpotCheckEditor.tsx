@@ -48,7 +48,7 @@ import {
   changeState,
   fetchInspection,
   finaliseIssuesOf,
-  inspectionKeys,
+  markInspectionShownStale,
   isUnavailable,
   saveInspection,
   useDeleteInspection,
@@ -112,11 +112,8 @@ export function SpotCheckEditor({ loaded, onReload, initialFinding }: Props) {
   const [server, setServer] = useState<ServerState>(() => serverState(inspection));
   const finalised = server.state === 'finalised';
 
-  // The machine's page and the lists are fetched again when they are next shown.
-  const markStale = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: inspectionKeys.list, refetchType: 'none' });
-    void queryClient.invalidateQueries({ queryKey: machineKeys.all, refetchType: 'none' });
-  }, [queryClient]);
+  // The machine's page, the lists and the deviation log are fetched again when next shown.
+  const markStale = useCallback(() => markInspectionShownStale(queryClient), [queryClient]);
 
   const [saver, saveState] = useAutosave<InspectionDraftInput>({
     etag: loaded.etag,

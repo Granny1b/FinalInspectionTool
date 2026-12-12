@@ -17,6 +17,7 @@ import {
   TemplateDetailSchema,
   TemplateListSchema,
   TemplateSchema,
+  MAX_NAME,
   type ApiError,
   type QualityFront,
   type Section,
@@ -303,6 +304,57 @@ describe('PUT /api/templates/{id} of a quality check', () => {
       quality: { ...front, name: 'Run in' },
       sections,
     });
+  });
+
+  it('stores a name of the full length under a title that can be read back', async () => {
+    const { template } = await machine();
+    const { draft, etag } = await newCheck(template.id);
+    const name = 'n'.repeat(MAX_NAME);
+    // As the editor sends it: the front page, and the title that follows from it as the name.
+    const response = await put(
+      draft.id,
+      {
+        name: `Quality check – ${name}`,
+        modelCode: 'RMMG',
+        quality: { ...front, name },
+        sections: [],
+      },
+      etag,
+    );
+    expect(response.status).toBe(200);
+    // With the title held to the name's length the draft was stored and failed every read
+    // after it: its own, and the list of all templates with it.
+    const read = await getTemplate(
+      request({ principal: admin, params: { id: draft.id } }),
+      context(),
+    );
+    expect(TemplateDetailSchema.parse(read.jsonBody).draft.name).toBe(`Quality check – ${name}`);
+    expect((await listTemplates(request({ principal: admin }), context())).status).toBe(200);
+
+    const tooLong = await put(
+      draft.id,
+      { name: '', modelCode: 'RMMG', quality: { ...front, name: `${name}n` }, sections: [] },
+      etagOf(response),
+    );
+    expect(tooLong.status).toBe(400);
+  });
+
+  it('holds a final inspection’s name to the length it can be given a title with', async () => {
+    const { template } = await machine();
+    const created = await post(createTemplate, {
+      kind: 'final',
+      parentId: template.id,
+      name: 'Start-up',
+    });
+    expect(created.status).toBe(201);
+    const { draft } = TemplateDetailSchema.parse(created.jsonBody);
+    const save = (name: string, ifMatch: string) =>
+      put(draft.id, { name, modelCode: 'RMMG', sections: [] }, ifMatch);
+    const full = await save('n'.repeat(MAX_NAME), etagOf(created));
+    expect(full.status).toBe(200);
+    const over = await save('n'.repeat(MAX_NAME + 1), etagOf(full));
+    expect(over.status).toBe(400);
+    expect(errorOf(over).message).toBe(`A name can be at most ${MAX_NAME} characters.`);
   });
 
   it('keeps the front page when the editor leaves it out', async () => {

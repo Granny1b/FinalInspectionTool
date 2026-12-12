@@ -3,16 +3,19 @@
  *
  *   templates/{templateId}/draft.json
  *   templates/{templateId}/rev-{n}.json      immutable published revisions
+ *   templates/{templateId}/publish-request.json  a contributor's request to publish the draft
  *   inspections/{inspectionId}.json
  *   images/{imageId}.jpg                     photos, and flattened copies of marked-up photos
  *   config/settings.json                     machine models, default location, company info, lists
  *   config/people.json                       who may use the app: name, email, role
  *   config/inspection-counter.json           counter for FI-YYYY-NNNN numbers (final inspections)
  *   config/quality-check-counter.json        counter for QC-YYYY-NNNN numbers (quality checks)
+ *   config/spot-check-counter.json           counter for SC-YYYY-NNNN numbers (spot checks)
  *   follow-ups/{inspectionId}.json           its deviations' follow-up: open or closed, the action
  *   machines/{machineId}.json                a machine being built (its checks are inspections)
  *   config/quality-check-orders/{templateId}.json  the order of a machine model's quality checks
- *   config/change-requests/{id}.json               a step of an instruction flagged for change
+ *   config/change-requests/{id}.json               a step of an instruction, or a row of a
+ *                                                  quality check, flagged for change
  *   machine-assemblies/{machineId}/{id}.json           an assembly instruction bound to a machine
  *   machine-assemblies/{machineId}/{id}.signoffs.json  who signed which of its steps, and when
  *

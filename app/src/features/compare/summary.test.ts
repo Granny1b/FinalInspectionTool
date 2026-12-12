@@ -1,6 +1,6 @@
 import type { DiffCounts } from '@modig/shared';
 import { describe, expect, it } from 'vitest';
-import { summaryParts } from './summary';
+import { summaryParts, unmatchedEntries } from './summary';
 
 const NONE: DiffCounts = {
   changed: 0,
@@ -36,5 +36,18 @@ describe('summaryParts', () => {
     expect(
       summaryParts({ ...NONE, changed: 2, sectionsAdded: 1, sectionsRemoved: 2 }, 'assembly'),
     ).toEqual(['2 steps changed', '1 task added', '2 tasks removed']);
+  });
+});
+
+describe('unmatchedEntries', () => {
+  it('marks what the other side has not, one for one', () => {
+    expect(unmatchedEntries(['M8x20', 'M10x30'], ['M8x20'])).toEqual([false, true]);
+    expect(unmatchedEntries(['M8x20'], ['M8x20', 'M10x30'])).toEqual([false]);
+    // Written twice against once: the second is the new one.
+    expect(unmatchedEntries(['M8x20', 'M8x20'], ['M8x20'])).toEqual([false, true]);
+    expect(unmatchedEntries(['M8x20'], ['M8x20', 'M8x20'])).toEqual([false]);
+    // The same entries in another order: nothing to mark on either side.
+    expect(unmatchedEntries(['a', 'b'], ['b', 'a'])).toEqual([false, false]);
+    expect(unmatchedEntries([], ['a'])).toEqual([]);
   });
 });

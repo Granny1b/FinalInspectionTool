@@ -13,8 +13,11 @@ import {
   InspectionFrontSchema,
   InspectionKindSchema,
   InspectionStateSchema,
+  MAX_EXTRA_DEVIATIONS,
+  MAX_PARTICIPANTS,
   MAX_SPOT_CHECK_ABOUT,
   ModelCodeSchema,
+  RequestDateSchema,
   RowResultSchema,
   SPOT_CHECK_TEMPLATE_ID,
   type AnnotatedImage,
@@ -45,7 +48,11 @@ export const INSPECTION_NOUNS: Record<InspectionKind, string> = {
 };
 
 /** Front-page fields people fill in. The model comes from the template and never changes. */
-export const InspectionFrontInputSchema = InspectionFrontSchema.omit({ modelCode: true });
+export const InspectionFrontInputSchema = InspectionFrontSchema.omit({ modelCode: true }).extend({
+  /** In 2000–2099, as the date field allows: a stored date is read as it is, a sent one is held to it. */
+  date: RequestDateSchema,
+  participants: InspectionFrontSchema.shape.participants.max(MAX_PARTICIPANTS),
+});
 export type InspectionFrontInput = z.infer<typeof InspectionFrontInputSchema>;
 
 /**
@@ -77,8 +84,8 @@ export const StartQualityCheckRequestSchema = z.object({
     machineName: MachineIdSchema,
     serialNumber: SerialNumberSchema,
     /** Who did the check ("Checked by"), as participants are on a final inspection. */
-    participants: InspectionFrontSchema.shape.participants,
-    date: InspectionFrontSchema.shape.date,
+    participants: InspectionFrontSchema.shape.participants.max(MAX_PARTICIPANTS),
+    date: RequestDateSchema,
   }),
 });
 export type StartQualityCheckRequest = z.infer<typeof StartQualityCheckRequestSchema>;
@@ -118,7 +125,7 @@ export const SPOT_CHECK_TEMPLATE = { templateId: SPOT_CHECK_TEMPLATE_ID, templat
 export const InspectionDraftInputSchema = z.object({
   front: InspectionFrontInputSchema,
   results: z.record(IdSchema, RowResultSchema),
-  extraDeviations: z.array(ExtraDeviationSchema),
+  extraDeviations: z.array(ExtraDeviationSchema).max(MAX_EXTRA_DEVIATIONS),
 });
 export type InspectionDraftInput = z.infer<typeof InspectionDraftInputSchema>;
 

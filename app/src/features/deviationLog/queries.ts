@@ -19,6 +19,7 @@ import {
 import { useMutation, useMutationState, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { apiDownload, apiFetch } from '../../lib/api';
+import { withFollowUp } from './model';
 
 export const deviationLogKeys = {
   /** Everything here: a follow-up changes the log and the inspection's follow-ups alike. */
@@ -100,9 +101,11 @@ type Snapshot = { log?: DeviationLog; followUps?: FollowUps };
 
 /**
  * PUT …/follow-ups/{key}. The change shows in the log and on the inspection's Deviations tab as
- * soon as it is sent; if it fails, both go back to what they were and the error is the caller's
- * to show. Afterwards both are fetched again, so they show what the server stored (its date and
- * name for a close that left them to it).
+ * soon as it is sent; if it fails, both go back to what they were (and are fetched again) and
+ * the error is the caller's to show. The answer is what the server stored (its date and name for
+ * a close that left them to it) and is put in both. The log is not fetched again for it: that is
+ * every deviation of its kind, read and sent anew for each one closed, while the answer already
+ * holds all that changed. It is fetched when it is next opened, like everything else.
  */
 export function useSetFollowUp() {
   const queryClient = useQueryClient();
@@ -158,14 +161,25 @@ export function useSetFollowUp() {
       queryClient.setQueryData(deviationLogKeys.log(kind), snapshot.log);
       queryClient.setQueryData(deviationLogKeys.followUps(inspectionId), snapshot.followUps);
     },
-    onSuccess: (followUp, { inspectionId, key }) => {
+    onSuccess: (followUp, { inspectionId, kind, key }) => {
       queryClient.setQueryData<FollowUps>(deviationLogKeys.followUps(inspectionId), (followUps) =>
         followUps
           ? { ...followUps, followUps: { ...followUps.followUps, [key]: followUp } }
           : followUps,
       );
+      queryClient.setQueryData<DeviationLog>(deviationLogKeys.log(kind), (log) =>
+        log ? withFollowUp(log, inspectionId, key, followUp) : log,
+      );
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: deviationLogKeys.all }),
+    onSettled: (_followUp, error) =>
+      Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: deviationLogKeys.all,
+          ...(!error && { refetchType: 'none' as const }),
+        }),
+        // A machine's page counts its open and closed deviations.
+        queryClient.invalidateQueries({ queryKey: ['machines'], refetchType: 'none' }),
+      ]),
   });
 }
 

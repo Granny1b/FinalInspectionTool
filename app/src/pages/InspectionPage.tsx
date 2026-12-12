@@ -8,6 +8,7 @@ import { NotStartedCheck } from '../features/machines/NotStartedCheck';
 import { inspectionHref } from '../features/inspections/listFilter';
 import { useInspection } from '../features/inspections/queries';
 import { errorMessage, isMissing } from '../lib/api';
+import { useLoadedAfresh } from '../lib/useLoadedAfresh';
 
 /**
  * /inspections/:id — fill in, finalise and (admins) reopen one inspection; /quality-checks/:id
@@ -17,6 +18,7 @@ import { errorMessage, isMissing } from '../lib/api';
 export function InspectionPage({ kind }: { kind: ChecklistKind }) {
   const { id = '' } = useParams();
   const query = useInspection(id);
+  const afresh = useLoadedAfresh(id, query);
   // The deviation log opens the Deviations tab (?tab=deviations), at one deviation (&deviation=).
   const [params] = useSearchParams();
   const initialTab = params.get('tab') === 'deviations' ? 'deviations' : 'checklist';
@@ -25,7 +27,7 @@ export function InspectionPage({ kind }: { kind: ChecklistKind }) {
   const [opened, setOpened] = useState(0);
 
   // Once open, the page stays even if a background refetch fails: it may hold unsaved work.
-  if (query.data) {
+  if (query.data && afresh) {
     const actual = query.data.inspection.kind;
     // A spot check's findings are its page: the log's link to one keeps its `deviation`.
     if (actual !== kind) {
@@ -53,7 +55,9 @@ export function InspectionPage({ kind }: { kind: ChecklistKind }) {
     );
   }
   const noun = kind === 'quality' ? 'quality check' : 'inspection';
-  if (query.isPending) return <PageLoading label={`Loading the ${noun}…`} />;
+  if (query.isPending || (query.data && !query.isError)) {
+    return <PageLoading label={`Loading the ${noun}…`} />;
+  }
   if (isMissing(query.error)) return <InspectionNotFound kind={kind} />;
   return (
     <LoadError

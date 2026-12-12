@@ -4,10 +4,12 @@ import {
   deviationsTabHref,
   filterFromParams,
   filterToParams,
+  groupsWithin,
   isFiltered,
   listChoices,
   logView,
   queryOf,
+  withFollowUp,
   type LogFilter,
 } from './model';
 
@@ -306,5 +308,55 @@ describe('listChoices', () => {
       'Safety',
       'No category',
     ]);
+  });
+});
+
+describe('groupsWithin', () => {
+  it('takes whole machines from the top until the page is full', () => {
+    const entries = [
+      ...Array.from({ length: 3 }, (_, index) =>
+        entry({ inspectionId: 'a', key: `a${index}`, machineName: 'A', serialNumber: '1' }),
+      ),
+      ...Array.from({ length: 2 }, (_, index) =>
+        entry({ inspectionId: 'b', key: `b${index}`, machineName: 'B', serialNumber: '2' }),
+      ),
+      entry({ inspectionId: 'c', key: 'c0', machineName: 'C', serialNumber: '3' }),
+    ];
+    const { groups, shown } = logView(entries, { ...OPEN, status: 'all' }, TODAY);
+    expect(shown).toBe(6);
+    expect(groups).toHaveLength(3);
+    // A machine is never cut in two: the one that fills the page is drawn whole.
+    const first = groupsWithin(groups, 4);
+    expect(first.groups).toHaveLength(2);
+    expect(first.shown).toBe(groups[0]!.entries.length + groups[1]!.entries.length);
+    expect(groupsWithin(groups, 1).groups).toHaveLength(1);
+    expect(groupsWithin(groups, 100)).toEqual({ groups, shown: 6 });
+    expect(groupsWithin([], 100)).toEqual({ groups: [], shown: 0 });
+  });
+});
+
+describe('withFollowUp', () => {
+  it('puts what the server stored on the one deviation it is of', () => {
+    const log = { entries: LOG, machines: [], unreadableRows: 0 };
+    const stored = {
+      status: 'closed' as const,
+      action: 'New labels',
+      closedOn: '2026-11-06',
+      closedBy: 'Sam Andersson',
+      updatedAt: '2026-11-06T09:00:00.000Z',
+      updatedBy: 'sam@modig.se',
+    };
+    const next = withFollowUp(log, 'A000000000000001', 'b', stored);
+    expect(next.entries.find((entry) => entry.key === 'b')).toMatchObject({
+      status: 'closed',
+      action: 'New labels',
+      closedOn: '2026-11-06',
+      closedBy: 'Sam Andersson',
+    });
+    // Nothing else changes: not another deviation, nor the same key of another inspection.
+    expect(next.entries.filter((entry) => entry.key !== 'b')).toEqual(
+      LOG.filter((entry) => entry.key !== 'b'),
+    );
+    expect(withFollowUp(log, 'A000000000000009', 'b', stored).entries).toEqual(LOG);
   });
 });
