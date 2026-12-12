@@ -306,13 +306,17 @@ export type TemplateStatus = z.infer<typeof TemplateStatusSchema>;
  * What a document in the `templates` container is:
  * - `machine`: a **machine template**, the holder of a machine model's documents: its name, its
  *   model and its picture, and nothing else. It is never published; it is in effect as saved.
+ *   One without a model is a **general card** ("CMM", "Pre-assembly"): the holder of documents
+ *   that are no model's own. It has quality checks and assembly instructions, no final
+ *   inspections, and any number of them may exist.
  * - `final`: a final inspection kept under a machine template (`parentId`), which may have
  *   several ("Final inspection – Start-up").
  * - `quality`: one of its quality checks (in-process checks along the build, such as "Quality
  *   check – Pre start up"), under the machine template too.
  * - `assembly`: an assembly instruction for the model (its build as tasks of steps, "HHV-3
  *   24-Tools scheme"). It belongs to its model (`modelCode`), not to a machine template: a model
- *   is built before anyone sets up its template.
+ *   is built before anyone sets up its template. A general card's belongs to the card
+ *   (`parentId`) and has no model.
  */
 export const TEMPLATE_KINDS = ['machine', 'final', 'quality', 'assembly'] as const;
 export const TemplateKindSchema = z.enum(TEMPLATE_KINDS);
@@ -356,7 +360,10 @@ export const TemplateSchema = z.object({
   id: IdSchema,
   /** Templates stored before quality checks existed have no kind: see above. */
   kind: TemplateKindSchema.default('final'),
-  /** A final inspection's or a quality check's machine template. */
+  /**
+   * A final inspection's or a quality check's machine template; a general card's assembly
+   * instruction's card.
+   */
   parentId: IdSchema.optional(),
   /**
    * A machine template's own name ("RigiMill MG"). A final inspection's own name ("Start-up"):
@@ -368,8 +375,9 @@ export const TemplateSchema = z.object({
   /**
    * A final inspection and a quality check have their machine template's code, copied when they
    * are created; where it matters (a machine's checks) the machine template's own is read.
+   * Left out for a general card and its documents: they are no model's (`isGeneral`).
    */
-  modelCode: ModelCodeSchema,
+  modelCode: ModelCodeSchema.optional(),
   /** Published revision number; a draft carries last published + 1. */
   revision: z.number().int().min(1),
   status: TemplateStatusSchema,

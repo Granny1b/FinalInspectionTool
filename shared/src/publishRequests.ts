@@ -52,7 +52,8 @@ export const PublishRequestEntrySchema = PublishRequestSchema.extend({
   /** A quality check's machine template. */
   parentId: IdSchema.optional(),
   name: z.string(),
-  modelCode: ModelCodeSchema,
+  /** Left out for a general card's documents. */
+  modelCode: ModelCodeSchema.optional(),
   /** The revision publishing it makes. */
   draftRevision: z.number().int().min(1),
   /** Latest published revision, or null if it has never been published. */

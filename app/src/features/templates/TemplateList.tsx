@@ -21,6 +21,8 @@ type Props = {
   /** Each template's assembly instructions, by its id. */
   instructions: ReadonlyMap<string, TemplateSummary[]>;
   models: MachineModel[] | undefined;
+  /** General cards: no model column, and no final inspections. */
+  general?: boolean;
 };
 
 /**
@@ -35,6 +37,7 @@ export function TemplateList({
   qualityChecks,
   instructions,
   models,
+  general = false,
 }: Props) {
   const personName = usePersonName();
   return (
@@ -42,9 +45,9 @@ export function TemplateList({
       columns={[
         { label: 'Template' },
         { label: 'Machine model' },
-        { label: 'Assembly', from: 'sm' },
-        { label: 'Quality checks', from: 'sm' },
-        { label: 'Final inspections' },
+        { label: 'Assembly', from: general ? undefined : 'sm' },
+        { label: 'Quality checks', from: general ? undefined : 'sm' },
+        ...(general ? [] : [{ label: 'Final inspections' }]),
         { label: 'Last edited', from: 'md' },
       ]}
     >
@@ -60,9 +63,11 @@ export function TemplateList({
             name={template.name || 'Untitled template'}
             model={modelName(models, template.modelCode)}
           >
-            <CountCell count={written.length} names={instructionNames(written)} />
-            <CountCell count={checks.length} names={qualityCheckNames(checks)} />
-            <CountCell count={finals.length} names={finalInspectionNames(finals)} always />
+            <CountCell count={written.length} names={instructionNames(written)} always={general} />
+            <CountCell count={checks.length} names={qualityCheckNames(checks)} always={general} />
+            {!general && (
+              <CountCell count={finals.length} names={finalInspectionNames(finals)} always />
+            )}
             <EditedCell
               date={formatDate(edited.updatedAt)}
               by={personName(edited.updatedBy)}

@@ -6,6 +6,7 @@ import {
   checklistChangesText,
   finalInspectionTitle,
   compareQualityChecks,
+  isGeneral,
   machineStage,
   MACHINE_STAGES,
   qualityCheckShortName,
@@ -190,6 +191,8 @@ export type CheckChoice = {
   title: string;
   /** The revision a copy is made of now. */
   revision: number;
+  /** A general card's: the card's name ("CMM"). */
+  card?: string;
 };
 
 /**
@@ -232,7 +235,13 @@ export function checkChoices(
 }
 
 /** A published assembly instruction a machine can be bound to. */
-export type AssemblyChoice = { templateId: string; title: string; revision: number };
+export type AssemblyChoice = {
+  templateId: string;
+  title: string;
+  revision: number;
+  /** A general card's: the card's name ("CMM"). */
+  card?: string;
+};
 
 /** The published assembly instructions of `modelCode`, by name. */
 export function assemblyChoices(
@@ -255,6 +264,57 @@ export function assemblyChoices(
 }
 
 /**
+ * What a general card ("CMM", "Pre-assembly") has for machines: its published assembly
+ * instructions by name and its published quality checks in their order. Any machine, of any
+ * model, may be given them; none is given them unless someone picks them.
+ */
+export type GeneralChoices = {
+  cardId: string;
+  name: string;
+  instructions: AssemblyChoice[];
+  checks: CheckChoice[];
+};
+
+/** The general cards with something published for machines, by name. */
+export function generalChoices(templates: readonly TemplateSummary[]): GeneralChoices[] {
+  return templates
+    .filter((template) => template.kind === 'machine' && isGeneral(template))
+    .map((card): GeneralChoices => {
+      const name = card.name.trim() || 'Untitled';
+      const published = (kind: 'quality' | 'assembly') =>
+        templates.filter(
+          (template) =>
+            template.kind === kind &&
+            template.parentId === card.id &&
+            template.publishedRevision !== null,
+        );
+      return {
+        cardId: card.id,
+        name,
+        instructions: published('assembly')
+          .map((template) => ({
+            templateId: template.id,
+            title: template.publishedName ?? template.name,
+            revision: template.publishedRevision!,
+            card: name,
+          }))
+          .sort((a, b) => BY_NAME.compare(a.title, b.title)),
+        checks: published('quality')
+          .sort(compareQualityChecks)
+          .map((template) => ({
+            templateId: template.id,
+            kind: 'quality',
+            title: qualityCheckShortName(template.publishedName ?? template.name),
+            revision: template.publishedRevision!,
+            card: name,
+          })),
+      };
+    })
+    .filter((card) => card.instructions.length > 0 || card.checks.length > 0)
+    .sort((a, b) => BY_NAME.compare(a.name, b.name) || a.cardId.localeCompare(b.cardId));
+}
+
+/**
  * The machine models a machine can be made of, by name: those with something published for a
  * machine to get (an assembly instruction, a quality check or a final inspection).
  */
@@ -265,11 +325,14 @@ export function machineModels(
   const codes = new Set(
     templates
       .filter((template) => template.kind === 'machine' || template.kind === 'assembly')
-      .map((template) =>
-        template.kind === 'assembly'
-          ? (template.publishedModelCode ?? template.modelCode)
-          : template.modelCode,
-      ),
+      .flatMap((template) => {
+        // A general card, and its instructions, are no model's.
+        const code =
+          template.kind === 'assembly'
+            ? (template.publishedModelCode ?? template.modelCode)
+            : template.modelCode;
+        return code ? [code] : [];
+      }),
   );
   return [...codes]
     .filter(

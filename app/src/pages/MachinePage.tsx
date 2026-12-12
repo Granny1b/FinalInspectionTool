@@ -27,6 +27,7 @@ import { MachineStatusBadge } from '../features/machines/MachineStatus';
 import {
   CHECK_PATHS,
   checkChoices,
+  generalChoices,
   checkTitle,
   deleteMachineMessage,
   nextCheck,
@@ -144,9 +145,10 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
   // machine keeps the instructions bound to it and their sign-offs; they are back with the switch.
   const showAssembly = settings.data?.showAssembly === true;
   const templates = useTemplates();
-  const missing = checkChoices(templates.data ?? [], machine.modelCode).filter(
-    (choice) => !checks.some((check) => check.templateId === choice.templateId),
-  );
+  const missing = [
+    ...checkChoices(templates.data ?? [], machine.modelCode),
+    ...generalChoices(templates.data ?? []).flatMap((card) => card.checks),
+  ].filter((choice) => !checks.some((check) => check.templateId === choice.templateId));
   const assemblySteps = (assemblies.data ?? []).reduce((sum, entry) => sum + entry.steps, 0);
   const assemblySigned = (assemblies.data ?? []).reduce((sum, entry) => sum + entry.signed, 0);
   const canAdd = {

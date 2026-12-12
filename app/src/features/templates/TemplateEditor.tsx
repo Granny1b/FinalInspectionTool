@@ -1,6 +1,8 @@
 import {
   APP_NAME,
   finalInspectionTitle,
+  GENERAL_LABEL,
+  isGeneral,
   newQualityFront,
   qualityCheckTitle,
   sameTemplateContent,
@@ -82,7 +84,7 @@ import {
   finalInspectionHref,
   finalInspectionsHref,
   finalInspectionsOf,
-  machineTemplateOf,
+  instructionHolder,
   templateAssemblyHref,
   templateOverviewHref,
   fetchTemplate,
@@ -409,7 +411,7 @@ export function TemplateEditor({ loaded, onReload }: Props) {
       new Set(
         machineTemplates(templates.data ?? [])
           .filter((template) => template.id !== id)
-          .map((template) => template.modelCode),
+          .flatMap((template) => (template.modelCode ? [template.modelCode] : [])),
       ),
     [templates.data, id],
   );
@@ -423,14 +425,14 @@ export function TemplateEditor({ loaded, onReload }: Props) {
           ? finalInspectionTitle(draft.name)
           : 'Untitled final inspection';
   const machine = templates.data?.find((template) => template.id === parentId);
-  // An assembly instruction is kept under its model's machine template.
+  // An assembly instruction is kept under its model's machine template, or its general card.
   const machineTemplate = assembly
-    ? machineTemplateOf(templates.data ?? [], loaded.detail.draft.modelCode)
+    ? instructionHolder(templates.data ?? [], loaded.detail.draft)
     : undefined;
-  const machineName = modelName(
-    settings.data?.machineModels,
-    machine?.modelCode ?? draft.modelCode,
-  );
+  // What the template it is under is called: its model, or a general card's own name.
+  const machineName = isGeneral(loaded.detail.draft)
+    ? (overview ? draft.name : (machineTemplate ?? machine)?.name)?.trim() || GENERAL_LABEL
+    : modelName(settings.data?.machineModels, machine?.modelCode ?? draft.modelCode);
   // Deleting a machine template deletes its final inspections and quality checks too, and leaves
   // its model's assembly instructions without one: the dialog says so.
   const qualityChecks = useMemo(
@@ -442,7 +444,8 @@ export function TemplateEditor({ loaded, onReload }: Props) {
     [overview, templates.data, id],
   );
   const instructionCount = overview
-    ? assemblyInstructionsOf(templates.data ?? [], loaded.detail.draft.modelCode).length
+    ? assemblyInstructionsOf(templates.data ?? [], { id, modelCode: loaded.detail.draft.modelCode })
+        .length
     : 0;
 
   const navigate = useNavigate();
@@ -576,6 +579,7 @@ export function TemplateEditor({ loaded, onReload }: Props) {
         <MachineHeader
           templateId={id}
           modelCode={draft.modelCode}
+          name={draft.name}
           coverImageId={draft.coverImageId}
           tab="overview"
         />

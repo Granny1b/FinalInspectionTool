@@ -27,6 +27,7 @@ import {
   useTemplateDetail,
   useTemplateRevision,
   useTemplates,
+  documentModelLabel,
 } from '../features/templates/queries';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { isMissing } from '../lib/api';
@@ -180,11 +181,15 @@ function AssemblyTemplatePrint({ template, draft, revision }: PrintProps) {
             tasks,
             cover,
             companyName: settings.data.companyName,
-            modelLabel: modelName(settings.data.machineModels, template.modelCode),
+            modelLabel: documentModelLabel(
+              templates.data ?? [],
+              settings.data.machineModels,
+              template,
+            ),
             personName: (email) => personName(directory, email),
           })
         : null,
-    [template, draft, printedOn, tasks, cover, settings.data, directory],
+    [template, draft, printedOn, tasks, cover, settings.data, directory, templates.data],
   );
   const images = usePrintImages(model, settings.data?.logoImageId, { appendix: false });
   if (settings.isError) return <PrintLoadError query={settings} />;
@@ -251,6 +256,8 @@ function AssemblyTemplatePrint({ template, draft, revision }: PrintProps) {
 function QualityTemplatePrint({ template, draft, back: page, revision }: PrintProps) {
   const settings = useSettings();
   const people = usePeopleDirectory();
+  // For a general card's quality check: the card's name stands where a model's would.
+  const templates = useTemplates();
   const directory = people.data;
   const model = useMemo(
     () =>
@@ -258,11 +265,15 @@ function QualityTemplatePrint({ template, draft, back: page, revision }: PrintPr
         ? qualityInstructionsPrint(template, {
             draft,
             companyName: settings.data.companyName,
-            modelLabel: modelName(settings.data.machineModels, template.modelCode),
+            modelLabel: documentModelLabel(
+              templates.data ?? [],
+              settings.data.machineModels,
+              template,
+            ),
             personName: (email) => personName(directory, email),
           })
         : null,
-    [template, draft, settings.data, directory],
+    [template, draft, settings.data, directory, templates.data],
   );
   const images = usePrintImages(model, settings.data?.logoImageId, { appendix: false });
   if (settings.isError) return <PrintLoadError query={settings} />;

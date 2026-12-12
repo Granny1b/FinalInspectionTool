@@ -7,6 +7,10 @@
  * (`parentId`), and the model's assembly instructions (`kind: 'assembly'`, for the model). The
  * same routes create, import, save and delete all of them.
  *
+ * A general card ("CMM", "Pre-assembly") is a machine template without a model: its quality
+ * checks and its assembly instructions are under it (`parentId`), it has no final inspections,
+ * and there may be any number of them.
+ *
  *   GET    /api/templates         inspector    TemplateSummary[]
  *   POST   /api/templates         contributor  CreateTemplateRequest | CreateFinalInspectionRequest |
  *                                              CreateQualityCheckRequest | CreateAssemblyRequest
@@ -49,7 +53,9 @@ import {
   TemplateSchema,
   withAvailableImages,
   withNewIds,
+  isGeneral,
   type ImportAssemblyRequest,
+  type ImportGeneralAssemblyRequest,
   type ImportFinalInspectionRequest,
   type ImportQualityCheckRequest,
   type ImportTemplateResponse,
@@ -111,7 +117,16 @@ export const createTemplate = endpoint({ role: 'contributor' }, async (req, _con
   const body = await readJsonBody(req, CreateAnyTemplateRequestSchema);
   checkMayCreate(body, user);
   let created: { draft: Template; etag: string };
-  if (body.kind === 'assembly') {
+  if (body.kind === 'assembly' && 'parentId' in body) {
+    const card = await loadGeneralCard(body.parentId);
+    created = await writeNewDraft({
+      kind: 'assembly',
+      parentId: card.id,
+      name: body.name,
+      sections: [],
+      updatedBy: user.email,
+    });
+  } else if (body.kind === 'assembly') {
     const { name, modelCode, newModel } = body;
     await prepareAssemblyModel(modelCode, newModel, user.email);
     created = await writeNewDraft({
@@ -127,14 +142,14 @@ export const createTemplate = endpoint({ role: 'contributor' }, async (req, _con
     created = await writeNewDraft({
       kind: 'quality',
       parentId: machine.id,
-      modelCode: machine.draft.modelCode,
+      ...modelOf(machine.draft),
       ...withQuality(newQualityFront(body)),
       // The editor starts from an empty state with "+ Add section".
       sections: [],
       updatedBy: user.email,
     });
   } else if (body.kind === 'final') {
-    const machine = await loadMachine(body.parentId);
+    const machine = await loadModelMachine(body.parentId);
     created = await writeNewDraft({
       kind: 'final',
       parentId: machine.id,
@@ -145,6 +160,14 @@ export const createTemplate = endpoint({ role: 'contributor' }, async (req, _con
       updatedBy: user.email,
     });
     created.draft = underHolder(machine.draft, created.draft);
+  } else if ('general' in body) {
+    // A general card adds no machine model, and any number may have the same name as another.
+    created = await writeNewDraft({
+      kind: 'machine',
+      name: body.name,
+      sections: [],
+      updatedBy: user.email,
+    });
   } else {
     const { name, modelCode, newModel } = body;
     await prepareModel(modelCode, newModel, user.email);
@@ -218,7 +241,7 @@ async function importFinalInspection(body: ImportFinalInspectionRequest, by: str
   // The file's picture is not taken, so it is not looked for (or counted as left out) either.
   const { coverImageId: _picture, ...template } = file.template;
   const [machine, { checklist, dropped }] = await Promise.all([
-    loadMachine(parentId),
+    loadModelMachine(parentId),
     importedChecklist(template),
   ]);
   const { draft, etag } = await writeNewDraft({
@@ -281,7 +304,7 @@ async function importQualityCheck(body: ImportQualityCheckRequest, by: string) {
   const { draft, etag } = await writeNewDraft({
     kind: 'quality',
     parentId: machine.id,
-    modelCode: machine.draft.modelCode,
+    ...modelOf(machine.draft),
     ...withQuality({ ...quality, name }),
     sections: checklist.sections,
     updatedBy: by,
@@ -296,21 +319,25 @@ async function importQualityCheck(body: ImportQualityCheckRequest, by: string) {
 }
 
 /**
- * A new assembly instruction draft from an assembly instruction file, for the model and under the
- * name the admin chose. A file's tasks and steps have no ids: each gets a new one. Pictures this
- * installation doesn't have are left out, as for a template.
+ * A new assembly instruction draft from an assembly instruction file, for the model (or the
+ * general card) and under the name the admin chose. A file's tasks and steps have no ids: each
+ * gets a new one. Pictures this installation doesn't have are left out, as for a template.
  */
-async function importAssembly(body: ImportAssemblyRequest, by: string) {
-  const { name, modelCode, newModel, file } = body;
+async function importAssembly(
+  body: ImportAssemblyRequest | ImportGeneralAssemblyRequest,
+  by: string,
+) {
+  const { name, file } = body;
   const sections = assemblyFileSections(file);
+  if ('parentId' in body) await loadGeneralCard(body.parentId);
   const stored = await storedImages(templateImageIds({ sections }));
   const { template: checklist, dropped } = withAvailableImages({ sections }, stored);
   // Last, so a refused import never adds a machine model.
-  await prepareAssemblyModel(modelCode, newModel, by);
+  if (!('parentId' in body)) await prepareAssemblyModel(body.modelCode, body.newModel, by);
   const { draft, etag } = await writeNewDraft({
     kind: 'assembly',
+    ...('parentId' in body ? { parentId: body.parentId } : { modelCode: body.modelCode }),
     name,
-    modelCode,
     sections: checklist.sections,
     updatedBy: by,
   });
@@ -353,7 +380,7 @@ export const saveTemplate = endpoint({ role: 'contributor' }, async (req, _conte
     updatedAt: new Date().toISOString(),
     updatedBy: user.email,
   });
-  if (kind === 'machine' && draft.modelCode !== modelCode) {
+  if (kind === 'machine' && draft.modelCode && draft.modelCode !== modelCode) {
     // An unchanged model is not re-checked: a model removed from the settings later must not
     // make its template unsaveable.
     await checkModel(draft.modelCode, id);
@@ -378,13 +405,14 @@ export const saveTemplate = endpoint({ role: 'contributor' }, async (req, _conte
  * publish: an admin's to change. It has no checklist. A final inspection is its name and
  * checklist and a quality check its front page and checklist, drafts like any other; both keep
  * the machine template they are under and are for its model. An assembly instruction keeps the
- * model it was written for.
+ * model it was written for, or its general card. A general card stays one: it never gets a model,
+ * and a machine template never loses its own.
  */
 function documentContent(
   current: StoredTemplate,
   input: TemplateDraftInput,
   admin: boolean,
-): Pick<Template, 'name' | 'modelCode' | 'sections'> & Partial<Template> {
+): Pick<Template, 'name' | 'sections'> & Partial<Template> {
   const { kind, parentId, modelCode } = current.draft;
   const { name, sections } = input;
   // A quality check's name is its front page's behind a prefix, so the field has room for that
@@ -400,25 +428,28 @@ function documentContent(
           'A machine template has no checklist of its own: its final inspections have.',
         );
       }
+      if (modelCode && !input.modelCode) {
+        throw new BadRequestError('A machine template needs a machine model.');
+      }
       return {
         name,
-        modelCode: input.modelCode,
+        ...(modelCode && { modelCode: input.modelCode }),
         ...(input.coverImageId && { coverImageId: input.coverImageId }),
         sections: [],
       };
     }
     case 'final':
-      return { ...(parentId && { parentId }), name, modelCode, sections };
+      return { ...(parentId && { parentId }), name, ...(modelCode && { modelCode }), sections };
     case 'quality':
       return {
         ...(parentId && { parentId }),
         // Its name follows its front page; a front page left out stays as it was.
         ...withQuality(input.quality ?? current.draft.quality ?? newQualityFront(EMPTY_FRONT)),
-        modelCode,
+        ...(modelCode && { modelCode }),
         sections,
       };
     case 'assembly':
-      return { name, modelCode, sections };
+      return { ...(parentId && { parentId }), name, ...(modelCode && { modelCode }), sections };
   }
 }
 
@@ -427,7 +458,8 @@ function documentContent(
  * so nobody's newer save is deleted unseen. A final inspection, a quality check or an assembly
  * instruction is deleted on its own. A machine template's final inspections and quality checks
  * go with it, after it (best effort: the machine template is already gone); the model's assembly
- * instructions stay, as they are the model's. Inspections, checks and assemblies of machines,
+ * instructions stay, as they are the model's. A general card's assembly instructions are its own,
+ * and go with it too. Inspections, checks and assemblies of machines,
  * their deviation rows and all images stay: they are copies.
  */
 export const deleteTemplate = endpoint({ role: 'admin' }, async (req, context) => {
@@ -439,6 +471,8 @@ export const deleteTemplate = endpoint({ role: 'admin' }, async (req, context) =
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
   await deleteStoredTemplate(id, ifMatch, context);
   if (current.draft.kind === 'machine') {
+    // A machine template's final inspections and quality checks; a general card's quality checks
+    // and assembly instructions.
     const documents = await loadDocumentsUnder(id).catch((error: unknown) => {
       context.warn(`Deleted machine template ${id}; listing its documents failed`, error);
       return [];
@@ -544,6 +578,34 @@ async function loadMachine(parentId: string) {
   return machine;
 }
 
+/** As `loadMachine`, for a final inspection: a general card has none (400). */
+async function loadModelMachine(parentId: string) {
+  const machine = await loadMachine(parentId);
+  if (isGeneral(machine.draft)) {
+    throw new BadRequestError('A general card has no final inspections.');
+  }
+  return machine;
+}
+
+/** The general card a new assembly instruction of its own is made for (404, or 400 if not one). */
+async function loadGeneralCard(parentId: string) {
+  const card = await loadTemplate(parentId);
+  if (!card || card.draft.kind !== 'machine') {
+    throw new NotFoundError('The general card does not exist.');
+  }
+  if (!isGeneral(card.draft)) {
+    throw new BadRequestError(
+      'A machine model’s assembly instructions are for its model, not under its template.',
+    );
+  }
+  return card;
+}
+
+/** The model of a document made under `holder`: none under a general card. */
+function modelOf(holder: Template): Pick<Template, 'modelCode'> {
+  return holder.modelCode ? { modelCode: holder.modelCode } : {};
+}
+
 /** Ids must be unique: among sections, and among all rows (results and KPIs key on row ids). */
 function checkIds(sections: readonly Section[]): void {
   const duplicates = duplicateIds(sections);
@@ -582,7 +644,7 @@ async function prepareModel(
   const other = (await loadAllTemplates()).find(
     (template) =>
       template.draft.kind === 'machine' &&
-      template.draft.modelCode.toLowerCase() === modelCode.toLowerCase(),
+      template.draft.modelCode?.toLowerCase() === modelCode.toLowerCase(),
   );
   if (other) {
     throw new ConflictError(

@@ -100,7 +100,8 @@ function readSignOffs(machineId: string, id: string) {
 
 /**
  * The published assembly instruction a machine is to get a copy of, checked: it exists, is an
- * assembly instruction, is published and is of the machine's model.
+ * assembly instruction, is published and is of the machine's model, or of a general card (any
+ * machine may get one of those).
  */
 export async function assemblyRevision(
   machine: Pick<Machine, 'modelCode'>,
@@ -114,7 +115,7 @@ export async function assemblyRevision(
   if (!revision) {
     throw new ConflictError(`Publish “${template.draft.name || 'the instruction'}” first.`);
   }
-  if (revision.modelCode !== machine.modelCode) {
+  if (revision.modelCode !== undefined && revision.modelCode !== machine.modelCode) {
     throw new BadRequestError(`“${revision.name}” is not an instruction of this machine's model.`);
   }
   return revision;
@@ -122,18 +123,19 @@ export async function assemblyRevision(
 
 /** The machine's own copy of that revision, not signed yet. */
 export function newMachineAssembly(
-  machineId: string,
+  machine: Pick<Machine, 'id' | 'modelCode'>,
   revision: Template,
   by: string,
 ): MachineAssembly {
   const now = new Date().toISOString();
   return {
     id: newId(),
-    machineRef: machineId,
+    machineRef: machine.id,
     templateId: revision.id,
     templateRevision: revision.revision,
     name: revision.name,
-    modelCode: revision.modelCode,
+    // The machine's: a general card's instruction has none of its own.
+    modelCode: machine.modelCode,
     sections: revision.sections,
     createdAt: now,
     createdBy: by,

@@ -1,4 +1,4 @@
-import { APP_NAME, hasRole } from '@modig/shared';
+import { APP_NAME, hasRole, isGeneral } from '@modig/shared';
 import { FileUp, Plus, Wrench } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -29,7 +29,8 @@ import { useCurrentUser } from '../lib/useMe';
 import { modelName, useSettings } from '../lib/useSettings';
 
 /**
- * /templates/:id/assembly — a machine template's Assembly tab: the model's assembly instructions.
+ * /templates/:id/assembly — a machine template's Assembly tab: the model's assembly instructions
+ * (a general card's: its own).
  * Contributors and admins write them here (New instruction, Import JSON, one file or many) and open one to edit
  * it; everyone else sees the published ones, which open to be read.
  */
@@ -45,12 +46,12 @@ export function TemplateAssemblyPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const deleted = (location.state as TemplatesPageState | null)?.deleted;
   const template = templates.data?.find((entry) => entry.id === id);
-  const modelCode = template?.modelCode;
-  const instructions = modelCode
-    ? assemblyInstructionsOf(templates.data ?? [], modelCode).filter(
-        (instruction) => canWrite || instruction.publishedRevision !== null,
-      )
-    : [];
+  const instructions =
+    template?.kind === 'machine'
+      ? assemblyInstructionsOf(templates.data ?? [], template).filter(
+          (instruction) => canWrite || instruction.publishedRevision !== null,
+        )
+      : [];
 
   if (templates.isPending) return <PageLoading label="Loading the assembly instructions…" />;
   if (templates.isError) {
@@ -70,10 +71,13 @@ export function TemplateAssemblyPage() {
   }
   // A quality check's or an instruction's id: its own page.
   if (template.kind !== 'machine') return <Navigate to={templateHref(template)} replace />;
+  const general = isGeneral(template);
   const machine: AssemblyMachine = {
     templateId: id,
     modelCode: template.modelCode,
-    modelName: modelName(settings.data?.machineModels, template.modelCode),
+    modelName: general
+      ? template.name.trim() || 'Untitled'
+      : modelName(settings.data?.machineModels, template.modelCode),
   };
 
   async function pickFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -96,6 +100,7 @@ export function TemplateAssemblyPage() {
       <MachineHeader
         templateId={id}
         modelCode={template.modelCode}
+        name={template.name}
         coverImageId={template.coverImageId}
         tab="assembly"
       />
@@ -120,8 +125,9 @@ export function TemplateAssemblyPage() {
           )
         }
       >
-        How a {machine.modelName} is built, as tasks of steps, published in revisions. Published
-        instructions are read under Assembly in the sidebar, and can be bound to a machine.
+        {general
+          ? `The ${machine.modelName} work, as tasks of steps, published in revisions. Published instructions are read under Assembly in the sidebar, and can be bound to any machine.`
+          : `How a ${machine.modelName} is built, as tasks of steps, published in revisions. Published instructions are read under Assembly in the sidebar, and can be bound to a machine.`}
       </TabIntro>
 
       {deleted !== undefined && (

@@ -24,7 +24,7 @@ export function matchesChangeRequest(
       request.taskTitle,
       request.templateName,
       request.modelCode,
-      names.model(request.modelCode),
+      request.modelCode && names.model(request.modelCode),
       request.machineName,
       request.inspectionNumber,
       request.createdBy,

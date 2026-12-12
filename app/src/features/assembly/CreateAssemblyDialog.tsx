@@ -7,7 +7,7 @@ import { Dialog } from '../../components/Dialog';
 import { Field, INPUT } from '../../components/Field';
 import { errorMessage } from '../../lib/api';
 import { assemblyEditorHref, useCreateTemplate } from '../templates/queries';
-import type { AssemblyMachine } from './models';
+import { instructionOwner, type AssemblyMachine } from './models';
 
 type Props = {
   /** The machine template it is made under: its model is the instruction's. */
@@ -26,7 +26,7 @@ export function CreateAssemblyDialog({ machine, onClose }: Props) {
     event.preventDefault();
     if (!name.trim()) return;
     create.mutate(
-      { kind: 'assembly', name: name.trim(), modelCode: machine.modelCode },
+      { kind: 'assembly', name: name.trim(), ...instructionOwner(machine) },
       {
         onSuccess: (created) =>
           navigate(assemblyEditorHref(machine.templateId, created.detail.draft.id)),

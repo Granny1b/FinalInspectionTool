@@ -12,6 +12,7 @@ import {
   filterFromParams,
   filterMachines,
   filterToParams,
+  generalChoices,
   isFiltered,
   machineModels,
   matchingMachines,
@@ -326,6 +327,76 @@ describe('checkChoices', () => {
       'IM',
       'RMMG',
     ]);
+  });
+});
+
+describe('generalChoices', () => {
+  const general = { modelCode: undefined, publishedModelCode: null };
+  const cmm = template({
+    id: 'C1',
+    kind: 'machine',
+    name: 'CMM',
+    publishedRevision: null,
+    publishedName: null,
+    ...general,
+  });
+  const templates = [
+    cmm,
+    // Pre-assembly has only a draft: nothing for a machine yet.
+    template({ id: 'C2', kind: 'machine', name: 'Pre-assembly', ...general }),
+    template({
+      id: 'D1',
+      kind: 'quality',
+      parentId: 'C2',
+      publishedRevision: null,
+      publishedName: null,
+      ...general,
+    }),
+    template({
+      id: 'G2',
+      kind: 'quality',
+      parentId: cmm.id,
+      name: 'Quality check – Probe',
+      publishedName: 'Quality check – Probe',
+      position: 1,
+      ...general,
+    }),
+    template({
+      id: 'G1',
+      kind: 'quality',
+      parentId: cmm.id,
+      name: 'Quality check – Room',
+      publishedName: 'Quality check – Room',
+      position: 0,
+      ...general,
+    }),
+    template({
+      id: 'A1',
+      kind: 'assembly',
+      parentId: cmm.id,
+      name: 'Probe calibration',
+      publishedName: 'Probe calibration',
+      ...general,
+    }),
+  ];
+
+  it('lists each card with something published: its instructions and checks, in their order', () => {
+    expect(generalChoices(templates)).toEqual([
+      {
+        cardId: 'C1',
+        name: 'CMM',
+        instructions: [{ templateId: 'A1', title: 'Probe calibration', revision: 2, card: 'CMM' }],
+        checks: [
+          { templateId: 'G1', kind: 'quality', title: 'Room', revision: 2, card: 'CMM' },
+          { templateId: 'G2', kind: 'quality', title: 'Probe', revision: 2, card: 'CMM' },
+        ],
+      },
+    ]);
+  });
+
+  it('is no model: a card is not a model to make a machine of, nor a model’s check', () => {
+    expect(machineModels(templates, MODELS)).toEqual([]);
+    expect(checkChoices(templates, 'RMMG')).toEqual([]);
   });
 });
 

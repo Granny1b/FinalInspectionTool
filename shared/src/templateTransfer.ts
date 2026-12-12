@@ -29,7 +29,7 @@ export const TemplateExportSchema = z.object({
   template: z.object({
     name: z.string().max(200),
     /** The model it was made for; an import may choose another. */
-    modelCode: ModelCodeSchema,
+    modelCode: ModelCodeSchema.optional(),
     /** The model's name, so an import into an installation without that model can create it. */
     modelName: z.string().max(100).optional(),
     coverImageId: IdSchema.optional(),
@@ -45,8 +45,11 @@ export const QualityCheckExportSchema = z.object({
   exportedAt: z.iso.datetime({ offset: true }),
   qualityCheck: z.object({
     quality: QualityFrontSchema,
-    /** Its machine's model; an import puts it under the machine it is imported on. */
-    modelCode: ModelCodeSchema,
+    /**
+     * Its machine's model (none for a general card's); an import puts it under the machine
+     * template or general card it is imported on.
+     */
+    modelCode: ModelCodeSchema.optional(),
     modelName: z.string().max(100).optional(),
     sections: SectionsInputSchema,
   }),
@@ -72,7 +75,7 @@ export function templateExport(
     exportedAt,
     template: {
       name,
-      modelCode,
+      ...(modelCode && { modelCode }),
       ...(modelName && { modelName }),
       ...(coverImageId && { coverImageId }),
       sections,
@@ -93,7 +96,7 @@ export function qualityCheckExport(
     exportedAt,
     qualityCheck: {
       quality: quality ?? { name: '', department: '' },
-      modelCode,
+      ...(modelCode && { modelCode }),
       ...(modelName && { modelName }),
       sections,
     },

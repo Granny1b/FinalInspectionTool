@@ -52,12 +52,12 @@ describe('compareGroups', () => {
     ];
     expect(compareGroups(templates, MODELS)).toEqual([
       {
-        modelCode: 'IM',
+        key: 'IM',
         label: 'IM8',
         documents: [{ id: 'im-asm', label: 'Untitled assembly instruction' }],
       },
       {
-        modelCode: 'RMMG',
+        key: 'RMMG',
         label: 'RigiMill MG',
         documents: [
           { id: 'fi3', label: 'Untitled final inspection' },
@@ -66,6 +66,27 @@ describe('compareGroups', () => {
           { id: 'qc1', label: 'Quality check – Z' },
           { id: 'qc2', label: 'Quality check – B' },
           { id: 'asm', label: 'RMMG build' },
+        ],
+      },
+    ]);
+  });
+
+  it('groups a general card’s documents under the card, after the models', () => {
+    const general = { modelCode: undefined, parentId: 'cmm' };
+    const templates = [
+      summary({ id: 'cmm', kind: 'machine', name: 'CMM', modelCode: undefined }),
+      summary({ id: 'g-asm', kind: 'assembly', name: 'Probe calibration', ...general }),
+      summary({ id: 'g-qc', kind: 'quality', name: 'Quality check – Probe', ...general }),
+      summary({ id: 'asm', kind: 'assembly', name: 'RMMG build' }),
+    ];
+    expect(compareGroups(templates, MODELS)).toEqual([
+      { key: 'RMMG', label: 'RigiMill MG', documents: [{ id: 'asm', label: 'RMMG build' }] },
+      {
+        key: 'general:cmm',
+        label: 'CMM (General)',
+        documents: [
+          { id: 'g-qc', label: 'Quality check – Probe' },
+          { id: 'g-asm', label: 'Probe calibration' },
         ],
       },
     ]);

@@ -36,7 +36,10 @@ export function ImportTemplateDialog({ file, fileName, models, onClose }: Props)
   const importing = useImportTemplate();
   const { template } = file;
   const [choice, setChoice] = useState<ModelChoice>(() =>
-    initialChoice(models, { code: template.modelCode, name: template.modelName }),
+    initialChoice(
+      models,
+      template.modelCode ? { code: template.modelCode, name: template.modelName } : undefined,
+    ),
   );
   // The file's name, unless it has none: then the name follows the model, as in New template.
   const [name, setName] = useState(

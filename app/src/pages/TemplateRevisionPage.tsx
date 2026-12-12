@@ -18,11 +18,12 @@ import {
   templateOverviewHref,
   useTemplateRevision,
   useTemplates,
+  documentModelLabel,
 } from '../features/templates/queries';
 import { TemplateNotFound } from '../features/templates/TemplateNotFound';
 import { errorMessage, isMissing } from '../lib/api';
 import { useCurrentUser } from '../lib/useMe';
-import { modelName, useSettings } from '../lib/useSettings';
+import { holderName, useSettings } from '../lib/useSettings';
 
 /**
  * One published revision, read-only (from the revision history): a final inspection's at
@@ -95,7 +96,11 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
   const description = `Revision ${number}, read-only: a published revision never changes.`;
 
   if (kind === 'assembly') {
-    const model = modelName(settings.data?.machineModels, revision.data.modelCode);
+    const model = documentModelLabel(
+      templates.data ?? [],
+      settings.data?.machineModels,
+      revision.data,
+    );
     return (
       <PublishedTemplateView
         template={revision.data}
@@ -113,10 +118,13 @@ export function TemplateRevisionPage({ assembly = false }: { assembly?: boolean 
     );
   }
   const machine = templates.data?.find((template) => template.id === parentId);
-  const machineName = modelName(
-    settings.data?.machineModels,
-    machine?.modelCode ?? summary?.modelCode ?? revision.data.modelCode,
-  );
+  const machineName = machine
+    ? holderName(settings.data?.machineModels, machine)
+    : documentModelLabel(
+        templates.data ?? [],
+        settings.data?.machineModels,
+        summary ?? revision.data,
+      );
   if (kind === 'quality') {
     return (
       <PublishedTemplateView

@@ -1,14 +1,34 @@
 /**
  * The Instructions page's machines: each machine model that has assembly instructions to read,
- * with its machine template's name and picture and its published instructions.
+ * with its machine template's name and picture and its published instructions; and each general
+ * card ("CMM", "Pre-assembly") that has some of its own.
  */
-import { machineTemplateName, type MachineModel, type TemplateSummary } from '@modig/shared';
+import {
+  GENERAL_LABEL,
+  machineTemplateName,
+  type MachineModel,
+  type TemplateSummary,
+} from '@modig/shared';
 import { modelName } from '../../lib/useSettings';
-import { assemblyInstructions, machineTemplateOf } from '../templates/queries';
+import {
+  assemblyGeneralHref,
+  assemblyInstructions,
+  assemblyModelHref,
+  instructionHolder,
+  machineTemplateOf,
+} from '../templates/queries';
 
 export type InstructionMachine = {
-  modelCode: string;
-  /** The model's name from the settings (its code while they load, or when it is not there). */
+  /** Its model's code, or the general card's id ("general:{id}"): unique among them. */
+  key: string;
+  /** None for a general card. */
+  modelCode: string | undefined;
+  /** Where its instructions are read. */
+  href: string;
+  /**
+   * The model's name from the settings (its code while they load, or when it is not there);
+   * "General" for a general card.
+   */
   modelName: string;
   /** What the machine is called (`machineName`): its machine template's name, else its model's. */
   name: string;
@@ -42,52 +62,92 @@ export function instructionMachines(
   models: readonly MachineModel[] | undefined,
 ): InstructionMachine[] {
   const byModel = new Map<string, TemplateSummary[]>();
+  const byCard = new Map<string, TemplateSummary[]>();
   for (const instruction of assemblyInstructions(list)) {
     if (instruction.publishedRevision === null) continue;
-    byModel.set(instruction.modelCode, [
-      ...(byModel.get(instruction.modelCode) ?? []),
-      instruction,
-    ]);
+    const { modelCode, parentId } = instruction;
+    if (modelCode !== undefined) {
+      byModel.set(modelCode, [...(byModel.get(modelCode) ?? []), instruction]);
+    } else if (parentId) {
+      byCard.set(parentId, [...(byCard.get(parentId) ?? []), instruction]);
+    }
   }
-  return [...byModel]
+  const machines = [...byModel]
     .map(([modelCode, instructions]): InstructionMachine => {
       const template = machineTemplateOf(list, modelCode);
       const model = modelName(models, modelCode);
-      const latest = instructions.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
       return {
+        key: modelCode,
         modelCode,
+        href: assemblyModelHref(modelCode),
         modelName: model,
         name: machineTemplateName(template?.name ?? '') || model,
         coverImageId: template?.coverImageId,
         templateId: template?.id,
-        instructions: [...instructions].sort((a, b) =>
-          byName.compare(instructionName(a), instructionName(b)),
-        ),
-        steps: instructions.reduce((sum, instruction) => sum + instruction.itemCount, 0),
-        minutes: instructions.reduce(
-          (sum, instruction) => sum + (instruction.totalMinutes ?? 0),
-          0,
-        ),
-        updatedAt: latest.updatedAt,
-        updatedBy: latest.updatedBy,
+        ...totals(instructions),
       };
     })
-    .sort((a, b) => byName.compare(a.name, b.name) || a.modelCode.localeCompare(b.modelCode));
+    .sort((a, b) => byName.compare(a.name, b.name) || a.key.localeCompare(b.key));
+  // A general card's are listed after the machines', and only while the card is there.
+  const cards = [...byCard]
+    .flatMap(([cardId, instructions]): InstructionMachine[] => {
+      const card = list.find((template) => template.kind === 'machine' && template.id === cardId);
+      if (!card) return [];
+      return [
+        {
+          key: `general:${cardId}`,
+          modelCode: undefined,
+          href: assemblyGeneralHref(cardId),
+          modelName: GENERAL_LABEL,
+          name: card.name.trim() || 'Untitled',
+          coverImageId: card.coverImageId,
+          templateId: card.id,
+          ...totals(instructions),
+        },
+      ];
+    })
+    .sort((a, b) => byName.compare(a.name, b.name) || a.key.localeCompare(b.key));
+  return [...machines, ...cards];
+}
+
+/** A machine's or general card's instructions, by name, with their steps, time and last edit. */
+function totals(instructions: TemplateSummary[]) {
+  const latest = instructions.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
+  return {
+    instructions: [...instructions].sort((a, b) =>
+      byName.compare(instructionName(a), instructionName(b)),
+    ),
+    steps: instructions.reduce((sum, instruction) => sum + instruction.itemCount, 0),
+    minutes: instructions.reduce((sum, instruction) => sum + (instruction.totalMinutes ?? 0), 0),
+    updatedAt: latest.updatedAt,
+    updatedBy: latest.updatedBy,
+  };
 }
 
 /**
- * What a model's machine is called where its instructions are read: its machine template's name
- * (without the "Final inspection –" of a template named when it was only that), else its model's.
+ * The way back from an instruction to its machine's instructions: what a model's machine is
+ * called (its machine template's name, without the "Final inspection –" of a template named when
+ * it was only that, else its model's), or its general card's name.
  */
-export function machineName(
+export function instructionGroupLink(
   list: readonly TemplateSummary[],
   models: readonly MachineModel[] | undefined,
-  modelCode: string,
-): string {
-  return (
-    machineTemplateName(machineTemplateOf(list, modelCode)?.name ?? '') ||
-    modelName(models, modelCode)
-  );
+  instruction: Pick<TemplateSummary, 'modelCode' | 'parentId'>,
+): { to: string; label: string } {
+  const { modelCode, parentId } = instruction;
+  if (modelCode === undefined) {
+    const card = parentId ? instructionHolder(list, instruction) : undefined;
+    return {
+      to: parentId ? assemblyGeneralHref(parentId) : '/assembly',
+      label: card?.name.trim() || GENERAL_LABEL,
+    };
+  }
+  return {
+    to: assemblyModelHref(modelCode),
+    label:
+      machineTemplateName(machineTemplateOf(list, modelCode)?.name ?? '') ||
+      modelName(models, modelCode),
+  };
 }
 
 /** One machine's entry, by its model's code (codes compare without regard to case). */
@@ -96,7 +156,17 @@ export function instructionMachine(
   modelCode: string,
 ): InstructionMachine | undefined {
   const code = modelCode.toLowerCase();
-  return machines.find((machine) => machine.modelCode.toLowerCase() === code);
+  return machines.find((machine) => machine.modelCode?.toLowerCase() === code);
+}
+
+/** One general card's entry, by the card's id. */
+export function instructionCard(
+  machines: readonly InstructionMachine[],
+  cardId: string,
+): InstructionMachine | undefined {
+  return machines.find(
+    (machine) => machine.modelCode === undefined && machine.templateId === cardId,
+  );
 }
 
 /** A machine's instructions by name: "Base frame, Gantry". */

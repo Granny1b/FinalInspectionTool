@@ -13,8 +13,14 @@ import {
 /** The select's value for "New machine model…": not a model code (those are letters and digits). */
 export const NEW_MODEL = '+new';
 
+/**
+ * The select's value for "General": a general card ("CMM", "Pre-assembly"), bound to no model
+ * (New template only).
+ */
+export const GENERAL = '+general';
+
 export type ModelChoice = {
-  /** A code from the free models, or NEW_MODEL. */
+  /** A code from the free models, NEW_MODEL or GENERAL. */
   selected: string;
   /** The new model's fields, as typed. */
   name: string;
@@ -29,17 +35,22 @@ export type ModelContext = {
   models: readonly MachineModel[];
   /** The models offered: those without a template (one template per model, brief §1). */
   free: readonly MachineModel[];
-  /** The templates' model codes and names, some perhaps not in the settings. */
-  templates: readonly { modelCode: string; name: string }[];
+  /**
+   * The machine templates' model codes and names, some perhaps not in the settings (general
+   * cards have none, and take no code).
+   */
+  templates: readonly { modelCode?: string | undefined; name: string }[];
 };
 
 /** The models a new code must not take: the settings' and any a template uses. */
 function takenModels({ models, templates }: ModelContext): MachineModel[] {
   return [
     ...models,
-    ...templates
-      .filter((template) => !models.some((model) => model.code === template.modelCode))
-      .map((template) => ({ code: template.modelCode, name: template.name })),
+    ...templates.flatMap(({ modelCode, name }) =>
+      modelCode !== undefined && !models.some((model) => model.code === modelCode)
+        ? [{ code: modelCode, name }]
+        : [],
+    ),
   ];
 }
 
@@ -115,10 +126,10 @@ export function modelProblems(
   // model's name. Codes also against the templates whose model the settings no longer have.
   const conflict = newModelConflict(context.models, { code, name });
   const template = context.templates.find(
-    (candidate) => candidate.modelCode.toLowerCase() === code.toLowerCase(),
+    (candidate) => candidate.modelCode?.toLowerCase() === code.toLowerCase(),
   );
   if (code && conflict?.field === 'code') problems.code = conflict.message;
-  else if (code && template) {
+  else if (code && template?.modelCode) {
     problems.code = `“${template.name}” already uses the code ${template.modelCode}.`;
   }
   if (name && conflict?.field === 'name') problems.name = conflict.message;
@@ -140,8 +151,9 @@ export function resolvedModel(
   return { modelCode: newModel.code, newModel, modelName: newModel.name };
 }
 
-/** The name the model gives the template while the admin hasn't typed one. */
+/** The name the model gives the template while the admin hasn't typed one (none for General). */
 export function modelLabel(choice: ModelChoice, context: ModelContext): string {
+  if (choice.selected === GENERAL) return '';
   if (choice.selected === NEW_MODEL) return choice.name.trim();
   return context.free.find((model) => model.code === choice.selected)?.name ?? '';
 }

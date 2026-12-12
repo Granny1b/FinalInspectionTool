@@ -260,7 +260,7 @@ export function sampleInspection(
     templateSnapshot: snapshotTemplate(template),
     front: {
       machineName: 'RigiMill MG #7',
-      modelCode: template.modelCode,
+      modelCode: template.modelCode ?? 'RMMG',
       serialNumber: 'SN-1007',
       participants: ['Sam Andersson'],
       location: 'Kalmar, Sweden',

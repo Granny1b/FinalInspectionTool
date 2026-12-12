@@ -41,7 +41,8 @@ export const ChangeRequestSchema = z.object({
    * check's section) and the step (its row).
    */
   templateName: z.string(),
-  modelCode: ModelCodeSchema,
+  /** Left out for a general card's document, which is no model's. */
+  modelCode: ModelCodeSchema.optional(),
   /** The published revision that was read. */
   templateRevision: z.number().int().min(1),
   taskTitle: z.string(),

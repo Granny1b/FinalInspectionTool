@@ -1,4 +1,4 @@
-import type { MachineModel, TemplateDraftInput } from '@modig/shared';
+import { GENERAL_LABEL, type MachineModel, type TemplateDraftInput } from '@modig/shared';
 import clsx from 'clsx';
 import { memo, useId } from 'react';
 import { Field, INPUT } from '../../components/Field';
@@ -9,7 +9,8 @@ export const TEMPLATE_NAME_ID = 'template-name';
 
 type Props = {
   name: string;
-  modelCode: string;
+  /** None for a general card: it stays general. */
+  modelCode: string | undefined;
   coverImageId: string | undefined;
   models: MachineModel[] | undefined;
   /** Models another template already uses (one template per model). */
@@ -21,8 +22,9 @@ type Props = {
 
 /**
  * A machine template's own fields, on its landing page: its picture, its name and its machine
- * model. They belong to the template, not to anything published under it, and are in effect as
- * they are saved. Memoised: the editor re-renders on every keystroke.
+ * model (a general card's is "General", and can't be changed). They belong to the template, not to
+ * anything published under it, and are in effect as they are saved. Memoised: the editor
+ * re-renders on every keystroke.
  */
 export const TemplateSettingsCard = memo(function TemplateSettingsCard({
   name,
@@ -36,9 +38,11 @@ export const TemplateSettingsCard = memo(function TemplateSettingsCard({
   const titleId = useId();
   // The saved model may have been removed from the settings since; keep it selectable.
   const options =
-    models && !models.some((model) => model.code === modelCode)
-      ? [...models, { code: modelCode, name: `${modelCode} (not in the settings)` }]
-      : (models ?? [{ code: modelCode, name: modelCode }]);
+    modelCode === undefined
+      ? []
+      : models && !models.some((model) => model.code === modelCode)
+        ? [...models, { code: modelCode, name: `${modelCode} (not in the settings)` }]
+        : (models ?? [{ code: modelCode, name: modelCode }]);
 
   return (
     <section aria-labelledby={titleId} className="rounded-lg border border-ink-200 bg-surface">
@@ -73,24 +77,31 @@ export const TemplateSettingsCard = memo(function TemplateSettingsCard({
             )}
           </Field>
           <Field label="Machine model">
-            {(control) => (
-              <select
-                {...control}
-                value={modelCode}
-                onChange={(event) => onChange({ modelCode: event.target.value })}
-                className={clsx(INPUT, 'h-9')}
-              >
-                {options.map((model) => {
-                  const taken = model.code !== modelCode && takenModels.has(model.code);
-                  return (
-                    <option key={model.code} value={model.code} disabled={taken}>
-                      {model.name}
-                      {taken ? ' – has its own template' : ''}
-                    </option>
-                  );
-                })}
-              </select>
-            )}
+            {(control) =>
+              modelCode === undefined ? (
+                // A general card is no model's, and stays so.
+                <select {...control} disabled value="" className={clsx(INPUT, 'h-9')}>
+                  <option value="">{GENERAL_LABEL}</option>
+                </select>
+              ) : (
+                <select
+                  {...control}
+                  value={modelCode}
+                  onChange={(event) => onChange({ modelCode: event.target.value })}
+                  className={clsx(INPUT, 'h-9')}
+                >
+                  {options.map((model) => {
+                    const taken = model.code !== modelCode && takenModels.has(model.code);
+                    return (
+                      <option key={model.code} value={model.code} disabled={taken}>
+                        {model.name}
+                        {taken ? ' – has its own template' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              )
+            }
           </Field>
         </div>
       </div>

@@ -109,6 +109,12 @@ export const createInspection = endpoint({ role: 'inspector' }, async (req, _con
         : 'Publish the final inspection first.',
     );
   }
+  // A general card's quality check is no model's: it is done as one of a machine's checks, which
+  // have the machine's model (and its deviations are kept by model).
+  const { modelCode } = revision;
+  if (!modelCode) {
+    throw new BadRequestError('Add this quality check to a machine and do it there.');
+  }
 
   // Taken last, so a refused request never uses up a number.
   const number = await nextInspectionNumber(kind);
@@ -120,7 +126,7 @@ export const createInspection = endpoint({ role: 'inspector' }, async (req, _con
     templateId: body.templateId,
     templateRevision: revision.revision,
     templateSnapshot: snapshotTemplate(revision),
-    front: front(revision),
+    front: front(revision, modelCode),
     results: {},
     extraDeviations: [],
     state: 'in_progress',
@@ -184,12 +190,12 @@ async function startSpotCheck({ machineId, about }: StartSpotCheckRequest, user:
 function createFront(
   kind: 'final' | 'quality',
   body: z.infer<typeof CreateBodySchema>,
-): (revision: Template) => InspectionFront {
+): (revision: Template, modelCode: string) => InspectionFront {
   if (kind === 'quality') {
     const { front } = parseBody(StartQualityCheckRequestSchema, body);
-    return (revision) => ({
+    return (_revision, modelCode) => ({
       machineName: front.machineName,
-      modelCode: revision.modelCode,
+      modelCode,
       serialNumber: front.serialNumber,
       participants: front.participants,
       location: '',
@@ -197,9 +203,9 @@ function createFront(
     });
   }
   const { front } = parseBody(CreateInspectionRequestSchema, body);
-  return (revision) => ({
+  return (revision, modelCode) => ({
     ...front,
-    modelCode: revision.modelCode,
+    modelCode,
     // Images never change, so the inspection can share the template's cover photo.
     photoId: front.photoId ?? revision.coverImageId,
   });
