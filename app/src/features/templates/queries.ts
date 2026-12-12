@@ -253,8 +253,12 @@ export function useTemplateDetail(id: string) {
     queryKey: templateKeys.detail(id),
     queryFn: ({ signal }) => fetchTemplate(id, signal),
     // The editor copies the draft into its own state when it opens. A cached copy would carry an
-    // ETag the editor's own autosaves have since replaced, so every visit loads afresh.
+    // ETag the editor's own autosaves have since replaced, so every visit loads afresh. Not
+    // keeping it (gcTime 0) is not enough for that: the copy Create and Import put in the cache
+    // is kept all the same. So every mount asks again, and the editor opens only on that answer
+    // (useLoadedAfresh).
     gcTime: 0,
+    refetchOnMount: 'always',
   });
 }
 

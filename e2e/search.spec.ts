@@ -138,7 +138,10 @@ test('the search leads to an assy’s steps, to a step and to a drawing, and off
   await read.keyboard.press('Enter');
   await expect(read).toHaveURL(new RegExp(`/assembly/${templateId}/revisions/1#row-`));
   await expect(read.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
-  await expect(read.getByText(`Mount coolant pipes ${assy}`)).toBeInViewport();
+  // The step itself (its name is in the list of tasks too): the search before no longer filters
+  // the instruction, so the step linked to is shown.
+  await expect(read.getByText(`Mount coolant pipes ${assy}`, { exact: true })).toBeInViewport();
+  await expect(read.getByLabel('Search the steps')).toHaveValue('');
 
   // Away and back: the empty search offers the instruction, to continue where one left off.
   await read.goto('/machines');

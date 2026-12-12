@@ -213,7 +213,7 @@ export function QualityChecksPage() {
             onNew={() => setCreating(true)}
             onReorder={
               isAdmin && order.isSuccess && checks.length > 1
-                ? (ids) => saveOrder.mutate({ order: ids, etag: order.data.etag })
+                ? (ids) => saveOrder.mutate(ids)
                 : undefined
             }
           />

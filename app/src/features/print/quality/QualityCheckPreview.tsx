@@ -99,8 +99,9 @@ export function QualityCheckPreview({ inspection, onPrint, onClose }: Props) {
           {mode === 'board' && (
             <Toggle label={WITH_DEVIATION_PAGES} value={cards} onChange={setCards} />
           )}
-          {/* The instructions have no deviation cards, nor has the board sheet without them. */}
-          {mode !== 'instructions' && (mode !== 'board' || cards) && (
+          {/* Only where there are deviation cards to lay out: not in the instructions, not with
+              only the checklist, nor on the board sheet without them. */}
+          {mode !== 'instructions' && mode !== 'checklist' && (mode !== 'board' || cards) && (
             <Segmented
               label="Deviations"
               showLabel

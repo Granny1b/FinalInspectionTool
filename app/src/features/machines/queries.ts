@@ -173,18 +173,24 @@ export function useAddCheck(machineId: string) {
 
 /**
  * Removes a check nobody has started from its machine (admins): deletes it, as the version stored
- * now (read first: the machine's page has no ETag of it).
+ * now (read first: the machine's page has no ETag of it). A 404 counts as removed, as for the
+ * other deletes: another admin got there first, or this is a retry of a delete whose answer was
+ * lost. The machine is then fetched again, so the check leaves the page.
  */
 export function useRemoveCheck(machineId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { etag } = await apiFetch(inspectionPath(id), { schema: InspectionSchema });
-      await apiFetch(inspectionPath(id), {
-        method: 'DELETE',
-        ifMatch: etag ?? '',
-        signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
-      });
+      try {
+        const { etag } = await apiFetch(inspectionPath(id), { schema: InspectionSchema });
+        await apiFetch(inspectionPath(id), {
+          method: 'DELETE',
+          ifMatch: etag ?? '',
+          signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+        });
+      } catch (error) {
+        if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
+      }
     },
     onSuccess: () =>
       Promise.all([
@@ -334,11 +340,21 @@ export function useQualityCheckOrder(templateId: string) {
   });
 }
 
-/** Saves a new order over the version shown (the first one with If-None-Match: *). */
+/**
+ * Saves a new order over the version stored (the first one with If-None-Match: *).
+ *
+ * Two orders made in quick succession are saved one after the other (`scope`), each over the
+ * version the one before it left: sent side by side they carried the same ETag, and the second
+ * was refused as if someone else had changed the order.
+ */
 export function useSaveQualityCheckOrder(templateId: string) {
   const queryClient = useQueryClient();
+  const key = machineKeys.qualityOrder(templateId);
   return useMutation({
-    mutationFn: async ({ order, etag }: LoadedOrder): Promise<LoadedOrder> => {
+    scope: { id: `quality-check-order:${templateId}` },
+    mutationFn: async (order: string[]): Promise<LoadedOrder> => {
+      // The version stored now: the cache has it from the load or from the save before this.
+      const etag = queryClient.getQueryData<LoadedOrder>(key)?.etag ?? null;
       const response = await apiFetch(
         `/api/templates/${encodeURIComponent(templateId)}/quality-check-order`,
         {
@@ -352,8 +368,7 @@ export function useSaveQualityCheckOrder(templateId: string) {
       return { order: response.data.order, etag: response.etag };
     },
     // Shown at once, while it is saved; the list's positions follow.
-    onMutate: ({ order }) => {
-      const key = machineKeys.qualityOrder(templateId);
+    onMutate: (order) => {
       const previous = queryClient.getQueryData<LoadedOrder>(key);
       queryClient.setQueryData<LoadedOrder>(key, (current) => ({
         order,
@@ -362,12 +377,20 @@ export function useSaveQualityCheckOrder(templateId: string) {
       return { previous };
     },
     onError: (_error, _order, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(machineKeys.qualityOrder(templateId), context.previous);
+      // The order as it was, under the version stored now: a save before this one may have
+      // moved it on since `previous` was taken.
+      const previous = context?.previous;
+      if (previous) {
+        queryClient.setQueryData<LoadedOrder>(key, (current) => ({
+          order: previous.order,
+          etag: current?.etag ?? previous.etag,
+        }));
       }
+      // And then as it is stored: `previous` may itself be an order that was never saved.
+      void queryClient.invalidateQueries({ queryKey: key });
     },
     onSuccess: (saved) => {
-      queryClient.setQueryData(machineKeys.qualityOrder(templateId), saved);
+      queryClient.setQueryData(key, saved);
       return queryClient.invalidateQueries({ queryKey: templateKeys.list });
     },
   });

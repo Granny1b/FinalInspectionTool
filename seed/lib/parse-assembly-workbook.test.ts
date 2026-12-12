@@ -153,6 +153,16 @@ describe('parseAssemblyWorkbook', () => {
     ]);
   });
 
+  it('says which estimated times it left out, text as much as a fraction', () => {
+    const book = workbook();
+    // Row 4's time as a fraction; row 7's is the text "soon".
+    book.worksheets[0]!.getRow(4).getCell(13).value = 7.5;
+    const { warnings, file } = parseAssemblyWorkbook(book);
+    expect(warnings).toContain('Row 4: the estimated time “7.5” was left out.');
+    expect(warnings).toContain('Row 7: the estimated time “soon” was left out.');
+    expect(file.instruction.tasks[0]?.steps[0]?.minutes).toBeUndefined();
+  });
+
   it('makes a file the import takes, and can leave the comments out', () => {
     const parsed = parseAssemblyWorkbook(workbook(), { name: 'Mine', skipComments: true });
     expect(parsed.file.instruction.name).toBe('Mine');

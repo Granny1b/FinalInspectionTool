@@ -14,7 +14,7 @@ import {
   type InspectionSummary,
   type StartQualityCheckRequest,
 } from '@modig/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiFetch, ApiRequestError, type ApiResponse } from '../../lib/api';
 
@@ -62,6 +62,28 @@ export function useInspections(kind: InspectionKind) {
   });
 }
 
+/**
+ * What else shows an inspection besides the lists: its machine's page, the machines list and the
+ * dashboard (state, rows filled, deviations), and the deviation log. Their keys are spelled out
+ * here (`machineKeys.all`, `deviationLogKeys.log`'s start): those modules import this one.
+ */
+export const SHOWN_WITH_INSPECTIONS = [
+  inspectionKeys.list,
+  ['machines'],
+  ['deviations', 'log'],
+] as const;
+
+/**
+ * After a change to an inspection (a save, finalise, reopen): everything that shows it is fetched
+ * again when it is next shown, not now. Without it a page seen in the last 30 s was shown as it
+ * was: a check finalised a moment ago still "In progress" on its machine.
+ */
+export function markInspectionShownStale(queryClient: QueryClient): void {
+  for (const queryKey of SHOWN_WITH_INSPECTIONS) {
+    void queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+  }
+}
+
 export async function fetchInspection(id: string, signal?: AbortSignal): Promise<LoadedInspection> {
   return withEtag(await apiFetch(inspectionPath(id), { schema: InspectionSchema, signal }));
 }
@@ -71,8 +93,12 @@ export function useInspection(id: string) {
     queryKey: inspectionKeys.detail(id),
     queryFn: ({ signal }) => fetchInspection(id, signal),
     // The page copies the inspection into its own state when it opens; a cached copy would carry
-    // an ETag its own autosaves have since replaced, so every visit loads afresh.
+    // an ETag its own autosaves have since replaced, so every visit loads afresh. Not keeping it
+    // (gcTime 0) is not enough for that: a copy put in the cache by Create or Start is kept all
+    // the same, and so is one another page is still reading. So every mount asks again, and the
+    // pages open their editor only on that answer (useLoadedAfresh).
     gcTime: 0,
+    refetchOnMount: 'always',
   });
 }
 
@@ -144,10 +170,12 @@ export function useDeleteInspection(id: string) {
       );
       // The page's own query is left alone: it is dropped once the page has gone (gcTime 0).
       // Removed now, it would fetch the deleted inspection again under the open page.
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: inspectionKeys.list }),
-        queryClient.invalidateQueries({ queryKey: INSIGHTS_KEY }),
-      ]);
+      // Its machine's page and the deviation log listed it too.
+      return Promise.all(
+        [...SHOWN_WITH_INSPECTIONS, INSIGHTS_KEY].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }

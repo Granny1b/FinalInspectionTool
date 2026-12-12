@@ -117,7 +117,7 @@ function CheckCard({
               },
             ]
           : []),
-        // Not started: off the machine (Add check brings it back). Started: deleted with what was
+        // Not started: off the machine (the section's Add button brings it back). Started: deleted with what was
         // recorded on it, after asking.
         {
           label: notStarted

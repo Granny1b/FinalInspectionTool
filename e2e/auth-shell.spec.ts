@@ -120,6 +120,19 @@ test.describe('signed in', () => {
     await expect(userName(page, 'Asa Oberg')).toBeVisible();
   });
 
+  test('a contributor is let in from the sign-in and no-access pages', async ({
+    page,
+    context,
+  }) => {
+    // Those pages once knew inspector and admin only, and held a contributor on "refused".
+    await signIn(context, 'lisa.berg@modig.se', ['contributor']);
+    await page.goto('/login.html');
+    await expect(page).toHaveURL(/\/machines$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Machines' })).toBeVisible();
+    await page.goto('/forbidden.html');
+    await expect(page).toHaveURL(/\/machines$/);
+  });
+
   test('an admin can open a deep link to settings', async ({ page, context }) => {
     await signIn(context, 'asa.oberg@modig.se', ['admin']);
     const response = await page.goto('/settings');

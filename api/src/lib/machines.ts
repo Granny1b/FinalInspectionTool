@@ -312,20 +312,24 @@ export async function machineChecks(
     }),
   ]);
   const checks = summaries.filter((summary) => summary.machineRef === machine.id);
-  const orderOfChecks = qualityOrderOf(checks);
-  const detailed = await Promise.all(
-    checks.map(async (check): Promise<MachineCheck> => {
-      const latest = revisions.get(check.templateId)?.at(-1) ?? null;
-      return {
-        ...check,
-        latestRevision: latest,
-        // A spot check is copied from nothing: there is nothing it could have changed.
-        changes: check.kind === 'spot' ? null : await changesOf(check, context),
-        deviations: counts.get(check.id) ?? { open: 0, closed: 0 },
-      };
-    }),
-  );
-  return detailed.sort(compareMachineChecks(await orderOfChecks));
+  // Awaited together: a promise left on its own until the others are done has nobody to catch
+  // its failure meanwhile, and an unhandled rejection ends the whole worker process.
+  const [detailed, order] = await Promise.all([
+    Promise.all(
+      checks.map(async (check): Promise<MachineCheck> => {
+        const latest = revisions.get(check.templateId)?.at(-1) ?? null;
+        return {
+          ...check,
+          latestRevision: latest,
+          // A spot check is copied from nothing: there is nothing it could have changed.
+          changes: check.kind === 'spot' ? null : await changesOf(check, context),
+          deviations: counts.get(check.id) ?? { open: 0, closed: 0 },
+        };
+      }),
+    ),
+    qualityOrderOf(checks),
+  ]);
+  return detailed.sort(compareMachineChecks(order));
 }
 
 /** The machine's own changes since the revision its copy is based on; null if unreadable. */

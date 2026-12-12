@@ -30,3 +30,19 @@ export function summaryParts(counts: DiffCounts, kind: TemplateKind): string[] {
       `${count(counts.sectionsRenamed, nouns.section, nouns.sections)} renamed`,
   ].filter((part): part is string => Boolean(part));
 }
+
+/**
+ * Which of a list's entries the other side has no match for: one entry there answers for one
+ * here, so of an entry written twice against once, the second is unmatched. Membership alone
+ * marked nothing in that case, and the list read as changed with nothing to show for it.
+ */
+export function unmatchedEntries(own: readonly string[], other: readonly string[]): boolean[] {
+  const left = new Map<string, number>();
+  for (const value of other) left.set(value, (left.get(value) ?? 0) + 1);
+  return own.map((value) => {
+    const count = left.get(value) ?? 0;
+    if (count === 0) return true;
+    left.set(value, count - 1);
+    return false;
+  });
+}

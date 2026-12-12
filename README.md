@@ -281,7 +281,8 @@ where the app opens.
   add button, **Add quality check** and **Add final inspection** (a check of its model it doesn't
   have: not ticked when it was made, or published since, copied as published now) and, for
   admins, ⋯ **Link an inspection…** and **Delete machine** (only while none of its checks is
-  started). Then its **Quality checks** in the order they are done ("2 / 5 finalised") and its
+  started; its assembly instructions go with it, and the question says how many steps are signed
+  on them). Then its **Quality checks** in the order they are done ("2 / 5 finalised") and its
   **Final inspection** (or **Final inspections**, on a machine of a model with several, each
   called by its name: "Final inspection – Start-up"), a card each: its state (_Not started_, _In progress_ with the rows filled,
   _Finalised_), number, deviations open and closed (a link to them), where its copy came from
@@ -1320,6 +1321,9 @@ tabs keeps the filters, so "closed, HHV 3" in one is "closed, HHV 3" in the othe
   done stays, the date and name are cleared. If saving fails, it goes back as it was and the page
   says why. A deviation closed while only open ones are listed leaves the list, and the page says
   where it went.
+- **200 at a time.** The page draws whole machines until 200 deviations are shown, then **Show
+  more**; the summary and the count above the list are of everything the filters leave. A search
+  or another filter starts from the top again.
 - **On the inspection.** An inspection's or quality check's Deviations tab shows each deviation's
   status, when and by whom it was closed and what was done, with the same Close… / Edit /
   Reopen…, also once it is finalised: closing a deviation doesn't change what the inspection
@@ -1567,6 +1571,13 @@ Sweden, the signed-in person's name; an edit keeps an earlier close's date and n
 `{ status: "open", action? }`, on an inspection in progress or finalised; `key` is a NOK row's
 item id or an extra deviation's id, and anything else is a 404. A `503` after a follow-up means
 it was stored but the log's table could not be updated: sending the same request again is safe.
+
+What one request may carry is bounded, on the request only (a stored document is read whatever
+it holds): a front page's date is in 2000–2099 (on create, save and start, as the filters' dates
+are), a name at most 200 characters (a title with its "Final inspection – " or "Quality check – "
+prefix is stored with room for it), a checklist at most 500 sections of 2000 rows each, an
+inspection at most 500 extra deviations and 50 participants. More is a 400. The assembly action
+route answers 404 for any action but `sign`, `unsign` and `update`.
 
 | Method and route                              | Role        | What                                                                                                                                                |
 | --------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

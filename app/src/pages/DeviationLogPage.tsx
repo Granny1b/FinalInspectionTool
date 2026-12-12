@@ -31,8 +31,10 @@ import { LogSummary } from '../features/deviationLog/LogSummary';
 import {
   filterFromParams,
   filterToParams,
+  groupsWithin,
   isFiltered,
   listChoices,
+  LOG_PAGE_SIZE,
   LOG_PATHS,
   logView,
   queryOf,
@@ -118,6 +120,14 @@ export function DeviationLogPage({ kind }: { kind: InspectionKind }) {
         ? logView(entries, filterFromParams(new URLSearchParams(search), kind), today, logMachines)
         : null,
     [entries, search, kind, today, logMachines],
+  );
+
+  // Drawn a page at a time (groupsWithin); another search or filter starts from the top again.
+  const [page, setPage] = useState({ search, limit: LOG_PAGE_SIZE });
+  if (page.search !== search) setPage({ search, limit: LOG_PAGE_SIZE });
+  const drawn = useMemo(
+    () => (view ? groupsWithin(view.groups, page.limit) : null),
+    [view, page.limit],
   );
 
   const setFollowUp = useSetFollowUp();
@@ -320,7 +330,7 @@ export function DeviationLogPage({ kind }: { kind: InspectionKind }) {
         )}
         {view.groups.length > 0 ? (
           <div className="space-y-4">
-            {view.groups.map((group) => (
+            {(drawn?.groups ?? []).map((group) => (
               <LogGroupCard
                 key={group.key}
                 kind={kind}
@@ -331,6 +341,21 @@ export function DeviationLogPage({ kind }: { kind: InspectionKind }) {
                 onFollowUp={followUp}
               />
             ))}
+            {drawn && drawn.shown < view.shown && (
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <p className="text-xs text-ink-500">
+                  Showing {drawn.shown} of {plural(view.shown, 'deviation')}
+                </p>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    setPage((current) => ({ ...current, limit: current.limit + LOG_PAGE_SIZE }))
+                  }
+                >
+                  Show more
+                </Button>
+              </div>
+            )}
           </div>
         ) : allClosed ? (
           <EmptyState

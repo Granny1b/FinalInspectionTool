@@ -14,7 +14,7 @@ import {
   IdSchema,
   ModelCodeSchema,
   QualityFrontSchema,
-  SectionSchema,
+  SectionsInputSchema,
   type Section,
   type Template,
 } from './schemas';
@@ -33,7 +33,7 @@ export const TemplateExportSchema = z.object({
     /** The model's name, so an import into an installation without that model can create it. */
     modelName: z.string().max(100).optional(),
     coverImageId: IdSchema.optional(),
-    sections: z.array(SectionSchema),
+    sections: SectionsInputSchema,
   }),
 });
 export type TemplateExport = z.infer<typeof TemplateExportSchema>;
@@ -48,7 +48,7 @@ export const QualityCheckExportSchema = z.object({
     /** Its machine's model; an import puts it under the machine it is imported on. */
     modelCode: ModelCodeSchema,
     modelName: z.string().max(100).optional(),
-    sections: z.array(SectionSchema),
+    sections: SectionsInputSchema,
   }),
 });
 export type QualityCheckExport = z.infer<typeof QualityCheckExportSchema>;

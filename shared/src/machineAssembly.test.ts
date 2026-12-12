@@ -4,6 +4,7 @@ import {
   initialsOf,
   machineAssemblySummary,
   InitialsSchema,
+  signOffOf,
   withoutSignOffs,
   withSignOffs,
   type AssemblySignOff,
@@ -112,6 +113,26 @@ describe('the summary of a machine’s assembly', () => {
 });
 
 describe('signing and taking back', () => {
+  it('reads no sign-off into a step whose id is a name every object has', () => {
+    const named: Section[] = [
+      {
+        id: 't1',
+        title: 'Task 1',
+        items: [
+          { id: 'constructor', text: 'A' },
+          { id: 'toString', text: 'B' },
+          { id: 'c', text: 'C' },
+        ],
+      },
+    ];
+    expect(signOffOf({}, 'constructor')).toBeUndefined();
+    expect(assemblyProgress(named, {}).signed).toBe(0);
+    const signed = withSignOffs({}, ['constructor'], by('SA', '1'));
+    expect(signOffOf(signed, 'constructor')?.initials).toBe('SA');
+    expect(assemblyProgress(named, signed).signed).toBe(1);
+    expect(withoutSignOffs({}, ['toString'], () => true)).toEqual({ signOffs: {}, refused: [] });
+  });
+
   it('leaves a step already signed to its first signer', () => {
     const first = { a: by('SA', '1') };
     const next = withSignOffs(first, ['a', 'b'], by('LB', '2', 'lisa@modig.se'));

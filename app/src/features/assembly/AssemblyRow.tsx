@@ -378,6 +378,25 @@ function Labelled({ label, children }: { label: string; children: (id: string) =
 }
 
 /**
+ * What is being typed in a field that shows a stored value read from it (a list as lines, a
+ * time): the text as typed until the field is left, null when it shows the stored value.
+ *
+ * Dropped when the stored value changes and what is typed did not: the editor's Ctrl+Z and
+ * Ctrl+Y step the draft, also from inside a field. The field then shows the draft again. Kept,
+ * it showed what was just undone, and the next key typed wrote all of it back.
+ */
+function useTyped<T>(stored: T): [string | null, (typed: string | null) => void] {
+  const [typed, setTyped] = useState<string | null>(null);
+  const [seen, setSeen] = useState({ stored, typed });
+  if (seen.stored !== stored || seen.typed !== typed) {
+    const stepped = seen.stored !== stored && seen.typed === typed && typed !== null;
+    if (stepped) setTyped(null);
+    setSeen({ stored, typed: stepped ? null : typed });
+  }
+  return [typed, setTyped];
+}
+
+/**
  * The estimated time in minutes ("90"; "1.5 h" and "1 h 30" are read too). Every time typed counts
  * at once; something that isn't one is marked and, on leaving, the field shows the last time again.
  */
@@ -388,7 +407,7 @@ function MinutesField({
   minutes: number | undefined;
   onChange: (minutes: number | undefined) => void;
 }) {
-  const [text, setText] = useState<string | null>(null);
+  const [text, setText] = useTyped(minutes);
   const invalid = text !== null && parseMinutes(text) === null;
   return (
     <Labelled label="Estimated time (min)">
@@ -435,7 +454,7 @@ function ParsedField({
   onChange: (text: string) => void;
 }) {
   const id = useId();
-  const [typed, setTyped] = useState<string | null>(null);
+  const [typed, setTyped] = useTyped(text);
   const value = typed ?? text;
   return (
     <div className="min-w-0">

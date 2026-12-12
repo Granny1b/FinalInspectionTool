@@ -38,6 +38,7 @@ import {
   hasRole,
   hasUnpublishedChanges,
   ImportAnyTemplateRequestSchema,
+  MAX_NAME,
   newId,
   newModelConflict,
   newQualityFront,
@@ -340,7 +341,10 @@ export const saveTemplate = endpoint({ role: 'contributor' }, async (req, _conte
   // Checked here as well as by the write, so a stale editor gets the 412, not a model error.
   if (current.etag !== ifMatch) throw new PreconditionFailedError();
   const { kind, modelCode } = current.draft;
-  const draft: Template = {
+  // Parsed, as a new draft is: what is stored is then what can be read back. A draft is written
+  // as given and read through the schema, so one the schema refuses would be stored and then
+  // fail every read, of this document and of every list that holds it.
+  const draft: Template = TemplateSchema.parse({
     id,
     kind,
     ...documentContent(current, input, hasRole(user.roles, 'admin')),
@@ -348,7 +352,7 @@ export const saveTemplate = endpoint({ role: 'contributor' }, async (req, _conte
     revision: nextRevision(current.revisions),
     updatedAt: new Date().toISOString(),
     updatedBy: user.email,
-  };
+  });
   if (kind === 'machine' && draft.modelCode !== modelCode) {
     // An unchanged model is not re-checked: a model removed from the settings later must not
     // make its template unsaveable.
@@ -383,6 +387,11 @@ function documentContent(
 ): Pick<Template, 'name' | 'modelCode' | 'sections'> & Partial<Template> {
   const { kind, parentId, modelCode } = current.draft;
   const { name, sections } = input;
+  // A quality check's name is its front page's behind a prefix, so the field has room for that
+  // (MAX_TITLE). A name typed as it is has MAX_NAME: a final inspection's gets a prefix too.
+  if (kind !== 'quality' && name.length > MAX_NAME) {
+    throw new BadRequestError(`A name can be at most ${MAX_NAME} characters.`);
+  }
   switch (kind) {
     case 'machine': {
       if (!admin) throw new ForbiddenError('Only an admin can change a machine template.');

@@ -10,8 +10,10 @@ import {
   matchesDeviationLog,
   NOT_SET,
   parseDeviationLogQuery,
+  type DeviationLog,
   type DeviationLogEntry,
   type DeviationLogQuery,
+  type FollowUp,
   type InspectionKind,
   type LogMachine,
   type LogStatus,
@@ -294,4 +296,44 @@ export function listChoices(
     choices.push({ value: NOT_SET, label: field === 'resp' ? 'Not assigned' : 'No category' });
   }
   return choices;
+}
+
+/** How many deviations the log draws at first, and how many more each "Show more" adds. */
+export const LOG_PAGE_SIZE = 200;
+
+/**
+ * The machines to draw: whole ones, from the top, until `limit` deviations are on the page. The
+ * log holds every deviation ever found, the closed ones too, and drawing thousands of them at
+ * once (each twice: a table row and a card) froze the page. The summary and the count above the
+ * list are of the whole view all the same.
+ */
+export function groupsWithin(
+  groups: readonly LogGroup[],
+  limit: number,
+): { groups: LogGroup[]; shown: number } {
+  const taken: LogGroup[] = [];
+  let shown = 0;
+  for (const group of groups) {
+    if (shown >= limit) break;
+    taken.push(group);
+    shown += group.entries.length;
+  }
+  return { groups: taken, shown };
+}
+
+/** The log with one deviation's follow-up as the server stored it. */
+export function withFollowUp(
+  log: DeviationLog,
+  inspectionId: string,
+  key: string,
+  { status, action, closedOn, closedBy }: FollowUp,
+): DeviationLog {
+  return {
+    ...log,
+    entries: log.entries.map((entry) =>
+      entry.inspectionId === inspectionId && entry.key === key
+        ? { ...entry, status, action, closedOn, closedBy }
+        : entry,
+    ),
+  };
 }

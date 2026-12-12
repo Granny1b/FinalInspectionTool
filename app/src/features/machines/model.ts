@@ -316,3 +316,19 @@ export function choicesText(choices: readonly Pick<CheckChoice, 'kind'>[]): stri
   if (quality === 0) return final ? final.charAt(0).toUpperCase() + final.slice(1) : 'No checks';
   return final ? `${qualityText} and ${final}` : qualityText;
 }
+
+/**
+ * What deleting a machine takes with it, for the question before it: its checks (none started,
+ * or it could not be deleted), and its assembly instructions with whatever is signed on them,
+ * which is work that is gone for good and so is said in numbers.
+ */
+export function deleteMachineMessage(assemblies: number, signedSteps: number): string {
+  if (assemblies === 0) {
+    return 'The machine and its checks, none of them started, are deleted for good.';
+  }
+  const instructions = assemblies === 1 ? 'its assembly instruction' : 'its assembly instructions';
+  const start = `The machine, its checks (none of them started) and ${instructions} are deleted for good`;
+  if (signedSteps === 0) return `${start}.`;
+  const steps = signedSteps === 1 ? 'the 1 step' : `the ${signedSteps} steps`;
+  return `${start}, with ${steps} signed on ${assemblies === 1 ? 'it' : 'them'}.`;
+}

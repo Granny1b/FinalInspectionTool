@@ -1,7 +1,7 @@
 /**
- * The deviation log (shared/src/deviationLog.ts): every deviation of the final inspections, or of
- * the quality checks, with its follow-up, for everyone who works with them; and the same as a CSV
- * file. One kind at a time, never both.
+ * The deviation log (shared/src/deviationLog.ts): every deviation of the final inspections, of
+ * the quality checks or of the spot checks, with its follow-up, for everyone who works with them;
+ * and the same as a CSV file. One kind at a time, never two.
  *
  *   GET /api/deviations?kind&status&model&machine&resp&category&q             inspector  DeviationLog
  *   GET /api/deviations/export.csv?kind&status&model&machine&resp&category&q  inspector  text/csv

@@ -4,6 +4,7 @@ import {
   basedOnText,
   checkChoices,
   contentsText,
+  deleteMachineMessage,
   checklistHref,
   checkStateText,
   checkTitle,
@@ -325,5 +326,22 @@ describe('checkChoices', () => {
       'IM',
       'RMMG',
     ]);
+  });
+});
+
+describe('deleteMachineMessage', () => {
+  it('names the assembly instructions and the steps signed on them, which go too', () => {
+    expect(deleteMachineMessage(0, 0)).toBe(
+      'The machine and its checks, none of them started, are deleted for good.',
+    );
+    expect(deleteMachineMessage(1, 0)).toBe(
+      'The machine, its checks (none of them started) and its assembly instruction are deleted for good.',
+    );
+    expect(deleteMachineMessage(1, 1)).toBe(
+      'The machine, its checks (none of them started) and its assembly instruction are deleted for good, with the 1 step signed on it.',
+    );
+    expect(deleteMachineMessage(2, 40)).toBe(
+      'The machine, its checks (none of them started) and its assembly instructions are deleted for good, with the 40 steps signed on them.',
+    );
   });
 });

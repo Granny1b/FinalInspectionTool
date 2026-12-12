@@ -121,13 +121,19 @@ export function parseAssemblyWorkbook(
     // A supplier's step: its name goes first in the step's instructions.
     const supplier = department && !DEPARTMENTS.has(department.toLowerCase()) ? department : '';
     if (department) step.department = supplier ? EXTERNAL_COMPANY : department;
+    // A time that is not a whole number of minutes is left out, and said so: text ("15 min",
+    // "soon") as much as 7.5, so that a total which came out short has an explanation.
+    const typedMinutes = cellText(cell('minutes'));
     const minutes = cellNumber(cell('minutes'));
-    if (minutes !== undefined) {
-      if (Number.isInteger(minutes) && minutes >= 0 && minutes <= MAX_STEP_MINUTES) {
-        step.minutes = minutes;
-      } else {
-        warnings.push(`Row ${rowNumber}: the estimated time ${minutes} was left out.`);
-      }
+    if (
+      minutes !== undefined &&
+      Number.isInteger(minutes) &&
+      minutes >= 0 &&
+      minutes <= MAX_STEP_MINUTES
+    ) {
+      step.minutes = minutes;
+    } else if (typedMinutes !== '') {
+      warnings.push(`Row ${rowNumber}: the estimated time “${typedMinutes}” was left out.`);
     }
     const bolts = cellText(cell('bolts'));
     const fasteners = parseFasteners(noteText(cell('bolts')));

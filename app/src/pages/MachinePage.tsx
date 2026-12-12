@@ -24,7 +24,13 @@ import {
 import { MachineOverview } from '../features/machines/MachineOverview';
 import { MACHINE_SECTIONS } from '../features/machines/sections';
 import { MachineStatusBadge } from '../features/machines/MachineStatus';
-import { CHECK_PATHS, checkChoices, checkTitle, nextCheck } from '../features/machines/model';
+import {
+  CHECK_PATHS,
+  checkChoices,
+  checkTitle,
+  deleteMachineMessage,
+  nextCheck,
+} from '../features/machines/model';
 import {
   useDeleteMachine,
   useMachine,
@@ -51,7 +57,11 @@ import { modelName, useSettings } from '../lib/useSettings';
 export function MachinePage() {
   const { id = '' } = useParams();
   const query = useMachine(id);
-  if (query.data) return <Machine loaded={query.data} onReload={() => void query.refetch()} />;
+  // Keyed by the machine: another one's page, when it is still cached, would otherwise take
+  // over this one's open dialog and notice ("… was removed") with the component.
+  if (query.data) {
+    return <Machine key={id} loaded={query.data} onReload={() => void query.refetch()} />;
+  }
   if (query.isPending) return <PageLoading label="Loading the machine…" />;
   if (isMissing(query.error)) {
     return (
@@ -352,7 +362,7 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
       {dialog?.kind === 'remove' && (
         <ConfirmDialog
           title={`Remove ${checkTitle(dialog.check)}?`}
-          message={`It is not started: removing it takes it off ${machine.machineName}, with any changes made to its checklist. It can be added again with Add check.`}
+          message={`It is not started: removing it takes it off ${machine.machineName}, with any changes made to its checklist. It can be added again with ${dialog.check.kind === 'quality' ? 'Add quality check' : 'Add final inspection'}.`}
           confirmLabel="Remove"
           onConfirm={() => {
             const check = dialog.check;
@@ -392,7 +402,7 @@ function Machine({ loaded, onReload }: { loaded: LoadedMachine; onReload: () => 
       {dialog?.kind === 'delete' && (
         <ConfirmDialog
           title={`Delete ${machine.machineName}?`}
-          message="The machine and its checks, none of them started, are deleted for good."
+          message={deleteMachineMessage(assemblies.data?.length ?? 0, assemblySigned)}
           confirmLabel="Delete machine"
           onConfirm={() => {
             closeDialog();

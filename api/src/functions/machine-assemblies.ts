@@ -14,7 +14,12 @@
  *                                                    latest published revision
  *                                                    → each MachineAssemblyDetail
  */
-import { app, type HttpRequest } from '@azure/functions';
+import {
+  app,
+  type HttpRequest,
+  type HttpResponseInit,
+  type InvocationContext,
+} from '@azure/functions';
 import {
   AddMachineAssemblyRequestSchema,
   hasRole,
@@ -212,12 +217,24 @@ app.http('machineAssemblies', {
   },
 });
 
+/**
+ * POST …/{action}: sign, unsign or update. An own key only: "constructor" and its like are on
+ * every object, and a handler found there would run without the role check that `endpoint` puts
+ * around the real ones (and answer with the request itself).
+ */
+export function machineAssemblyAction(
+  req: HttpRequest,
+  context: InvocationContext,
+): Promise<HttpResponseInit> | HttpResponseInit {
+  const name = req.params.action;
+  return name && Object.hasOwn(ACTIONS, name)
+    ? ACTIONS[name as keyof typeof ACTIONS](req, context)
+    : { status: 404 };
+}
+
 app.http('machineAssemblyAction', {
   methods: ['POST'],
   authLevel: 'anonymous',
   route: 'machines/{id}/assemblies/{assemblyId}/{action}',
-  handler: (req, context) => {
-    const action = ACTIONS[req.params.action as keyof typeof ACTIONS];
-    return action ? action(req, context) : { status: 404 };
-  },
+  handler: machineAssemblyAction,
 });

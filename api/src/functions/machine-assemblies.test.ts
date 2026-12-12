@@ -30,6 +30,7 @@ import {
   addMachineAssembly,
   getMachineAssembly,
   listMachineAssemblies,
+  machineAssemblyAction,
   removeMachineAssembly,
   signSteps,
   unsignSteps,
@@ -283,6 +284,28 @@ describe('signing steps', () => {
     expect(
       (await call(signSteps, { ...at, body: { itemIds: [newId()], initials: 'SA' } })).status,
     ).toBe(400);
+  });
+
+  it('answers 404 for an action that is none, also a name every object has', async () => {
+    const { machineId, assembly, steps } = await bound();
+    const nobody = principal('guest@example.com', []);
+    const act = (action: string, who = sam) =>
+      machineAssemblyAction(
+        request({
+          principal: who,
+          method: 'POST',
+          params: { id: machineId, assemblyId: assembly.id, action },
+          body: JSON.stringify({ itemIds: [steps[0]], initials: 'SA' }),
+        }),
+        context(),
+      );
+    // Found on Object.prototype, these once ran outside the role check: "constructor" answered
+    // 200 with the request itself to someone with no role at all.
+    for (const action of ['constructor', 'valueOf', 'hasOwnProperty', 'toString', 'nope']) {
+      expect(await act(action, nobody), action).toEqual({ status: 404 });
+    }
+    expect((await act('sign', nobody)).status).toBe(403);
+    expect((await act('sign')).status).toBe(200);
   });
 
   it('lets the signer or an admin take a sign-off back, nobody else', async () => {
