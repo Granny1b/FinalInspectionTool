@@ -49,7 +49,7 @@ export const TemplateSettingsCard = memo(function TemplateSettingsCard({
       {/* The app's card header, as on the cards of what is kept under the template. */}
       <div className="border-b border-ink-200 px-5 py-3.5">
         <h2 id={titleId} className="text-sm font-semibold text-ink-900">
-          Machine template
+          {modelCode === undefined ? 'General card' : 'Machine template'}
         </h2>
       </div>
       <div className="grid grid-cols-1 gap-x-6 gap-y-5 p-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">

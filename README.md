@@ -474,6 +474,31 @@ models in Settings along with the template. A code that a model or a template al
 any case), or a name another model has, is refused. A new template is named after its model
 until it is renamed.
 
+### General cards
+
+Not everything written is a machine model's own: CMM measurement, pre-assembly and the like are
+done on many models. For these, **New template** offers **General** in the **Machine model**
+list, between the models and **New machine model…**. A general card is named as typed ("CMM",
+"Pre-assembly"), adds nothing to the machine models in Settings, and there may be any number of
+them. It is a holder like a machine template, with an **Overview** (name and picture), an
+**Assembly** tab and a **Quality checks** tab, and no final inspections. Its instructions and
+quality checks are its own, not a model's: they are written, published and exported like any
+other.
+
+- **Templates page:** the general cards are listed under **General**, after the machine
+  templates, in the same view (list or cards).
+- **Assembly page:** a general card with published instructions is a card of its own, labelled
+  **General**, after the machines (`/assembly/general/{card id}`).
+- **Machines:** any machine, of any model, may be given a general card's instructions and quality
+  checks: **Add instruction** and **Add quality check** on its page list them after the model's,
+  with the card's name. **New machine** lists them too, under the card's name, but never ticks
+  them: a machine gets one only when someone picks it. A general quality check is done as one of
+  a machine's checks; it has the machine's model on its front page.
+- **Everywhere else** (printouts, Compare, search, publish and change requests) a general card's
+  documents are named by the card where a model's name would stand.
+- **Deleting a card** deletes its instructions and quality checks with it, and the delete dialog
+  names them. Machines keep the copies they were given.
+
 The Templates page lists the machine templates, each with what it holds: its **Assembly**
 instructions, its **Quality checks** and its **Final inspections**, each as how many there are
 and their names ("(draft)" after one never published, "None" without any). **List** / **Cards** above the
@@ -1526,6 +1551,16 @@ saving one with sections, publishing it and starting an inspection from it are 4
 inspection and a quality check are always given with their machine template's model (and a final
 inspection with its picture), whatever they recorded.
 
+A general card is `POST /api/templates` with `{ general: true, name }` (admins): a machine
+template without `modelCode`, which never gets one. Its quality checks are made with `{ kind:
+"quality", parentId }` as for any machine template, and have no `modelCode` either; its assembly
+instructions with `{ kind: "assembly", parentId, name }` (create or import), instead of a
+`modelCode`. A final inspection under it, and an assembly instruction with the `parentId` of a
+model's machine template, are 400. Deleting a card deletes its quality checks and instructions.
+A machine of any model can be given its documents (`POST /api/machines`, `/checks`, `/assemblies`);
+its copy takes the machine's model. A general quality check is not started on its own
+(`POST /api/inspections` is 400): it is a machine's.
+
 Templates stored before a machine template and its final inspection were two documents (kind
 `final` without a `parentId`) are split the first time they are read: the stored document keeps
 its id and becomes the final inspection, and a machine template is made for it. See DECISIONS.md.
@@ -1588,7 +1623,7 @@ route answers 404 for any action but `sign`, `unsign` and `update`.
 | `PUT /api/users`                              | admin       | Save the people list (`If-Match`, or `If-None-Match: *` for the first)                                                                              |
 | `GET /api/people`                             | inspector   | Everyone's name by email, to show people by name                                                                                                    |
 | `GET /api/templates`                          | inspector   | Every machine template and the documents under them (`kind`, `parentId`): latest revision                                                           |
-| `POST /api/templates`                         | contributor | A final inspection, quality check or assembly instruction; admins: a machine template too                                                           |
+| `POST /api/templates`                         | contributor | A final inspection, quality check or assembly instruction; admins: a machine template or a general card too                                         |
 | `GET /api/templates/{id}`                     | contributor | The draft, its revision history, publish request and `ETag`                                                                                         |
 | `PUT /api/templates/{id}`                     | contributor | Save the draft (`If-Match`); a machine template's name, model, picture: admin                                                                       |
 | `DELETE /api/templates/{id}`                  | admin       | Delete a document's draft and revisions (`If-Match`); a machine template with its final inspections and quality checks                              |

@@ -57,6 +57,7 @@ export function TemplatesPage() {
   const deleted = pageState?.deleted;
   const deletedChecks = pageState?.qualityChecks ?? 0;
   const deletedFinals = pageState?.finalInspections ?? 0;
+  const deletedInstructions = pageState?.instructions ?? 0;
 
   // The machine templates and general cards; what is kept under each is listed with it.
   const finals = useMemo(
@@ -185,6 +186,10 @@ export function TemplatesPage() {
                 (deletedChecks === 1
                   ? ' Its quality check was deleted too.'
                   : ` Its ${deletedChecks} quality checks were deleted too.`)}
+              {deletedInstructions > 0 &&
+                (deletedInstructions === 1
+                  ? ' Its assembly instruction was deleted too.'
+                  : ` Its ${deletedInstructions} assembly instructions were deleted too.`)}
             </Callout>
           )}
           {fileError && (

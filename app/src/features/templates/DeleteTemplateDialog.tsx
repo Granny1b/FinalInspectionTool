@@ -15,6 +15,8 @@ type Props = {
   qualityChecks: string[];
   /** How many assembly instructions its model has: they are kept, without a template. */
   instructions?: number;
+  /** A general card's assembly instructions, which go with it (their titles). */
+  cardInstructions?: string[];
   /** A document's published revisions, which go with it. */
   revisions: number;
   busy: boolean;
@@ -50,6 +52,7 @@ export function DeleteTemplateDialog({
   finalInspections = [],
   qualityChecks,
   instructions = 0,
+  cardInstructions = [],
   revisions,
   busy,
   error,
@@ -81,6 +84,11 @@ export function DeleteTemplateDialog({
             {qualityChecks.length > 0 && (
               <p className="mt-2 font-medium text-ink-800">
                 {goesToo(qualityChecks, 'quality check', 'quality checks')}
+              </p>
+            )}
+            {cardInstructions.length > 0 && (
+              <p className="mt-2 font-medium text-ink-800">
+                {goesToo(cardInstructions, 'assembly instruction', 'assembly instructions')}
               </p>
             )}
             {instructions > 0 && (

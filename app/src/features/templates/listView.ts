@@ -17,6 +17,8 @@ export type TemplatesPageState = {
   deleted?: string;
   qualityChecks?: number;
   finalInspections?: number;
+  /** A general card's assembly instructions, deleted with it. */
+  instructions?: number;
 };
 
 export function loadTemplateView(): TemplateView {
